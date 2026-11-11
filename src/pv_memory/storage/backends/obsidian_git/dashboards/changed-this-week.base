@@ -1,0 +1,10 @@
+# Supersessions and merges in the last 7 days.
+filters:
+  and:
+    - file.inFolder("10-semantic/claims")
+    - '!superseded_by.isEmpty() || !merged_into.isEmpty()'
+    - 'file.mtime > now() - "7d"'
+views:
+  - type: table
+    name: Changed this week
+    order: [subject, statement, superseded_by, merged_into, valid_to]

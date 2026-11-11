@@ -1,0 +1,10 @@
+# Live claims grouped by subject. Validate syntax against https://help.obsidian.md/bases/syntax
+filters:
+  and:
+    - file.inFolder("10-semantic/claims")
+    - 'valid_to.isEmpty()'
+    - 'tier != "dormant"'
+views:
+  - type: table
+    name: Current claims
+    order: [subject, statement, valid_from, attribution, tier]

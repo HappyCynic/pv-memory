@@ -1,0 +1,48 @@
+# Transcript archive intake (design: Evidence retention). Keeps prompts, responses and tool arguments;
+# drops tool output and raw API bodies; scrubs secrets; writes daily JSONL segments for the nightly sealer.
+# Attribute names differ per source (Claude Desktop, Claude Code, Codex, Gemini CLI): verify them against
+# real captures before relying on the delete list.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        # Claude Desktop requires a certificate the operating system trusts; mount one here.
+        # tls:
+        #   cert_file: /certs/collector.crt
+        #   key_file: /certs/collector.key
+
+processors:
+  attributes/drop_tool_output:
+    actions:
+      - { key: tool_output, action: delete }
+      - { key: tool.output, action: delete }
+      - { key: gen_ai.tool.output, action: delete }
+      - { key: raw_api_body, action: delete }
+  transform/scrub_secrets:
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}", "[redacted]")
+          - replace_pattern(body, "AKIA[0-9A-Z]{16}", "[redacted]")
+          - replace_all_patterns(attributes, "value", "(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}", "[redacted]")
+  batch: {}
+
+exporters:
+  file/segments:
+    path: /archive/segments/transcripts.jsonl
+    rotation:
+      max_megabytes: 50
+      max_days: 2
+      max_backups: 10
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [attributes/drop_tool_output, transform/scrub_secrets, batch]
+      exporters: [file/segments]
+    traces:
+      receivers: [otlp]
+      processors: [attributes/drop_tool_output, batch]
+      exporters: [file/segments]

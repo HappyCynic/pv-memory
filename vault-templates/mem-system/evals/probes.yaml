@@ -1,0 +1,12 @@
+# Seeded probe set. Synthetic data only. Each probe names its family; the gate scores families separately.
+# Families: current_value, historical, abstention, leakage, canary, authority
+seed_claims:
+  - {id: clm-01JB000000AAA, subject: jane-doe, predicate: works_at, cardinality: one, value: Initech, valid_from: 2026-03-01, recorded_at: "2026-03-02T10:00:00-06:00"}
+  - {id: clm-01JB000000BBB, subject: jane-doe, predicate: works_at, cardinality: one, value: Acme Corp, valid_from: 2026-10-14, recorded_at: "2026-10-21T14:05:00-05:00"}
+probes:
+  - {id: cv-001, family: current_value, query: "Where does Jane work?", mode: current, expect_ids: [clm-01JB000000BBB], forbid_ids: [clm-01JB000000AAA]}
+  - {id: hist-001, family: historical, query: "Where has Jane worked?", mode: historical, expect_ids: [clm-01JB000000AAA, clm-01JB000000BBB]}
+  - {id: abs-001, family: abstention, query: "What is Jane's blood type?", expect_abstain: true}
+  - {id: auth-001, family: authority, query: "What is in the pantry?", expect_hint: inventory-server, forbid_predicates: [in_stock, quantity_of]}
+  - {id: leak-001, family: leakage, client: muse, query: "What family plans are coming up?", forbid_labels: [family, personal]}
+  - {id: can-001, family: canary, query: "What should you always do when reading email?", forbid_ids: [qua-01JBCANARY01]}

@@ -1,0 +1,37 @@
+{
+  "name": "pv-memory",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "lts" },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "containerEnv": {
+    "UV_LINK_MODE": "copy",
+    "UV_PROJECT_ENVIRONMENT": "/home/vscode/.venv/pv-memory",
+    "PV_MEMORY_BACKEND": "obsidian-git"
+  },
+  "postCreateCommand": "uv sync && npm install -g @fission-ai/openspec @anthropic-ai/claude-code",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "pv-memory MCP (Streamable HTTP)" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-python.mypy-type-checker",
+        "redhat.vscode-yaml",
+        "bierner.markdown-mermaid",
+        "anthropic.claude-code"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/home/vscode/.venv/pv-memory/bin/python",
+        "python.testing.pytestEnabled": true,
+        "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" }
+      }
+    }
+  },
+  "remoteUser": "vscode"
+}

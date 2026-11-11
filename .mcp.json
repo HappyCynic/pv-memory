@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pv-memory-dev": {
+      "type": "http",
+      "url": "http://localhost:8080/mcp"
+    }
+  }
+}

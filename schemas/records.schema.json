@@ -1,0 +1,615 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pv-memory.local/schemas/records.schema.json",
+  "title": "pv-memory canonical records",
+  "description": "Canonical, format-neutral record schemas: field names, value types and constraints only. Records are flat so every backend can hold them; links between records are record ids; `body` is CommonMark. Each storage backend's codec maps these fields to its native form (YAML frontmatter in Obsidian, properties in Notion or AppFlowy, relations in Anytype, an embedded metadata block in Joplin or OneNote). The one exception is procedural memory, which keeps the Agent Skills SKILL.md format on every backend. Additive changes only within a schema version.",
+  "$defs": {
+    "semantic": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "subject",
+        "predicate",
+        "cardinality",
+        "value",
+        "statement",
+        "attribution",
+        "trust",
+        "valid_from",
+        "recorded_at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^clm-[0-9A-Z]{10,26}$"
+        },
+        "type": {
+          "const": "semantic"
+        },
+        "subject": {
+          "$ref": "#/$defs/record_id",
+          "description": "Id of the entity hub record, e.g. jane-doe. Never a backend-specific link."
+        },
+        "predicate": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "cardinality": {
+          "enum": [
+            "one",
+            "many"
+          ]
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attribution": {
+          "enum": [
+            "user-stated",
+            "user-edited",
+            "derived"
+          ]
+        },
+        "user_quote": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^ep-[0-9a-z]+$"
+          }
+        },
+        "source_client": {
+          "type": "string"
+        },
+        "trust": {
+          "enum": [
+            "first-party",
+            "client-inferred",
+            "third-party"
+          ]
+        },
+        "valid_from": {
+          "type": "string",
+          "format": "date"
+        },
+        "valid_to": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "superseded_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "merged_into": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "salience": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.8
+        },
+        "tier": {
+          "enum": [
+            "hot",
+            "warm",
+            "cold",
+            "dormant"
+          ]
+        },
+        "sensitivity": {
+          "enum": [
+            "general",
+            "personal",
+            "family",
+            "health",
+            "finance",
+            "work"
+          ]
+        },
+        "legal_hold": {
+          "type": "boolean"
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment_id"
+          },
+          "description": "Attachments this record cites."
+        }
+      },
+      "additionalProperties": true
+    },
+    "episode_file": {
+      "type": "object",
+      "required": [
+        "type",
+        "date",
+        "client",
+        "retention"
+      ],
+      "properties": {
+        "type": {
+          "const": "episode-log"
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "client": {
+          "type": "string"
+        },
+        "retention": {
+          "enum": [
+            "ephemeral",
+            "standard",
+            "evidence",
+            "legal-hold"
+          ]
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/episode_section"
+          }
+        }
+      },
+      "additionalProperties": true,
+      "description": "One append-only episode log per client per day. The Obsidian codec writes it as one Markdown file with a '## HH:MM \u00b7 topic' section per entry."
+    },
+    "episode_section": {
+      "type": "object",
+      "description": "One episode entry. `block_id` is the episode's canonical id; the Obsidian codec renders it as a ^block id at the end of the summary line.",
+      "required": [
+        "block_id",
+        "time",
+        "summary"
+      ],
+      "properties": {
+        "block_id": {
+          "type": "string",
+          "pattern": "^ep-[0-9a-z]+$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "quotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "corrections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment_id"
+          },
+          "description": "Attachments this record cites."
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "domain",
+        "authority",
+        "external_id",
+        "label",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^ref-[0-9A-Z]{10,26}$"
+        },
+        "type": {
+          "const": "reference"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "authority": {
+          "type": "string"
+        },
+        "external_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "gist": {
+          "type": "string"
+        },
+        "gist_fetched_at": {
+          "type": "string",
+          "format": "date"
+        },
+        "gist_ttl_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "broken"
+          ]
+        },
+        "sensitivity": {
+          "enum": [
+            "general",
+            "personal",
+            "family",
+            "health",
+            "finance",
+            "work"
+          ]
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment_id"
+          },
+          "description": "Attachments this record cites."
+        }
+      },
+      "additionalProperties": true
+    },
+    "pinned": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "statement",
+        "user_quote",
+        "pinned_at",
+        "approved_by",
+        "approved_rev"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^pin-[0-9A-Z]{10,26}$"
+        },
+        "type": {
+          "const": "pinned"
+        },
+        "statement": {
+          "type": "string"
+        },
+        "user_quote": {
+          "type": "string"
+        },
+        "pinned_at": {
+          "type": "string",
+          "format": "date"
+        },
+        "approved_by": {
+          "const": "user"
+        },
+        "approved_rev": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8,64}$"
+        },
+        "sensitivity": {
+          "enum": [
+            "general",
+            "personal",
+            "family",
+            "health",
+            "finance",
+            "work"
+          ]
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment_id"
+          },
+          "description": "Attachments this record cites."
+        }
+      },
+      "additionalProperties": true
+    },
+    "quarantine": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "statement",
+        "source_kind",
+        "expires_at",
+        "review"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^qua-[0-9A-Z]{10,26}$"
+        },
+        "type": {
+          "const": "quarantine"
+        },
+        "statement": {
+          "type": "string"
+        },
+        "source_kind": {
+          "enum": [
+            "email",
+            "web",
+            "document",
+            "social",
+            "other-person",
+            "tool-output",
+            "low-trust-client"
+          ]
+        },
+        "source_ref": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date"
+        },
+        "review": {
+          "enum": [
+            "pending",
+            "approve",
+            "reject"
+          ]
+        },
+        "corroborated_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment_id"
+          },
+          "description": "Attachments this record cites."
+        }
+      },
+      "additionalProperties": true
+    },
+    "procedural": {
+      "type": "object",
+      "description": "Agent Skills SKILL.md frontmatter, kept in that format on every backend so the same skill loads in any Agent Skills client; pv-memory fields live under metadata. Backends without files store the SKILL.md text verbatim.",
+      "required": [
+        "name",
+        "description",
+        "metadata"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "metadata": {
+          "type": "object",
+          "required": [
+            "pv_type",
+            "version",
+            "status"
+          ],
+          "properties": {
+            "pv_type": {
+              "const": "procedural"
+            },
+            "version": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "proposed",
+                "approved",
+                "retired"
+              ]
+            },
+            "approved_at": {
+              "type": "string",
+              "format": "date"
+            },
+            "approved_rev": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8,64}$"
+            }
+          },
+          "if": {
+            "properties": {
+              "status": {
+                "const": "approved"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "approved_at",
+              "approved_rev"
+            ]
+          }
+        }
+      }
+    },
+    "body": {
+      "type": "string",
+      "description": "Free text below the record's fields, as CommonMark. Codecs convert it to the backend's rich text and back; content the user adds is kept."
+    },
+    "record_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "A record or entity id. Codecs render it as a native link: a wikilink in Obsidian and Logseq, a relation in Notion and Anytype."
+    },
+    "attachment_id": {
+      "type": "string",
+      "pattern": "^att-[0-9A-Z]{10,26}$"
+    },
+    "attachment": {
+      "type": "object",
+      "description": "Metadata for one file. Bytes live in the blob store, addressed by digest; records cite attachments by id. Files arrive through the inbox or, when enabled, the MCP file-uploads extension.",
+      "required": [
+        "id",
+        "type",
+        "digest",
+        "mime_type",
+        "size",
+        "source_kind",
+        "trust",
+        "sensitivity"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/attachment_id"
+        },
+        "type": {
+          "const": "attachment"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the bytes, hex."
+        },
+        "mime_type": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "source_kind": {
+          "enum": [
+            "user_upload",
+            "user_inbox",
+            "email",
+            "web",
+            "document",
+            "tool_output",
+            "other_person"
+          ]
+        },
+        "source_client": {
+          "type": "string"
+        },
+        "trust": {
+          "enum": [
+            "first-party",
+            "client-inferred",
+            "third-party"
+          ]
+        },
+        "sensitivity": {
+          "enum": [
+            "general",
+            "personal",
+            "family",
+            "health",
+            "finance",
+            "work"
+          ]
+        },
+        "extraction": {
+          "enum": [
+            "none",
+            "pending",
+            "done",
+            "refused"
+          ]
+        },
+        "extracted_text_rev": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "legal_hold": {
+          "type": "boolean"
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

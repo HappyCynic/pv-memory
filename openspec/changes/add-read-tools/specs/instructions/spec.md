@@ -1,0 +1,58 @@
+# Delta for instructions
+
+## ADDED Requirements
+
+### Requirement: Generated from config
+THE SYSTEM SHALL generate each client's account-level instructions from that client's scope and the authority registry, with no fixed instruction text: the client's name, write steps matching its write mode (or the read-only "Memory candidates" variant), a review step only when the scope allows verdicts, and each domain routed to the master the registry names.
+
+#### Scenario: Masters come from the registry
+- **WHEN** instructions are generated for a client while the registry maps calendar and contacts to pim-server and pantry to pantry-server
+- **THEN** the text routes those domains to those servers and names the client in the memory_context step
+- Proof: `test_instructions__generated_from_config__masters_come_from_registry`
+
+#### Scenario: Read-only scope gets candidates variant
+- **WHEN** instructions are generated for a client whose write mode is none
+- **THEN** the text asks for a "Memory candidates" block and never mentions memory_remember
+- Proof: `test_instructions__generated_from_config__read_only_scope_gets_candidates_variant`
+
+#### Scenario: Verdict step follows scope
+- **WHEN** instructions are generated for a client that may record verdicts and for one that may not
+- **THEN** only the first mentions memory_verdict
+- Proof: `test_instructions__generated_from_config__verdict_step_follows_scope`
+
+#### Scenario: Unknown client refused
+- **WHEN** instructions are requested for a client absent from the scopes config
+- **THEN** the request is refused, naming the known clients
+- Proof: `test_instructions__generated_from_config__unknown_client_refused`
+
+#### Scenario: Template fits every client
+- **WHEN** instructions are generated from the template store for each configured client
+- **THEN** each fits that client's character budget
+- Proof: `test_instructions__generated_from_config__template_vault_fits_every_client`
+
+### Requirement: Pins from memory
+THE SYSTEM SHALL add pinned records as standing constraints only when the client's read labels allow their sensitivity, treating an unlabeled pin as personal, and SHALL drop and count pins that do not fit the client's character budget.
+
+#### Scenario: Filtered by read labels
+- **GIVEN** pins labelled general and health, and one unlabeled pin
+- **WHEN** instructions are generated for a client that reads only general, and for one that reads general and personal
+- **THEN** the first shows only the general pin, and the second also shows the unlabeled pin; neither shows the health pin
+- Proof: `test_instructions__pins_from_memory__filtered_by_read_labels`
+
+#### Scenario: Dropped when over budget
+- **WHEN** twenty readable pins exceed the budget
+- **THEN** the text still fits, and included plus dropped equals twenty
+- Proof: `test_instructions__pins_from_memory__dropped_when_over_budget`
+
+### Requirement: Revision and surfaces
+THE SYSTEM SHALL label generated instructions with a content revision, and serve the same text and revision from the CLI and the `memory://instructions/{client}` resource.
+
+#### Scenario: Resource matches CLI
+- **WHEN** a client reads `memory://instructions/claude` and the CLI generates instructions for claude from the same store
+- **THEN** both return the same text and revision
+- Proof: `test_instructions__revision_and_surfaces__resource_matches_cli`
+
+#### Scenario: Over budget fails the CLI
+- **WHEN** the CLI generates text longer than the client's budget
+- **THEN** it prints the text and exits non-zero, naming the length and the budget
+- Proof: `test_instructions__revision_and_surfaces__over_budget_fails_cli`

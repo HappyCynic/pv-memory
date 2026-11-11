@@ -1,0 +1,6 @@
+{
+  "name": "pv-memory",
+  "version": "0.1.0",
+  "description": "Memory protocol skill plus SessionStart and Stop hooks that keep Claude Code reading from and writing to pv-memory.",
+  "author": { "name": "pv-memory contributors" }
+}

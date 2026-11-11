@@ -1,0 +1,12 @@
+# Quarantine items, skill proposals and pin requests waiting for you.
+filters:
+  or:
+    - and:
+        - file.inFolder("50-quarantine")
+        - 'review == "pending"'
+    - file.inFolder("20-procedural/_proposals")
+    - file.inFolder("00-pinned/_requests")
+views:
+  - type: table
+    name: Needs review
+    order: [file.name, statement, source_kind, expires_at]

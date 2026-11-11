@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pv-memory.local/schemas/config.schema.json",
+  "title": "pv-memory vault config",
+  "description": "YAML blocks in _system/authorities.md, policies.md and scopes.md.",
+  "$defs": {
+    "authorities": {
+      "type": "object",
+      "required": [
+        "domains"
+      ],
+      "properties": {
+        "domains": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "master",
+              "memory_may_store",
+              "blocked_predicates"
+            ],
+            "properties": {
+              "master": {
+                "type": "string",
+                "description": "Name of the MCP server or app that masters this domain, as clients know it."
+              },
+              "read_tools": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "memory_may_store": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "preference",
+                    "procedure",
+                    "reference",
+                    "decision",
+                    "relationship"
+                  ]
+                }
+              },
+              "blocked_predicates": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "gist_ttl_days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "policies_frontmatter": {
+      "type": "object",
+      "required": [
+        "pv_memory_schema"
+      ],
+      "properties": {
+        "pv_memory_schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "policies": {
+      "type": "object",
+      "required": [
+        "types",
+        "recall",
+        "committer"
+      ],
+      "properties": {
+        "types": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "working",
+              "episodic",
+              "semantic",
+              "procedural",
+              "pinned",
+              "quarantine",
+              "reference"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "decay_d": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "decay_d_volatile": {
+                "type": "number"
+              },
+              "tau": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ttl_days": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "ttl_hours": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "retention_classes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "recall": {
+          "type": "object",
+          "properties": {
+            "budget_tokens": {
+              "type": "integer"
+            },
+            "beta_rel": {
+              "type": "number"
+            },
+            "beta_range": {
+              "type": "number"
+            },
+            "tau_range_days": {
+              "type": "number"
+            },
+            "beta_sal": {
+              "type": "number"
+            },
+            "s_max": {
+              "type": "number"
+            },
+            "beta_trust": {
+              "type": "number"
+            },
+            "lag_floor_days": {
+              "type": "number"
+            },
+            "hybrid_k": {
+              "type": "integer"
+            },
+            "hot_margin": {
+              "type": "number"
+            },
+            "dormant_after_days": {
+              "type": "integer"
+            }
+          }
+        },
+        "committer": {
+          "type": "object",
+          "properties": {
+            "interval_minutes": {
+              "type": "integer"
+            },
+            "max_ops": {
+              "type": "integer"
+            }
+          }
+        },
+        "files": {
+          "type": "object",
+          "description": "File handling. Protocol uploads use the MCP file-uploads extension and are off until enabled.",
+          "properties": {
+            "uploads_enabled": {
+              "type": "boolean"
+            },
+            "max_inline_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "accept": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "extraction": {
+              "type": "boolean"
+            },
+            "blob_labels": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "general",
+                  "personal",
+                  "family",
+                  "health",
+                  "finance",
+                  "work"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "scopes": {
+      "type": "object",
+      "required": [
+        "clients"
+      ],
+      "properties": {
+        "clients": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "write_mode",
+              "may_write",
+              "read_labels",
+              "verdicts"
+            ],
+            "properties": {
+              "credential_ref": {
+                "type": "string",
+                "description": "Name of the secret holding this client's credential; never the credential itself."
+              },
+              "write_mode": {
+                "enum": [
+                  "direct",
+                  "proposal",
+                  "quarantine",
+                  "none"
+                ]
+              },
+              "may_write": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "working",
+                    "episodic",
+                    "semantic",
+                    "procedural",
+                    "pinned",
+                    "quarantine",
+                    "reference",
+                    "pin_request",
+                    "skill_proposal",
+                    "attachment"
+                  ]
+                }
+              },
+              "read_labels": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "general",
+                    "personal",
+                    "family",
+                    "health",
+                    "finance",
+                    "work"
+                  ]
+                }
+              },
+              "verdicts": {
+                "type": "boolean"
+              },
+              "tools": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^memory_[a-z_]+$"
+                }
+              },
+              "instructions_max_chars": {
+                "type": "integer",
+                "minimum": 200,
+                "description": "Character budget for this client's generated account-level instructions."
+              }
+            }
+          }
+        },
+        "task_scopes": {
+          "type": "object",
+          "properties": {
+            "default_hours": {
+              "type": "integer"
+            },
+            "max_hours": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  }
+}

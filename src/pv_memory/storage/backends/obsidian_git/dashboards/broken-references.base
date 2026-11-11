@@ -1,0 +1,9 @@
+# Pointers whose master record disappeared.
+filters:
+  and:
+    - file.inFolder("30-references")
+    - 'status == "broken"'
+views:
+  - type: table
+    name: Broken references
+    order: [label, domain, authority, external_id]
