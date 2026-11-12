@@ -74,7 +74,7 @@ flowchart TB
   M -. read-only reference checks .-> G
 ```
 
-Clients sign in once, at the gateway or at each server. pv-memory flushes changes to the primary backend in batches, and every device syncs through that app's own mechanism. For Obsidian, that currently means syncing through Git remotes.
+Clients sign in once, at the gateway or at each server. pv-memory flushes changes to the primary backend in batches. Each backend owns sync across the user's devices, through that app's own mechanism; core never sees it. For Obsidian, that currently means syncing through Git remotes.
 
 | Layer | Components | Role |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ The port is a small set of operations in `storage/port.py`. Every backend implem
 | --- | --- |
 | `records(type)` | Every record of a type in canonical form, with its revision; used to rebuild the index |
 | `get(id)` | One record and its current revision |
-| `apply(changeset)` | Create records, patch machine-owned fields and append to episodes, each against a base revision. Returns per-record results; a stale base is a conflict, never an overwrite |
+| `apply(changeset)` | Create records, patch machine-owned fields and append to episodes, each against a base revision. Returns per-record results; a stale base is a conflict, never an overwrite. How strongly the backend enforces that is its `writes` capability |
 | `changes(since)` | Edits made outside pv-memory since a cursor, as canonical records with revisions; used by the watcher. Files the user adds in the app arrive as new attachments |
 | `history(id)` | Earlier revisions, where the backend keeps them |
 | `forget(ids)` and `purge(ids)` | Removal at the strongest level the backend supports |
@@ -291,6 +291,7 @@ Notes apps differ in ways that matter to memory. Each backend declares a profile
 | `attachments` | native · linked · none | For linked, the record shows a download link served by pv-memory; for none, only the attachment record's metadata appears in the app |
 | `views` | native · template · none | Relies on memory_review and the weekly report, which cover the same needs |
 | `residency` | local · self_hosted · cloud | Applies the residency rules below |
+| `writes` | conditional · check_then_write | For conditional, the backend refuses a write whose base is stale in one atomic step, and core writes and moves on. For check_then_write, core checks the current revision, writes, then re-reads each record; a value that is neither the base nor pv-memory's write is reported as a conflict |
 
 ### Candidate backends
 
@@ -324,6 +325,7 @@ Every backend must pass the same pytest suite before it is enabled. The suite ru
 
 - Round trip: every record type survives codec, backend and codec unchanged, and `approved_rev` is stable.
 - Field patch: a patch with a stale base revision is a conflict, and edits to different fields both survive.
+- Writes: a conditional backend refuses a stale write atomically; on a check_then_write backend, an edit that lands between the check and the write is caught by the verify read and reported as a conflict.
 - Append-only: an episode append never alters earlier entries, and an outside edit to an episode is reported.
 - Change feed: an edit made in the app reaches `changes()` with the right fields.
 - Generated regions: the user's text outside a region survives a regeneration.
@@ -607,8 +609,8 @@ Everything above the write-ahead log runs inside the tool call. Only the flusher
 3. **Check scope and route.** The client's scope must allow the operation, and residency must allow the label. The rules engine then weighs source kind, the verbatim quote and instruction patterns to pick the destination.
 4. **Canonicalize.** The mutation-time hook maps the subject to an entity and the predicate to the vocabulary. A duplicate becomes a corroboration, and a same-key claim with a later valid_from closes the old claim's window.
 5. **Log and index.** The mutation lands in the write-ahead log and the index in one transaction. The receipt returns the id, type, status `pending_commit` and any superseded ids.
-6. **Flush in batches.** Every 5 minutes or 20 operations, the flusher reads the backend's latest changes, applies one changeset per store through the port, and appends the changeset to the ledger. A stale base revision or a rejected push triggers a re-read and replay.
-7. **Sync devices.** Each device syncs through the app's own mechanism.
+6. **Flush in batches.** Every 5 minutes or 20 operations, the flusher reads the backend's latest changes, applies one changeset per store through the port, and appends the changeset to the ledger. A stale base revision or a refused write triggers a re-read and replay. On a check_then_write backend, the flusher also re-reads what it wrote and reports any lost write as a conflict.
+7. **Sync devices.** The backend syncs the user's devices through the app's own mechanism; core takes no part.
 
 | Condition | Route |
 | --- | --- |
@@ -781,7 +783,7 @@ Conflict policy, in order of precedence:
 3. Body text belongs to the user. pv-memory never edits outside its generated regions.
 4. History is never rewritten except by a hard purge, announced a week ahead in the report.
 
-Device sync is each app's job. The Obsidian backend section covers it for Git.
+Device sync is each backend's job, not core's. Core's guarantees end at the port: a backend's `writes` capability says how a stale write is caught, and the backend is responsible for keeping every device's edits intact. The Obsidian backend section covers it for Git.
 
 ## Obsidian backend
 
@@ -913,7 +915,7 @@ The plugin's mobile build has no SSH, no rebase strategy and a memory-limited re
 .obsidian/plugins/*/data.json
 ```
 
-On this backend, the server pulls before writing and rebases its own commits on top, and main is never force-pushed except in a hard-purge window.
+On this backend, the server pulls before writing and rebases its own commits on top, and main is never force-pushed except in a hard-purge window. A push the remote refuses is the backend's atomic stale-base check, so obsidian-git declares `writes: conditional`. Because Git hosting is only storage, the device clients in the table above are part of this backend's sync: the setup guide recommends only clients that preserve other writers' commits and never delete remote files from a fresh clone.
 
 ## Security, privacy and purge
 

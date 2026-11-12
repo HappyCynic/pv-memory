@@ -53,7 +53,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 - **Design sections:** Write path; Security, privacy and purge (scopes); Client integration
 - **Outline:**
   - Write-ahead log with read-your-writes; the flusher applies one changeset per store through the port every 5 minutes or 20 operations and appends it to the ledger in mem-system; on obsidian-git each changeset is a commit with trailers (Op-Ids, Refs, On-Behalf-Of, Client, Scope), refused without Refs; `_system/activity/<date>.md`
-  - The port's write half: `apply(changeset)` against base revisions, a stale base reported as a conflict; the obsidian-git codec gains encoding, and a round-trip test joins the conformance suite
+  - The port's write half: `apply(changeset)` against base revisions, a stale base reported as a conflict; the flusher writes and moves on for `writes: conditional` backends, and checks, writes and verifies for `check_then_write` backends; the obsidian-git codec gains encoding, and a round-trip test joins the conformance suite
   - Tools: `memory_remember`, `memory_log_episode`, `memory_feedback`, `memory_supersede`, `memory_checkpoint`, `memory_verdict`
   - Client scopes from the scopes config, tied to credentials; task scopes expire (8 h default, 72 h max)
   - Routing: semantic, pinned request, procedural proposal, quarantine, override with ratification
