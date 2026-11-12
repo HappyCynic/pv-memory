@@ -18,6 +18,35 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-012 | Mirror edits | Strictly read-only mirrors; mirror edits feed the inbox as captures | Backends track | Proposed |
 | ADR-013 | Files in the tool contract | Optional `x-mcp-file` attachment fields on existing write tools; a new file tool in a later contract version. Wait for a stable revision of the MCP file-uploads extension | Files track | Proposed |
 | ADR-014 | Blob store | Server data volume; S3-compatible object store; backend-native file storage. Also: may small files be copied into the vault for offline viewing | Files track | Proposed |
+| ADR-015 | Transcript archive engine | Our own sealer and importer; MemPalace as the local search and mining engine for the cold archive only | Transcript archive track | Proposed |
+| ADR-016 | Scope recall to entity or domain before vector search | Scoped prefilter; unscoped hybrid search as designed. Adopt only if non-inferior in every probe family | Phase 1 | Proposed |
+
+## Notes on proposed decisions
+
+Evidence gathered for decisions that are still open. None of these picks an option.
+
+### ADR-004: Embedding model
+- Status: Proposed
+- Evidence: the embedding model dominates retrieval scores. An independent replication of MemPalace's raw LongMemEval run measured recall@5 of 96.0% with bge-base-en-v1.5 and 73.6% with all-MiniLM-L6-v2, on the same data and method ([KUSGA, 2026](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/); secondary, from a competing vendor). MemPalace's own `benchmarks/BENCHMARKS.md` reports bge-large 3.5 points above MiniLM on LoCoMo top-10 ([repo](https://github.com/milla-jovovich/mempalace)).
+- Before accepting: benchmark at least two local embedding models on pv-memory's probe set, reporting recall@5 and answer correctness separately (`add-recall-and-authority` task 9).
+- Trade-offs: a local model keeps text on the server host and has no per-call cost, but needs memory and CPU there and must be provisioned ahead of time; an API model may score higher but sends statements off the host, which needs the user's approval under CLAUDE.md.
+
+### ADR-015: Transcript archive engine: build our own vs use MemPalace
+- Status: Proposed. Depends on ADR-009 (run the archive at all).
+- (a) **Our own sealer and importer**, as designed under Evidence retention: per-month keys, user-turn extraction, duplicate dropping, a small search over the archive.
+- (b) **[MemPalace](https://github.com/milla-jovovich/mempalace) (MIT) as the local search and mining engine for the cold archive only.** It never feeds default recall, never writes to the vaults, and stays behind the archive's encryption and retention rules. It would run as its own sidecar, not as a pv-memory dependency.
+- For (b): mature normalizers for Claude.ai, ChatGPT, Claude Code, Codex CLI, Gemini CLI and Slack exports; verbatim chunked search with strong published retrieval; local, with no API key.
+- Against (b): ChromaDB and SQLite stores outside pv-memory's per-month key model, so expiring a month means deleting and rebuilding its index; the first embedding run downloads a model and must be pre-provisioned on a host without egress; a large, fast-moving codebase (version 3.12, frequent changes); multi-party Slack turns are not the user's evidence and must be excluded; the README warns that impostor domains distribute look-alike installers, so it must come only from the GitHub repo or PyPI.
+- Next step: a spike in the transcript archive track (SPEC.md) before this is decided.
+
+### ADR-016: Scope recall to entity or domain before vector search
+- Status: Proposed.
+- (a) **Scoped prefilter:** narrow candidates to the query's entity or domain before vector search, as MemPalace's wings and rooms do.
+- (b) **Unscoped hybrid search, as designed:** full-text and vector search over everything that passes the validity, quarantine and sensitivity filters, expanded one hop along entity links.
+- Claimed gain: MemPalace's marketing reported 60.9% recall@10 across all closets against 94.8% with wing and room filtering, a 34% gain.
+- Contrary evidence: MemPalace's own BENCHMARKS.md shows rooms mode at 89.4% recall@5 against 96.6% raw on LongMemEval, and room routing at 84.8% recall@10 against 88.9% for unscoped hybrid search on LoCoMo; a speaker filter at 58.0% was abandoned for a ranking boost. An independent run found room filtering lowered recall@5 by about 1.2 points with MiniLM and 1.4 with bge-base ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
+- Trade-offs: scoping cuts candidates and latency and can lower interference, but a wrong scope silently hides the right record, which hurts abstention and current-value probes most.
+- Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 10). Adopt only if the scoped variant is non-inferior in every probe family.
 
 ## Template
 

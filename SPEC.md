@@ -112,6 +112,8 @@ Propose `add-file-attachments` after Phase 3. Ship the blob store, attachment re
 
 Propose `add-transcript-archive` only after ADR-009 is accepted. It covers the OTel collector pipeline in `deploy/otel-collector.yaml`, the sealer, export import, backfill miner, capture-recall report and archive expiry, with the 60-day decision rule from the design's Evidence retention section.
 
+- **Spike first (ADR-015):** before proposing the change, run MemPalace in a throwaway sidecar on a synthetic export set, with no network and no access to the vaults. Measure search recall on user turns, check that a month can be expired completely, and record the result for ADR-015. Do not add MemPalace to `pyproject.toml`.
+
 ## Definition of done for any task
 
 - The scenario's named test exists and passes.

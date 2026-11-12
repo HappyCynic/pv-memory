@@ -83,6 +83,19 @@ WHEN `memory_context` is called, THE SYSTEM SHALL return pinned items, hot claim
 - **THEN** the result includes all six parts and a handle usable in later calls
 - Proof: `test_recall__context_bootstrap__handle_returned`
 
+### Requirement: Bootstrap budget
+WHEN `memory_context` is called, THE SYSTEM SHALL return pinned items, then hot claims in activation order, only while they fit the bootstrap budget (`budget_tokens`, else `recall.bootstrap_budget_tokens`, default 200), SHALL report `budget_used_tokens` and the count left out, and SHALL apply recall's current-mode filters to both, so superseded, quarantined, suppressed and out-of-scope items never appear.
+
+#### Scenario: Budget respected at wake-up
+- **WHEN** a client calls `memory_context` without `budget_tokens` and the store holds more pinned items and hot claims than fit in 200 tokens
+- **THEN** the returned pinned items and hot claims total at most 200 tokens, pinned items come before hot claims, and the result reports the number of items left out
+- Proof: `test_recall__bootstrap_budget__budget_respected_at_wake_up`
+
+#### Scenario: Filtered items excluded
+- **WHEN** a client scoped to general items calls `memory_context` and the store holds a superseded pinned claim, a quarantined hot claim and a family-labelled pinned item
+- **THEN** none of them is returned
+- Proof: `test_recall__bootstrap_budget__filtered_items_excluded`
+
 ### Requirement: Lineage
 WHEN `memory_why` is called with a claim id, THE SYSTEM SHALL return the chain from claim to evidence episodes, the user's quote, the client and the changeset (with its commit on Git backends).
 

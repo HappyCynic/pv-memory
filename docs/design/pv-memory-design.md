@@ -26,7 +26,7 @@ Fifteen rules fix most of the design, and each maps to one mechanism in pv-memor
 | Principle | Source | Mechanism in pv-memory |
 | --- | --- | --- |
 | Forget by lowering access, not by deleting | Ryan & Frankland 2022; Bjork's New Theory of Disuse | Activation tiers and a retrieval threshold; storage kept |
-| Keep raw episodes as first-class evidence | Zhang et al. 2026: an episodic-only control stayed competitive | Immutable episode log; every claim cites its episodes |
+| Keep raw episodes as first-class evidence | Zhang et al. 2026: an episodic-only control stayed competitive; corroborated by [MemPalace](https://github.com/milla-jovovich/mempalace), whose verbatim storage [Dey & Viradecha 2026](https://arxiv.org/abs/2604.21284) identify as the main source of its retrieval scores | Immutable episode log; every claim cites its episodes |
 | Consolidate additively behind an eval gate | Zhang et al. 2026; Anthropic Dreams never modifies its input store | Nightly proposal set, applied only on non-inferior probes |
 | Resolve “what is current” in code, not by LLM judgment | Reddy & Challaram 2026; Pakhomov & Nijkamp 2026 | Latest valid_from wins per subject and predicate |
 | Keep superseded values out of the prompt | PI-LLM proactive-interference results | Validity filter on every current-state recall |
@@ -549,7 +549,7 @@ Every component is a thin front end over pv-memory-core, the library that owns e
 
 | Tool | Purpose | Kind | Key arguments |
 | --- | --- | --- | --- |
-| memory_context | Bootstrap: pinned items, hot claims for a topic, open handoffs, authority summary, pending reviews; returns a handle | Read-only | topic, client (any name configured in scopes) |
+| memory_context | Bootstrap: pinned items and hot claims for a topic within a hard token budget, open handoffs, authority summary, pending reviews; returns a handle | Read-only | topic, client (any name configured in scopes), budget_tokens |
 | memory_recall | Ranked, validity-filtered recall with abstention and authority hints | Read-only | query, mode (current, historical, as_of), types, budget_tokens |
 | memory_get | One record with its evidence, history, lineage and attachments | Read-only | id |
 | memory_remember | Propose claims; the server chooses type and trust | Write, idempotent by client_ref | statement, subject, predicate, value, valid_from, user_quote, source_kind, pin_request, attachments (ids) |
@@ -561,6 +561,8 @@ Every component is a thin front end over pv-memory-core, the library that owns e
 | memory_why | The lineage behind a record (claim, episodes, the user's quote, client, changeset and, on Git backends, commit), or everything one session changed | Read-only | id or handle |
 | memory_review | Pending items one at a time, each with its revision and the verdicts it allows | Read-only | kinds, limit |
 | memory_verdict | Approve, change, skip or ratify a pending item | Write; refused if the item changed since it was shown | id, rev, verdict, note |
+
+**A small wake-up.** memory_context returns pinned items first (L0), then hot claims for the topic in activation order (L1), until a hard budget runs out: `recall.bootstrap_budget_tokens`, 200 tokens by default, or the call's `budget_tokens` (50 to 1,000). Items that do not fit are counted, not returned, and everything else stays on demand through memory_recall. The handle, handoffs, authority summary and review count sit outside the budget. The layered wake-up is credited to [MemPalace](https://github.com/milla-jovovich/mempalace)'s L0 and L1 layers; its code budgets about 600 to 900 tokens for them, and pv-memory caps lower because pinned items also reach each client through its generated instructions.
 
 Eight protocol choices make the tools portable:
 
@@ -652,6 +654,8 @@ A recall returns only valid, trusted items above an activation threshold, inside
 6. **Return.** Compact records carry the statement, attribution, dates, trust, evidence ids, attachment metadata and any authority hints. File bytes are never returned by recall.
 7. **Log.** The retrieval is journaled, but it counts as a use only after memory_feedback or a citation in a later write.
 
+memory_context runs the same pipeline in current mode for its topic, with a much smaller budget: pinned items first, then hot claims, within `recall.bootstrap_budget_tokens` (200 by default). Superseded, quarantined and out-of-scope items never appear in it. Anything that does not fit is left to memory_recall, a split credited to [MemPalace](https://github.com/milla-jovovich/mempalace)'s wake-up and on-demand layers.
+
 ```latex
 A_i(t,q) = \ln\Big(\sum_{j=1}^{n_i} (t - t_j)^{-d_{type}}\Big) + \beta_{range}\,\ln\Big(1 + \frac{range_i}{\tau_{range}}\Big) + \beta_{sal}\,\min(sal_i, s_{max}) + \beta_{rel}\,sim(q,i) - \beta_{trust}\,distrust_i
 ```
@@ -667,6 +671,7 @@ The activation job precomputes every term except relevance, which is the only pe
 | β_trust | 2.0 | Fixed, as a security control |
 | τ per type | Set so about 20% of semantic claims clear it | Monthly calibration |
 | Budget | 1,500 tokens | Per client |
+| Bootstrap budget | 200 tokens | Deployment-wide; 50 to 1,000 per call |
 
 Starting values are guesses to tune, not results.
 
@@ -1028,6 +1033,8 @@ pv-memory is judged on forgetting as much as on recall. Thirteen metrics run in 
 
 Probes come from three sources: pinned items and confirmed claims, hand-written abstention and authority cases, and canaries planted in quarantine each month. Most probes check expected ids and values, so the nightly gate needs no LLM judge.
 
+Retrieval and answers are scored separately. Retrieval recall@k asks whether the expected record is among the top k results; answer accuracy asks whether the returned value is correct, or the abstention right. A system can score high on the first and low on the second, so the probe runner reports recall@5 and answer correctness side by side, never as one number. pv-memory compares its policies only on its own probes, never against vendor leaderboards, and holds the embedding model fixed when comparing policies, because the embedding model alone can move retrieval scores by more than 20 points. Both lessons come from independent reviews of [MemPalace](https://github.com/milla-jovovich/mempalace)'s published LongMemEval score, a recall@5 figure ([Vectorize](https://vectorize.io/articles/mempalace-benchmarks); [KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
+
 pv-memory emits an OpenTelemetry span per tool call, with tool, client and duration; file bytes, upload targets and `requestState` are redacted. A gateway's own per-call logs, where one exists, add the outside view. A nightly backup of each store (a `git bundle` on Git backends, the app's export elsewhere), the blob store and a snapshot of the SQLite index go to an off-host backup target the deployment chooses, because one provider is a single copy.
 
 ## Rollout plan and open decisions
@@ -1071,6 +1078,8 @@ Open decisions, tracked in `docs/decisions/README.md`:
 - [ ] Mirrors: strictly read-only, or may mirror edits feed the inbox?
 - [ ] Files in the tool contract: optional `x-mcp-file` fields on existing write tools, or a new tool in a later contract version?
 - [ ] Blob store: server data volume, S3-compatible object store, or the backend's native file storage; and whether small files are copied into the vault
+- [ ] Transcript archive engine: our own sealer and importer, or MemPalace as the local search and mining engine for the cold archive only?
+- [ ] Scoped recall: filter by entity or domain before vector search, only if probes show it is non-inferior?
 
 ## Design lineage and credits
 
@@ -1111,7 +1120,19 @@ The architecture combines the project's requirements, findings from the forgetti
 | Thin front ends over one core; versioned contract; schema stamp | [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/architecture/overview.md) architecture | MCP server |
 | Daily activity file; conflicts never auto-resolved | [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/architecture/overview.md) runtime | Write path; sync model |
 | EARS requirements named with their tests | [kanbanr](https://github.com/startr-trade/kanbanr) method | Rollout |
+| A tiny layered wake-up: pinned items and hot claims within a hard budget, the rest on demand | [MemPalace](https://github.com/milla-jovovich/mempalace) L0 and L1 layers | MCP server; read path |
+| Report retrieval recall@k and answer accuracy separately; no vendor leaderboards | Independent reviews of [MemPalace](https://github.com/milla-jovovich/mempalace) benchmarks: [Vectorize](https://vectorize.io/articles/mempalace-benchmarks); [KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/) | Evaluation and operations |
+| The embedding model dominates retrieval scores, so benchmark models before choosing one | [KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/) MiniLM versus bge-base replication; [MemPalace](https://github.com/milla-jovovich/mempalace) BENCHMARKS.md | ADR-004 |
+| Verbatim storage as the strongest retrieval signal | [MemPalace](https://github.com/milla-jovovich/mempalace); [Dey & Viradecha 2026](https://arxiv.org/abs/2604.21284) | Design principles |
+| A local engine to search and mine a cold transcript archive (under evaluation) | [MemPalace](https://github.com/milla-jovovich/mempalace) miner and chat-export normalizers | ADR-015 |
+| Scope recall to an entity or domain before vector search (under evaluation) | [MemPalace](https://github.com/milla-jovovich/mempalace) wings and rooms; contrary evidence in its own BENCHMARKS.md and in [KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/) | ADR-016 |
 | Tiered stores for mobile; handles instead of sessions; frozen tool schemas; procedural format | Obsidian Git plugin limits; MCP 2026-07-28; ChatGPT developer mode; Agent Skills | Storage backends; MCP server; record model |
+
+### Considered and not adopted
+
+- **AAAK compression** ([MemPalace](https://github.com/milla-jovovich/mempalace)): lossy, and it measured 84.2% recall@5 against 96.6% for raw text, a drop of 12.4 points in MemPalace's own BENCHMARKS.md.
+- **Everything in the recall store, with no decay or supersession** ([MemPalace](https://github.com/milla-jovovich/mempalace)): conflicts with forgetting by design. pv-memory keeps raw evidence in the episode store and the cold archive, not in default recall.
+- **Contradiction detection as marketed** ([MemPalace](https://github.com/milla-jovovich/mempalace)): an independent review ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/), May 2026) found only exact-match triple deduplication in the code. The current code adds an offline fact checker that is not applied on write. pv-memory keeps deterministic supersession and same-field conflicts in the review queue.
 
 Research citations, with confidence ratings, come from the forgetting research report that preceded this design; it is not yet in the repo. Product, platform and protocol pages are listed under Sources.
 
@@ -1138,4 +1159,8 @@ Research citations, with confidence ratings, come from the forgetting research r
 - [kanbanr architecture overview](https://github.com/startr-trade/kanbanr/blob/main/docs/src/architecture/overview.md), startr-trade
 - [Working with Claude](https://github.com/startr-trade/kanbanr/blob/main/docs/src/using/with-claude.md), kanbanr docs, startr-trade
 - [Hexagonal architecture](https://alistair.cockburn.us/hexagonal-architecture/), Alistair Cockburn
+- [MemPalace](https://github.com/milla-jovovich/mempalace), official repository: README, `mempalace/layers.py` and `benchmarks/BENCHMARKS.md` (MIT)
+- [Spatial Metaphors for LLM Memory: A Critical Analysis of the MemPalace Architecture](https://arxiv.org/abs/2604.21284), Dey & Viradecha, 2026
+- [MemPalace benchmarks analysis](https://vectorize.io/articles/mempalace-benchmarks), Vectorize (secondary source; the publisher sells a competing memory product)
+- [LLM memory in 2026: why most benchmark claims don't survive scrutiny](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/), KUSGA, 2026 (secondary source; the publisher sells a competing memory product)
 - The forgetting research report that preceded this design, for the biology, benchmark and law findings
