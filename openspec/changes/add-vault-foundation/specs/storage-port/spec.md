@@ -29,11 +29,11 @@ THE SYSTEM SHALL return records, config blocks and the schema stamp through the 
 - Proof: `test_storage_port__canonical_reads__config_by_name`
 
 ### Requirement: Capability profile
-Every backend SHALL declare one value for each capability in the profile: history, properties, append, change_feed, proposals, purge, generated_regions, attachments, views and residency. The test suite SHALL verify each declaration; the runtime trusts it.
+Every backend SHALL declare one value for each capability in the profile: history, properties, append, change_feed, proposals, purge, generated_regions, attachments, views, residency and writes. The test suite SHALL verify each declaration; the runtime trusts it.
 
 #### Scenario: Profile complete
 - **WHEN** the conformance tests read the profile of each available backend
-- **THEN** it has exactly the ten capabilities, each with a value from that capability's allowed set
+- **THEN** it has exactly the eleven capabilities, each with a value from that capability's allowed set
 - Proof: `test_storage_port__capability_profile__profile_complete`
 
 ### Requirement: Backend-neutral core

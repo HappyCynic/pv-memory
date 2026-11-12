@@ -1,7 +1,7 @@
 from pv_memory.core.scrubber import find_secrets
 
 
-def test_vault__secret_scan__api_key_flagged():
+def test_scrubber__api_key_flagged():
     findings = find_secrets("my key is sk-" + "a" * 40)
     assert [f.kind for f in findings] == ["api_key"]
 
