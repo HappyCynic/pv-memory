@@ -21,6 +21,8 @@ PV_MEMORY_OBSIDIAN_SYNC=files   # or git, or encrypted
 
 If your sync service or Git remote is hosted off the server, memory leaves the host. That counts as cloud residency under the design's residency rules (ADR-011).
 
+Each mode puts your memory in different hands. Read section 7, Security considerations, before you choose.
+
 ## 2. Create the vaults
 
 Seed three folders from this repo's templates on the server's data volume:
@@ -154,3 +156,48 @@ The gate is: an edit made on a mobile device is visible on the server within 15 
 5. Repeat three times, at different times of day.
 
 Record the three results in `openspec/changes/add-vault-foundation/gate.md`. The gate is met only if all three arrive within 15 minutes.
+
+## 7. Security considerations
+
+The vaults are your memory, so everything that can read or change them deserves the same care as the data itself. pv-memory secures its own side: it authorizes every tool call, scrubs secrets from what it stores, and refuses unsafe paths. Securing the sync channel, the remote, the host and the credentials is each deployment's job. Check the lists below for every mode you use.
+
+### Every mode
+
+- **The data volume holds plain notes.** pv-memory reads decrypted Markdown from the vault folders in every mode, including encrypted mode. Limit access to the volume to pv-memory's containers, use disk encryption on the host, and treat backups and snapshots of the volume as copies of your memory: encrypt them, and limit who can restore them.
+- **Secrets are files, never values.** Deploy keys, tokens and the encryption password go in container secrets (file mounts, such as Compose `secrets:`), readable only by the container's user (mode `0400`). Settings such as `PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE` name the file, never the secret itself. Keep secrets out of images, repos, `.env` values, shell history, logs and vault content.
+- **Keep plugin data out of sync.** Obsidian plugins keep their settings in `.obsidian/plugins/*/data.json`, which can hold credentials, sync tokens or passwords. Keep the template's `.gitignore` in git modes, and set the same exclusion in any sync service in files mode.
+- **mem-system stays on the server.** It needs no sync. If you add a backup remote, secure it as a git-mode remote (below).
+- **Expose the server deliberately.** The example compose file binds to loopback only. Reaching pv-memory from outside the host goes through your own gateway or proxy, with its own authentication.
+
+### Files mode
+
+pv-memory does no syncing in files mode, so the security of syncing across devices is entirely the chosen service's. If you want the vault on other devices, read that service's security documentation carefully before connecting it, and check at least:
+
+- **Where the data goes.** A service that stores or relays files off the server host makes your residency cloud, and files mode is already limited to General labels until ADR-011 decides otherwise.
+- **Who can read it.** Is it encrypted in transit and at rest, and is it end to end, or can the provider read your notes? Who holds the keys, and what happens if you lose them?
+- **The account.** Use a strong, unique password and two-factor authentication on the sync account. The credentials a sidecar uses, such as an Obsidian Headless login, are secrets: store them as container secrets, run the sidecar in its own container, and mount only the vault folders it syncs, never mem-system, the secrets or other volumes.
+- **Copies it keeps.** Version history, trash and provider backups keep notes pv-memory cannot purge. That is why files mode declares `purge: best_effort`.
+- **What it syncs.** Exclude `.obsidian/plugins/*/data.json` and `.pv-memory/`. Run one sync service per folder; two will fight and can lose edits.
+- **Every device is a full copy.** Each synced device holds the vault in plain text. Lock and encrypt devices, sync mem-episodes only to devices that need it, and remove a lost device from the service.
+- **Community plugins run with full access.** A sync plugin, and any other plugin on a synced device or on a desktop app that does the syncing, can read the whole vault and reach the network. Install only plugins you trust, keep them updated, and treat a machine running the desktop app as part of the server's trust boundary.
+
+### Git mode
+
+- **Secure the remote.** Use a private repo per vault, with as few collaborators as possible and two-factor authentication on every account that can reach it. Review apps, integrations, CI and webhooks that the host lets read the repo. Turn off forking, and do not make the repo public. Protect `main` against force pushes, lifting the protection only for a hard-purge window.
+- **Secure the server's authentication to the remote.** Give the server one SSH deploy key per repo, never a personal SSH key or account-wide token that reaches every repo you own. Keep keys read-only until Phase 2 needs to push. Store each private key as a container secret. Pin the host's SSH key in a `known_hosts` file instead of turning off host-key checking, so a spoofed host cannot collect pushes. Rotate a key you suspect has leaked, and remove keys you no longer use.
+- **If you must use HTTPS tokens,** use a fine-grained token limited to the one repo, with the narrowest permissions and an expiry date, stored as a container secret. Never put a token in a remote URL: it lands in `.git/config`, process lists and logs.
+- **Device credentials count too.** Every device's Git client holds credentials that can read, and usually rewrite, the vault's history. Scope them to the vault repos and revoke them when a device is lost.
+- **The host can read everything.** In git mode the remote holds your notes in plain text, so a hosted remote is cloud residency. Use encrypted mode if that is not acceptable.
+- **History keeps everything.** Forgetting removes a note from the live vault, not from Git history. Only a hard purge rewrites history, and the host may keep cached copies until its support removes them.
+
+### Encrypted mode
+
+Everything under git mode applies: encryption protects contents, not access, so the remote and the deploy keys still need securing. In addition:
+
+- **Secure the password file.** Store it as a container secret, mode `0400`, never as an environment value, in `.env`, in a repo or in a log. Create it without leaving the password in shell history, for example with an editor or `read -rs`. A trailing newline is ignored.
+- **Choose a strong password.** Fit's format uses one fixed salt for every user, so an attacker can test a guessed password against every Fit-encrypted repo at once. Use a long, random password from a password manager, and do not reuse it.
+- **The server is the plain-text side.** The server holds the password and the decrypted vault folder, so it needs the same protection as an unencrypted vault. Never point a sync service at the decrypted folder.
+- **Every Fit device holds the password** in its plugin settings. Protect those devices as you would the server, and keep plugin data out of any sync.
+- **Names leak, and writers can forge.** The Git host cannot read contents, but it can work out file and folder names, and anyone who can push to the repo can plant files that decrypt. pv-memory names the files it creates by record id alone, and skips any path that would leave the vault folder.
+- **Changing the password does not protect old history.** Fit's format has no key rotation. Re-encrypting under a new password leaves every old commit readable with the old one, so treat a leaked password as a leak of the whole history, and hard-purge or recreate the repo if that matters.
+
