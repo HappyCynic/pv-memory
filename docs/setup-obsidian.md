@@ -136,10 +136,12 @@ To seed a new encrypted remote from the templates, the files must be encrypted b
 uv run pv-memory watch /data/stores/mem-core /data/stores/mem-episodes
 ```
 
-Watch only the vaults other devices edit; mem-system is written by pv-memory alone. At start it logs each vault it watches, and says when its first pass is done; after that it is quiet until a change arrives. Every 2 minutes it brings each vault up to date and logs a `sync lag` line for each change it sees, with the change's time and how long it took to arrive:
+Watch only the vaults other devices edit; mem-system is written by pv-memory alone. At start it logs each vault it watches and where its search index lives, and says when its first pass is done; after that it is quiet until a change arrives. Every 2 minutes it brings each vault up to date, logs a `sync lag` line for each change it sees, with the change's time and how long it took to arrive, and updates the search index from the vault's changes:
 
 - **Git and encrypted modes:** one line per new commit, timed from the commit. In encrypted mode the first pass only decrypts.
 - **Files mode:** one line per changed note, timed from the file's modification time. The first pass only records a baseline.
+
+The index is a cache: the first pass builds it in full, later passes apply each vault's changes, and deleting `index.sqlite` only makes the next pass rebuild it. Set `PV_MEMORY_DATA_DIR` (the index goes in `index.sqlite` there) or `PV_MEMORY_INDEX`; with neither, the index lives in memory and is rebuilt at each start. A note holding a secret, such as an API key, or a record missing a required field is left out of the index and logged by record id and rule, never with the secret.
 
 `--once` runs a single pass and exits, which is useful in git and encrypted modes while testing.
 
@@ -187,7 +189,7 @@ The vaults are your memory, so everything that can read or change them deserves 
 
 ### Every mode
 
-- **The data volume holds plain notes.** pv-memory reads decrypted Markdown from the vault folders in every mode, including encrypted mode. Limit access to the volume to pv-memory's containers, use disk encryption on the host, and treat backups and snapshots of the volume as copies of your memory: encrypt them, and limit who can restore them.
+- **The data volume holds plain notes.** pv-memory reads decrypted Markdown from the vault folders in every mode, including encrypted mode, and its search index (`index.sqlite`) holds the same text. Limit access to the volume to pv-memory's containers, use disk encryption on the host, and treat backups and snapshots of the volume as copies of your memory: encrypt them, and limit who can restore them.
 - **Secrets are files, never values.** Deploy keys, tokens and the encryption password go in container secrets (file mounts, such as Compose `secrets:`), readable only by the container's user (mode `0400`). Settings such as `PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE` name the file, never the secret itself. Keep secrets out of images, repos, `.env` values, shell history, logs and vault content.
 - **Keep plugin data out of sync.** Obsidian plugins keep their settings in `.obsidian/plugins/*/data.json`, which can hold credentials, sync tokens or passwords. Keep the template's `.gitignore` in git modes, and set the same exclusion in any sync service in files mode.
 - **mem-system stays on the server.** It needs no sync. If you add a backup remote, secure it as a git-mode remote (below).
