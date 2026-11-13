@@ -66,7 +66,7 @@ flowchart TB
   P --> T
   M --> SP{{"Storage port<br/>one primary backend per store · optional mirrors"}}
   SP <-->|files on the server's volume| GH[("Obsidian backend (first)<br/>vault folders: mem-core · mem-episodes")]
-  GH <-->|files mode: an outside sync service<br/>git mode: a Git remote| OD["Obsidian on desktop and mobile"]
+  GH <-->|files mode: an outside sync service<br/>git and encrypted modes: a Git remote| OD["Obsidian on desktop and mobile"]
   SP <-.->|later backends, through their own APIs| OB["Notion · Joplin · Logseq · OneNote · Anytype · AppFlowy<br/>each app's own sync and mobile apps"]
   M <-->|ledger, journal, evals| SYS[("System store, always Git<br/>mem-system")]
   M <-->|content-addressed files| BL[("Blob store<br/>attachments")]
@@ -230,7 +230,7 @@ flowchart LR
     L["Ledger, field merge,<br/>proposal sets"]
   end
   Core --> PORT{{"Storage port<br/>records · changesets · change feed · capabilities"}}
-  PORT --> OBS["obsidian<br/>Markdown + YAML; files or Git sync"]
+  PORT --> OBS["obsidian<br/>Markdown + YAML; files, Git or encrypted Git sync"]
   PORT --> LSQ["logseq-git<br/>Markdown + key:: props, Git"]
   PORT --> NOT["notion<br/>database properties, REST API"]
   PORT --> JOP["joplin<br/>Markdown notes, Data API"]
@@ -251,7 +251,7 @@ Memory is tiered by volume and access pattern, not by app. The active tier holds
 | Core | Active | Pinned, semantic, procedural, references, quarantine, inbox, attachment records, config, activity, reports | mem-core vault | A Notion teamspace, Joplin notebook, Logseq graph, Anytype space or AppFlowy workspace, with one collection per type |
 | Episodes | High-volume evidence | One append-only record per client per day | mem-episodes vault | A separate collection, kept off mobile devices where the app allows |
 | Blobs | Bulk evidence | File bytes, content-addressed by SHA-256 | Outside the vault by default (ADR-014) | The app's native file storage where it has one, or the same blob store |
-| System | Server-only | Changeset ledger, access journal, tombstones, eval probes and results, proposal sets, report archive | mem-system, a local Git repo in both sync modes | Always a Git repo on the server, whatever the core backend |
+| System | Server-only | Changeset ledger, access journal, tombstones, eval probes and results, proposal sets, report archive | mem-system, a local Git repo in every sync mode | Always a Git repo on the server, whatever the core backend |
 | Working | Ephemeral | Handoff checkpoints | SQLite only | SQLite only |
 
 The system store is always Git, because only pv-memory reads it and Git gives every backend the same audit trail. Its ledger records ids, fields and content hashes, never values, so a purge never has to rewrite it.
@@ -541,10 +541,10 @@ pv-memory is a Python MCP server in one Docker image. It exposes twelve tools an
 | Write-ahead log | Durable mutation queue; read-your-writes for every client | SQLite table on the server's data volume |
 | Storage port and backends | Canonical records in and out of the notes app; capability profiles; codecs | `storage/port.py`, one package per backend under `storage/backends/` |
 | Blob store | File bytes by digest; upload and download targets | `storage/blobs.py`; a directory on the data volume first (ADR-014) |
-| Flusher | Batches the log into one changeset per store, applies it through the port, appends it to the ledger and drains the queue of system-store entries | Runs in the scheduler container, the only process that writes any store. On obsidian: writes files; in git mode it is also the committer (git CLI with a per-repo deploy key; pull, rebase, push) |
+| Flusher | Batches the log into one changeset per store, applies it through the port, appends it to the ledger and drains the queue of system-store entries | Runs in the scheduler container, the only process that writes any store. On obsidian: writes files; in git and encrypted modes it is also the committer (git CLI with a per-repo deploy key; pull, rebase, push; encrypted mode encrypts each file first) |
 | Index | Records, edges, validity, access events, activation, full text, vectors, extracted file text | SQLite with FTS5 and sqlite-vec |
 | Embedder | Embeds statements, episode summaries and extracted file text | Local model on the server host by default (ADR-004) |
-| Watcher | Reads the backend's change feed every 2 minutes and indexes the user's edits and added files | On obsidian: modification times in files mode; fetch, fast-forward and diff in git mode |
+| Watcher | Reads the backend's change feed every 2 minutes and indexes the user's edits and added files | On obsidian: modification times in files mode; fetch, fast-forward and diff in git mode; fetch, decrypt into the vault folder and diff in encrypted mode |
 | Scheduler | Runs decay, consolidation, sweep, validation, extraction and purge jobs | Sidecar container |
 
 Every component is a thin front end over pv-memory-core, the library that owns every rule, so the tools, the watcher and the jobs cannot disagree. An architecture test fails if a front end reads vault files directly or builds a record by hand, a guard adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/architecture/overview.md). A second test fails if core imports a backend package instead of going through the port.
@@ -790,11 +790,11 @@ Conflict policy, in order of precedence:
 3. Body text belongs to the user. pv-memory never edits outside its generated regions.
 4. History is never rewritten except by a hard purge, announced a week ahead in the report.
 
-Device sync is each backend's job, not core's. Core's guarantees end at the port: a backend's `writes` capability says how a stale write is caught, and the backend, or the sync service it relies on, is responsible for keeping every device's edits intact. The Obsidian backend section covers its two sync modes.
+Device sync is each backend's job, not core's. Core's guarantees end at the port: a backend's `writes` capability says how a stale write is caught, and the backend, or the sync service it relies on, is responsible for keeping every device's edits intact. The Obsidian backend section covers its three sync modes.
 
 ## Obsidian backend
 
-obsidian is the reference backend and the only one in the build plan. It stores records as Markdown files with flat YAML frontmatter in vault folders on the server's data volume, readable in Obsidian on desktop and mobile. How those folders reach the user's devices is its sync mode: files or git. Its seed content is `vault-templates/`, and its views ship in `storage/backends/obsidian/dashboards/`.
+obsidian is the reference backend and the only one in the build plan. It stores records as Markdown files with flat YAML frontmatter in vault folders on the server's data volume, readable in Obsidian on desktop and mobile. How those folders reach the user's devices is its sync mode: files, git or encrypted. Its seed content is `vault-templates/`, and its views ship in `storage/backends/obsidian/dashboards/`.
 
 ### Vault topology
 
@@ -802,7 +802,7 @@ obsidian is the reference backend and the only one in the build plan. It stores 
 | --- | --- | --- | --- | --- |
 | mem-core | Core, active | Yes | Every device, including mobile | Working budget of about 5,000 files so mobile sync stays quick (a heuristic, not a documented limit) |
 | mem-episodes | Episodes, high-volume evidence | Yes, desktop only | Desktop devices | About 1,500 files a year with four clients |
-| mem-system | System, server-only | No | The server only: a local Git repo in both sync modes, with a remote optional for backup | Small JSONL files, rotated monthly |
+| mem-system | System, server-only | No | The server only: a local Git repo in every sync mode, with a remote optional for backup | Small JSONL files, rotated monthly |
 | mem-work (optional) | A separate core store | Yes | As the employer's rules allow | Work context under its own retention and access rules (ADR-008) |
 
 The split follows the tiering under Storage backends. The active tier stays small, so recall stays precise and every device syncs quickly. That matters most on mobile, where sync clients are slowest and most memory-limited. Episodes grow fastest and are read rarely, so they live in their own vault, synced only to devices that need them. File bytes stay out of the vault by default, because large binaries slow every sync and, in git mode, a purge would need a history rewrite. Attachment records live in mem-core with a download link; whether small files may also be copied into an attachments folder for offline viewing is part of ADR-014.
@@ -918,9 +918,9 @@ The backend reads and writes the vault folders on the server's data volume in ev
 | Proposal sets | Staged in mem-system (`proposals: staged`) | A branch (`proposals: branch`) | As git mode |
 | Purge | `best_effort`: the outside service may keep versions or a trash pv-memory cannot reach | `rewrite` | As git mode |
 
-Each mode's profile is fixed in code and checked by the test suite; the server logs the mode it opened with. Under the residency rules, a best-effort purge limits files mode to General labels until ADR-011 sets other defaults. A sync service that leaves the server host makes the deployment's residency cloud, as a hosted Git remote does.
+Each mode's profile is fixed in code and checked by the test suite; the watcher logs each store's backend and change feed when it starts. Under the residency rules, a best-effort purge limits files mode to General labels until ADR-011 sets other defaults. A sync service that leaves the server host makes the deployment's residency cloud, as a hosted Git remote does.
 
-**Encrypted mode.** Encrypted mode is compatible with the [Fit](https://github.com/joshuakto/fit) plugin, which syncs Obsidian vaults through GitHub on desktop and mobile: a remote that Fit devices encrypt with a password, pv-memory reads, and the write path will write it the same way. pv-memory keeps a bare clone of the encrypted remote in the vault folder's `.pv-memory/`, decrypts each pulled tree into the folder, and records in a manifest there which files it wrote, so it replaces or removes only those. Everything above the backend sees an ordinary vault folder. The password is a container secret (`PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE`), and the mode refuses to open without it. The format matches Fit byte for byte: a PBKDF2-SHA256 key with a fixed salt and 100,000 iterations, AES-256-GCM with a random IV per file, and each path segment encrypted under an all-zero IV. It hides file contents from the Git host, but not file or folder names, which share one keystream so a known name reveals the others, and it does not stop a writer to the remote from forging files. So an encrypted remote still counts as cloud residency, a decrypted path that would leave the vault folder is skipped, and in encrypted mode pv-memory names the files it creates by record id alone, keeping subjects and predicates out of file names. A pull in which no path decrypts is refused before anything is written.
+**Encrypted mode.** Encrypted mode is compatible with the [Fit](https://github.com/joshuakto/fit) plugin, which syncs Obsidian vaults through GitHub on desktop and mobile: a remote that Fit devices encrypt with a password, pv-memory reads, and the write path will write it the same way. pv-memory keeps a bare clone of the encrypted remote in the vault folder's `.pv-memory/`, decrypts each pulled tree of `main` into the folder, and records in a manifest there which files it wrote. Only those files are ever removed; a remote file overwrites a local file at the same path. Everything above the backend sees an ordinary vault folder. The password is a container secret (`PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE`), and the mode refuses to open without it. The format matches Fit byte for byte: a PBKDF2-SHA256 key with a fixed salt and 100,000 iterations, AES-256-GCM with a random IV per file, and each path segment encrypted under an all-zero IV. It hides file contents from the Git host, but not file or folder names, which share one keystream so a known name reveals the others, and it does not stop a writer to the remote from forging files. So an encrypted remote still counts as cloud residency, a decrypted path that would leave the vault folder is skipped, and in encrypted mode pv-memory names the files it creates by record id alone, keeping subjects and predicates out of file names. A pull in which no path decrypts is refused before anything is written.
 
 **Security by sync mode.** Each mode puts the vault in different hands, and the setup guide (`docs/setup-obsidian.md`, Security considerations) lists the checks for each. The server's data volume holds plain notes in every mode, and every credential is a container secret named by a file path, never a value. In files mode, pv-memory does no syncing, so device sync is exactly as secure as the outside service: its storage location, encryption, account, retained versions and plugins are the deployment's to assess before use, and its own credentials stay in its own container. In git mode the remote must be private and tightly shared, the server authenticates with one deploy key per repo (read-only until the write path) and a pinned host key, and the host can read everything. Encrypted mode adds a password file, protects contents but not access, names or history under an old password, and leaves the server as the plain-text side.
 
@@ -1056,7 +1056,7 @@ The build runs in five phases, each closed by a measurable gate, so reads are tr
 
 ```mermaid
 flowchart LR
-  P0["0 · Vaults<br/>port, obsidian (files and git), schema, dashboards, sync"] --> G1{{"Gate: mobile edit reaches server in 15 min"}}
+  P0["0 · Vaults<br/>port, obsidian (files, git, encrypted), schema, dashboards, sync"] --> G1{{"Gate: mobile edit reaches server in 15 min"}}
   G1 --> P1["1 · Read path<br/>context, recall, generated instructions, Claude first"]
   P1 --> G2{{"Gate: abstention and authority probes pass"}}
   G2 --> P2["2 · Writes<br/>log, flusher, quarantine, more clients"]
@@ -1081,7 +1081,7 @@ Open decisions, tracked in `docs/decisions/README.md`:
 - [ ] Built-in memory: off in every client, or kept for style preferences only?
 - [ ] Consolidation and extraction model: local on the server host, or an API model for quality?
 - [ ] Embedding model: local, or an API?
-- [x] Obsidian sync: files mode (an outside sync service) and git mode (the container syncs with a Git remote), selected per deployment; device clients are outside the design
+- [x] Obsidian sync: files mode (an outside sync service), git mode (the container syncs with a Git remote) and encrypted mode (git mode with a Fit-encrypted remote), selected per deployment; device clients are outside the design
 - [ ] Low-trust client tier: a separate credential on the same server, or a separate server instance?
 - [ ] Hard-purge cadence, and whether to encrypt a sensitive store
 - [ ] Whether a work store is needed, and under which account

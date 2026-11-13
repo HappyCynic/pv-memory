@@ -41,7 +41,7 @@ git -C /data/stores/mem-system init -b main && git -C /data/stores/mem-system ad
   && git -C /data/stores/mem-system commit -m "Seed from pv-memory templates"
 ```
 
-mem-system is a local Git repo in both modes, because pv-memory's ledger is its commit history. It needs no sync service; a remote is optional, for backup.
+mem-system is a local Git repo in every mode, because pv-memory's ledger is its commit history. It needs no sync service; a remote is optional, for backup.
 
 Before the vaults go anywhere, open `mem-core/_system/scopes.md` and `mem-core/_system/authorities.md` and set the clients and domain masters your deployment uses. Then check the core vault:
 
@@ -58,7 +58,7 @@ Point your sync service at `/data/stores/mem-core` and `/data/stores/mem-episode
 ## 3b. Git mode: connect the remotes
 
 1. Create a private repo for mem-core and one for mem-episodes on any Git host that supports per-repo deploy keys. Optionally create one for mem-system, for backup.
-2. Generate one SSH deploy key per repo. Phase 0 only pulls, so a read-only key is enough; Phase 2 needs write access. Store each private key as a container secret, never in a repo or image.
+2. Generate one SSH deploy key per repo. Phase 0 only pulls, so a read-only key is enough; Phase 2 needs write access. Store each private key as a container secret, never in a repo or image. pv-memory runs the `git` command with no SSH settings of its own, so tell each clone which key to use, as in step 4.
 3. Initialize each seeded folder, commit, add the remote and push:
 
 ```bash
@@ -68,7 +68,14 @@ git remote add origin <your mem-core repo URL>
 git push -u origin main
 ```
 
-4. Set `PV_MEMORY_CORE_REPO` and `PV_MEMORY_EPISODES_REPO` in `.env` (see `.env.example`).
+4. Point each clone at its deploy key and a pinned host key, so the watcher's fetches authenticate as that repo alone:
+
+```bash
+git -C /data/stores/mem-core config core.sshCommand \
+  "ssh -i /run/secrets/mem_core_deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/known_hosts"
+```
+
+pv-memory follows the remote's `main` branch. It does not read `PV_MEMORY_CORE_REPO` or `PV_MEMORY_EPISODES_REPO` yet; the clone's own remote is what it fetches.
 
 The server only fast-forwards. If its clone has diverged from the remote, the watcher logs a failed pass and leaves the files alone until someone resolves it.
 
@@ -82,7 +89,7 @@ The remote never holds plain text. Each file's path and contents are encrypted o
 
 1. pv-memory keeps a bare clone of the encrypted remote at `<vault folder>/.pv-memory/remote.git`. Nothing is checked out there.
 2. Every 2 minutes the watcher fetches. When the remote has moved, it decrypts each file's path and contents and writes the plain files into the vault folder, where the rest of pv-memory reads them as in any other mode.
-3. It records what it wrote, and the commit it came from, in `.pv-memory/manifest.json`. Only files listed there are ever replaced or removed, so nothing else in the folder is touched. A file deleted on a device is deleted from the folder on the next pass.
+3. It records what it wrote, and the commit it came from, in `.pv-memory/manifest.json`. Only files listed there are ever removed: a file deleted on a device is deleted from the folder on the next pass, and files you add to the folder yourself are left alone, unless the remote has a file at the same path, which overwrites it. That is why the vault folder should start empty.
 4. From Phase 2, pv-memory's own changes go the other way: encrypted in the same format, committed to the bare clone and pushed. Files it creates are named by record id alone, so subjects and predicates stay out of the encrypted names.
 
 The vault folder holds decrypted notes, so it must stay on the server's own data volume. Do not point a sync service at it.
@@ -103,11 +110,13 @@ Know what this format protects. The Git host cannot read your notes' contents. I
 
 1. Put the password in a file, the same one your Fit devices use, and mount it as a container secret. Set `PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE` to its path. A trailing newline is ignored.
 2. Set `PV_MEMORY_OBSIDIAN_SYNC=encrypted`.
-3. Make a bare clone inside an empty vault folder. Do not use a normal clone: its files have encrypted names.
+3. Make a bare clone inside an empty vault folder. Do not use a normal clone: its files have encrypted names. Then point it at its deploy key, as in git mode (3b, step 4):
 
 ```bash
 mkdir -p /data/stores/mem-core
 git clone --bare <your mem-core repo URL> /data/stores/mem-core/.pv-memory/remote.git
+git --git-dir /data/stores/mem-core/.pv-memory/remote.git config core.sshCommand \
+  "ssh -i /run/secrets/mem_core_deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/known_hosts"
 ```
 
 4. Run one pass to decrypt, then check the result:
@@ -117,7 +126,7 @@ uv run pv-memory watch --once /data/stores/mem-core
 uv run pv-memory vault-check /data/stores/mem-core
 ```
 
-If the password decrypts nothing, the pass is refused and nothing is written. A path that would decrypt to somewhere outside the vault folder is skipped. Deploy keys work as in git mode (3b).
+If the password decrypts nothing, the pass is refused and nothing is written. A path that would decrypt to somewhere outside the vault folder is skipped. pv-memory follows the remote's `main` branch.
 
 To seed a new encrypted remote from the templates, the files must be encrypted before they are pushed, because Fit devices only read encrypted files. pv-memory has no seeding command yet.
 

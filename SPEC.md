@@ -33,7 +33,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 - **Change:** `add-vault-foundation`
 - **Capabilities:** `storage-port`, `records`, `backends/obsidian`
 - **Design sections:** Storage backends; Record model; Obsidian backend; Sync and conflict model
-- **Outcome:** the read half of the storage port with obsidian as its only backend, in files and git sync modes; three vaults seeded from `vault-templates/`; a `vault-check` validator; the backend's optional Bases dashboards; a watcher that checks each vault every 2 minutes; and an edit on a mobile device reaching the server.
+- **Outcome:** the read half of the storage port with obsidian as its only backend, in files, git and encrypted sync modes; three vaults seeded from `vault-templates/`; a `vault-check` validator; the backend's optional Bases dashboards; a watcher that checks each vault every 2 minutes; and an edit on a mobile device reaching the server.
 - **Decisions first:** ADR-005 (Obsidian sync modes; accepted)
 - **Gate:** an edit made on a mobile device is visible in the server clone within 15 minutes, three times out of three.
 
