@@ -1,0 +1,85 @@
+"""The search index: rebuildable from the port, kept current by the change feed, never holding secrets."""
+import logging
+
+import pytest
+from conftest import CLAIM_ID, claim_text
+
+from pv_memory.core import indexing
+from pv_memory.core.sync import Watch
+from pv_memory.jobs import watcher
+from pv_memory.storage.backends.obsidian import SYNC_MODES
+from pv_memory.storage.index import FakeEmbedder, Index
+
+OLD = "10-semantic/claims/jane-doe--works_at--4V2N8K.md"
+NEW_ID = "clm-01JB9X7Q3R5T"
+NEW = "10-semantic/claims/jane-doe--works_at--7Q3R5T.md"
+OTHER = "10-semantic/claims/jane-doe--lives_in--8M2P4Q.md"
+
+
+def _snapshot(index: Index, store: str) -> dict:
+    return {i.item.record_id: (i.item.revision, i.item.valid_from, i.item.valid_to, i.item.edges)
+            for i in index.items(store)}
+
+
+@pytest.mark.parametrize("sync", SYNC_MODES)
+def test_index__rebuildable__rebuild_matches_incremental(sync, synced_vault):
+    vault = synced_vault(sync, {OLD: claim_text(), OTHER: claim_text(
+        "Jane lives in Springfield.\n", id="clm-01JB8M2P4QZZ", predicate="lives_in", value="Springfield",
+        statement="Jane lives in Springfield")})
+    store = vault.store()
+    store.fetch()
+    incremental = Index(embedder=FakeEmbedder())
+    indexing.update(incremental, "mem-core", store)
+
+    # Jane changes jobs: a new claim supersedes the old one, and the other claim is deleted.
+    vault.write(OLD, claim_text(valid_to="2026-11-01", superseded_by=NEW_ID))
+    vault.write(NEW, claim_text("Jane works at Globex.\n", id=NEW_ID, value="Globex",
+                                statement="Jane works at Globex", valid_from="2026-11-01"))
+    vault.delete(OTHER)
+    vault.push()
+    store.fetch()
+    assert indexing.update(incremental, "mem-core", store).skipped == []
+
+    rebuilt = Index(embedder=FakeEmbedder())
+    indexing.rebuild(rebuilt, "mem-core", store)
+    expected = _snapshot(incremental, "mem-core")
+    assert expected == _snapshot(rebuilt, "mem-core")
+    assert set(expected) == {CLAIM_ID, NEW_ID}
+    assert expected[CLAIM_ID][2] == "2026-11-01"
+    assert ("superseded_by", NEW_ID) in expected[CLAIM_ID][3] and ("subject", "jane-doe") in expected[NEW_ID][3]
+    assert rebuilt.match("mem-core", "Globex") == [NEW_ID]
+    assert rebuilt.nearest("mem-core", rebuilt.get("mem-core", NEW_ID).item.text, limit=1) == [NEW_ID]
+
+
+@pytest.mark.parametrize("sync", SYNC_MODES)
+def test_index__change_feed_indexing__user_edit_indexed(sync, synced_vault):
+    vault = synced_vault(sync, {OLD: claim_text()})
+    watch = Watch(None, [vault.root], Index())
+    watcher.poll(watch)
+    before = watch.index.get("server", CLAIM_ID)
+    assert before is not None and before.authored_by == "rebuild"
+
+    vault.write(OLD, claim_text("Jane works at Acme Corp.\n\nShe leads the platform team.\n"))
+    vault.push()
+    watcher.poll(watch)
+    after = watch.index.get("server", CLAIM_ID)
+    assert after is not None and after.authored_by == "user"
+    assert after.item.revision != before.item.revision and "platform team" in after.item.text
+
+
+@pytest.mark.parametrize("sync", SYNC_MODES)
+def test_index__secrets_never_indexed__key_in_a_user_edit(sync, synced_vault, caplog):
+    key = "sk-" + "A1b2C3d4E5" * 4
+    vault = synced_vault(sync, {OLD: claim_text()})
+    watch = Watch(None, [vault.root], Index())
+    watcher.poll(watch)
+    assert watch.index.get("server", CLAIM_ID) is not None
+
+    vault.write(OLD, claim_text(f"Jane's deploy key is {key}\n"))
+    vault.push()
+    with caplog.at_level(logging.WARNING, logger="pv_memory.watcher"):
+        watcher.poll(watch)
+    assert watch.index.get("server", CLAIM_ID) is None
+    assert watch.index.match("server", "deploy") == []
+    (warning,) = [r.getMessage() for r in caplog.records if "left" in r.getMessage()]
+    assert CLAIM_ID in warning and "secret" in warning and key not in warning

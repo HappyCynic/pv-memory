@@ -101,7 +101,7 @@ def test_obsidian__change_detection__git_commit_logged(tmp_path, monkeypatch, ca
     with caplog.at_level(logging.INFO, logger="pv_memory.watcher"):
         lags = watcher.run_once(None, [server])
     assert [lag.revision for lag in lags] == [commit]
-    assert [r for r in caplog.records if "sync lag" in r.getMessage()] and len(caplog.records) == 1
+    assert len([r for r in caplog.records if "sync lag" in r.getMessage()]) == 1
     assert (server / "a.md").read_text() == "edited on a phone\n"
     assert watcher.run_once(None, [server]) == []
 
@@ -181,4 +181,5 @@ def test_obsidian__change_detection__start_announced(tmp_path, monkeypatch, capl
         watcher.watch(None, [tmp_path / "core", tmp_path / "episodes"])
     lines = [r.getMessage() for r in caplog.records]
     assert [line.split()[1] for line in lines[:2]] == [str(tmp_path / "core"), str(tmp_path / "episodes")]
-    assert lines[2].startswith("first pass done")
+    assert lines[2] == "indexing into :memory:"
+    assert [line for line in lines if line.startswith("first pass done")]

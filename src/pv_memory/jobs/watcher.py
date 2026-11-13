@@ -1,4 +1,5 @@
-"""Store watcher (Phase 0): every 2 minutes, bring each store up to date and log how late changes arrived. Calls core."""
+"""Store watcher: every 2 minutes, bring each store up to date, log how late changes arrived, and index them.
+Calls core."""
 from __future__ import annotations
 
 import logging
@@ -17,6 +18,13 @@ def poll(watch_: Watch) -> list[Lag]:
     for location, lag in watch_.poll():
         log.info("sync lag %.1fs for %s in %s", lag.seconds, lag.revision, location)
         lags.append(lag)
+    for location, run in watch_.update_index():
+        if run.rebuilt:
+            log.info("indexed %d records in %s (full rebuild)", run.applied, location)
+        elif run.applied:
+            log.info("indexed %d changes in %s", run.applied, location)
+        for skipped in run.skipped:
+            log.warning("left %s out of the index in %s: %s (%s)", skipped.record_id, location, skipped.rule, skipped.detail)
     return lags
 
 
@@ -30,6 +38,7 @@ def watch(kind: str | None, locations: Sequence[str | Path], interval: float = I
     for location, store in stores.stores:
         log.info("watching %s (%s, change feed %s) every %ds", location, store.kind,
                  store.capabilities()["change_feed"], interval)
+    log.info("indexing into %s", stores.index_location)
     first = True
     while True:
         try:

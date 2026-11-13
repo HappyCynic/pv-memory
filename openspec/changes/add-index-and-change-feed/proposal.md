@@ -6,7 +6,7 @@ Recall needs a fast, rebuildable view of every store, kept current as the user e
 
 ## What Changes
 
-- The storage port gains `get(id)` and `changes(since)`; obsidian implements the change feed in every sync mode (git diff, the bare clone's diff with decrypted paths, or modification times), decoding through its codec
+- The storage port's `fetch()`, added in Phase 0, gets its requirement; the port gains `get(id)` and `changes(since)`; obsidian implements the change feed in every sync mode (git diff, the bare clone's diff with decrypted paths, or modification times), decoding through its codec
 - A SQLite index with FTS5 and sqlite-vec, built from `records(type)` through the port, rebuildable at any time
 - The watcher reads the change feed every 2 minutes and updates the index incrementally
 - Records matching a secret pattern are left out of the index and reported
