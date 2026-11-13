@@ -3,16 +3,16 @@
 ## ADDED Requirements
 
 ### Requirement: Backend selection
-THE SYSTEM SHALL open each store with the backend named in server configuration (`PV_MEMORY_BACKEND`, or `--backend` on the CLI), defaulting to obsidian-git. WHEN the named backend is not available, THE SYSTEM SHALL refuse to open the store and name both the requested backend and the available ones.
+THE SYSTEM SHALL open each store with the backend named in server configuration (`PV_MEMORY_BACKEND`, or `--backend` on the CLI), defaulting to obsidian. WHEN the named backend is not available, THE SYSTEM SHALL refuse to open the store and name both the requested backend and the available ones.
 
 #### Scenario: Default backend
 - **WHEN** no backend is configured and a store is opened
-- **THEN** it is opened with obsidian-git
+- **THEN** it is opened with obsidian
 - Proof: `test_storage_port__backend_selection__default_backend`
 
 #### Scenario: Unknown backend refused
-- **WHEN** a store is opened with backend `notion` and only obsidian-git is available
-- **THEN** opening fails with a message naming `notion` and `obsidian-git`
+- **WHEN** a store is opened with backend `notion` and only obsidian is available
+- **THEN** opening fails with a message naming `notion` and `obsidian`
 - Proof: `test_storage_port__backend_selection__unknown_backend_refused`
 
 ### Requirement: Canonical reads

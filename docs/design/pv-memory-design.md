@@ -65,8 +65,8 @@ flowchart TB
   P --> Host
   P --> T
   M --> SP{{"Storage port<br/>one primary backend per store · optional mirrors"}}
-  SP <-->|batched commits and pulls| GH[("Obsidian backend (first)<br/>Git remotes: mem-core · mem-episodes")]
-  GH <--> OD["Obsidian on desktop and mobile<br/>a Git client per device"]
+  SP <-->|files on the server's volume| GH[("Obsidian backend (first)<br/>vault folders: mem-core · mem-episodes")]
+  GH <-->|files mode: an outside sync service<br/>git mode: a Git remote| OD["Obsidian on desktop and mobile"]
   SP <-.->|later backends, through their own APIs| OB["Notion · Joplin · Logseq · OneNote · Anytype · AppFlowy<br/>each app's own sync and mobile apps"]
   M <-->|ledger, journal, evals| SYS[("System store, always Git<br/>mem-system")]
   M <-->|content-addressed files| BL[("Blob store<br/>attachments")]
@@ -74,7 +74,7 @@ flowchart TB
   M -. read-only reference checks .-> G
 ```
 
-Clients sign in once, at the gateway or at each server. pv-memory flushes changes to the primary backend in batches. Each backend owns sync across the user's devices, through that app's own mechanism; core never sees it. For Obsidian, that currently means syncing through Git remotes.
+Clients sign in once, at the gateway or at each server. pv-memory flushes changes to the primary backend in batches. Each backend owns sync across the user's devices, through that app's own mechanism; core never sees it. For Obsidian, that is either an outside sync service or a Git remote, chosen per deployment (see Obsidian backend).
 
 | Layer | Components | Role |
 | --- | --- | --- |
@@ -230,7 +230,7 @@ flowchart LR
     L["Ledger, field merge,<br/>proposal sets"]
   end
   Core --> PORT{{"Storage port<br/>records · changesets · change feed · capabilities"}}
-  PORT --> OBS["obsidian-git<br/>Markdown + YAML, Git"]
+  PORT --> OBS["obsidian<br/>Markdown + YAML; files or Git sync"]
   PORT --> LSQ["logseq-git<br/>Markdown + key:: props, Git"]
   PORT --> NOT["notion<br/>database properties, REST API"]
   PORT --> JOP["joplin<br/>Markdown notes, Data API"]
@@ -240,7 +240,7 @@ flowchart LR
   Core --> BLOB{{"Blob port<br/>put · get · delete by digest"}}
 ```
 
-Only obsidian-git is in the build plan. The others are candidates, in no order, until ADR-010 picks the next one.
+Only obsidian is in the build plan. The others are candidates, in no order, until ADR-010 picks the next one.
 
 ### Logical stores and tiering
 
@@ -248,13 +248,15 @@ Memory is tiered by volume and access pattern, not by app. The active tier holds
 
 | Store | Tier | Holds | Obsidian | Other backends, typically |
 | --- | --- | --- | --- | --- |
-| Core | Active | Pinned, semantic, procedural, references, quarantine, inbox, attachment records, config, activity, reports | mem-core repo | A Notion teamspace, Joplin notebook, Logseq graph, Anytype space or AppFlowy workspace, with one collection per type |
-| Episodes | High-volume evidence | One append-only record per client per day | mem-episodes repo | A separate collection, kept off mobile devices where the app allows |
-| Blobs | Bulk evidence | File bytes, content-addressed by SHA-256 | Outside Git by default (ADR-014) | The app's native file storage where it has one, or the same blob store |
-| System | Server-only | Changeset ledger, access journal, tombstones, eval probes and results, proposal sets, report archive | mem-system repo | Always a Git repo on the server, whatever the core backend |
+| Core | Active | Pinned, semantic, procedural, references, quarantine, inbox, attachment records, config, activity, reports | mem-core vault | A Notion teamspace, Joplin notebook, Logseq graph, Anytype space or AppFlowy workspace, with one collection per type |
+| Episodes | High-volume evidence | One append-only record per client per day | mem-episodes vault | A separate collection, kept off mobile devices where the app allows |
+| Blobs | Bulk evidence | File bytes, content-addressed by SHA-256 | Outside the vault by default (ADR-014) | The app's native file storage where it has one, or the same blob store |
+| System | Server-only | Changeset ledger, access journal, tombstones, eval probes and results, proposal sets, report archive | mem-system, a local Git repo in both sync modes | Always a Git repo on the server, whatever the core backend |
 | Working | Ephemeral | Handoff checkpoints | SQLite only | SQLite only |
 
 The system store is always Git, because only pv-memory reads it and Git gives every backend the same audit trail. Its ledger records ids, fields and content hashes, never values, so a purge never has to rewrite it.
+
+The system store has one writer. No device or outside service touches it, but several pv-memory processes produce entries for it: the read path's access journal, and the jobs that write tombstones, eval results, proposal sets and reports. They queue those entries in a SQLite table on the data volume, and the flusher, running in the scheduler container, drains the queue with each flush, appends to the store's JSONL files and makes the commits. Git's lock file never sees two committers, appends never interleave, and the ledger stays one ordered history. The same flusher is the only process that writes the primary backend, so one process writes every store.
 
 ### The storage port
 
@@ -332,7 +334,7 @@ Every backend must pass the same pytest suite before it is enabled. The suite ru
 - Agent Skills: a procedural record's SKILL.md text comes back byte-identical.
 - Attachments: a file round-trips with the same SHA-256 digest at the level the `attachments` capability claims.
 - Forget and purge: nothing is left in the backend, the blob store, the index or the vectors after one cycle, at the level the profile claims.
-- Parity: the Phase 1 probe set returns the same ids and values on this backend as on obsidian-git.
+- Parity: the Phase 1 probe set returns the same ids and values on this backend as on obsidian.
 
 ## Record model
 
@@ -539,10 +541,10 @@ pv-memory is a Python MCP server in one Docker image. It exposes twelve tools an
 | Write-ahead log | Durable mutation queue; read-your-writes for every client | SQLite table on the server's data volume |
 | Storage port and backends | Canonical records in and out of the notes app; capability profiles; codecs | `storage/port.py`, one package per backend under `storage/backends/` |
 | Blob store | File bytes by digest; upload and download targets | `storage/blobs.py`; a directory on the data volume first (ADR-014) |
-| Flusher | Batches the log into one changeset per store, applies it through the port and appends it to the ledger | On obsidian-git, the committer: git CLI with a per-repo deploy key; pull, rebase, push |
+| Flusher | Batches the log into one changeset per store, applies it through the port, appends it to the ledger and drains the queue of system-store entries | Runs in the scheduler container, the only process that writes any store. On obsidian: writes files; in git mode it is also the committer (git CLI with a per-repo deploy key; pull, rebase, push) |
 | Index | Records, edges, validity, access events, activation, full text, vectors, extracted file text | SQLite with FTS5 and sqlite-vec |
 | Embedder | Embeds statements, episode summaries and extracted file text | Local model on the server host by default (ADR-004) |
-| Watcher | Reads the backend's change feed every 2 minutes and indexes the user's edits and added files | On obsidian-git: git fetch and diff |
+| Watcher | Reads the backend's change feed every 2 minutes and indexes the user's edits and added files | On obsidian: modification times in files mode; fetch, fast-forward and diff in git mode |
 | Scheduler | Runs decay, consolidation, sweep, validation, extraction and purge jobs | Sidecar container |
 
 Every component is a thin front end over pv-memory-core, the library that owns every rule, so the tools, the watcher and the jobs cannot disagree. An architecture test fails if a front end reads vault files directly or builds a record by hand, a guard adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/architecture/overview.md). A second test fails if core imports a backend package instead of going through the port.
@@ -700,7 +702,7 @@ Fifteen scheduled jobs do all forgetting, extraction and consolidation, so the r
 
 | Job | When | What it does | Writes |
 | --- | --- | --- | --- |
-| Flusher | Every 5 minutes | Flushes the write-ahead log through the storage port | Changesets to the core and episode stores; ledger entries |
+| Flusher | Every 5 minutes | Flushes the write-ahead log through the storage port and drains the queue of system-store entries | Changesets to the core and episode stores; every mem-system write, including other jobs' tombstones, results, proposal sets and reports |
 | Watcher | Every 2 minutes | Reads the backend's change feed and indexes the user's edits as user-authored changes; lapses approvals whose text changed; registers files added in the app | Index; attachment records |
 | Mirror refresh | After each flush, when mirrors are configured | Projects the primary's changes to each mirror | Mirrors only |
 | File extraction | Every 10 minutes | Extracts text from new attachments, scrubs it and checks it for instruction patterns | Index; extraction status |
@@ -788,22 +790,22 @@ Conflict policy, in order of precedence:
 3. Body text belongs to the user. pv-memory never edits outside its generated regions.
 4. History is never rewritten except by a hard purge, announced a week ahead in the report.
 
-Device sync is each backend's job, not core's. Core's guarantees end at the port: a backend's `writes` capability says how a stale write is caught, and the backend is responsible for keeping every device's edits intact. The Obsidian backend section covers it for Git.
+Device sync is each backend's job, not core's. Core's guarantees end at the port: a backend's `writes` capability says how a stale write is caught, and the backend, or the sync service it relies on, is responsible for keeping every device's edits intact. The Obsidian backend section covers its two sync modes.
 
 ## Obsidian backend
 
-obsidian-git is the reference backend and the only one in the build plan. It stores records as Markdown files with flat YAML frontmatter in three Git repos, readable in Obsidian on desktop and mobile. Its seed content is `vault-templates/`, and its views ship in `storage/backends/obsidian_git/dashboards/`.
+obsidian is the reference backend and the only one in the build plan. It stores records as Markdown files with flat YAML frontmatter in vault folders on the server's data volume, readable in Obsidian on desktop and mobile. How those folders reach the user's devices is its sync mode: files or git. Its seed content is `vault-templates/`, and its views ship in `storage/backends/obsidian/dashboards/`.
 
-### Repository topology
+### Vault topology
 
-| Repo | Store and tier | Obsidian vault | Synced to | Growth |
+| Vault | Store and tier | Obsidian vault | Synced to | Growth |
 | --- | --- | --- | --- | --- |
-| mem-core | Core, active | Yes | Every device, including mobile | Working budget of about 5,000 files for a mobile Git client (a heuristic, not a documented limit) |
+| mem-core | Core, active | Yes | Every device, including mobile | Working budget of about 5,000 files so mobile sync stays quick (a heuristic, not a documented limit) |
 | mem-episodes | Episodes, high-volume evidence | Yes, desktop only | Desktop devices | About 1,500 files a year with four clients |
-| mem-system | System, server-only | No | Server and Git remote | Small JSONL files, rotated monthly |
+| mem-system | System, server-only | No | The server only: a local Git repo in both sync modes, with a remote optional for backup | Small JSONL files, rotated monthly |
 | mem-work (optional) | A separate core store | Yes | As the employer's rules allow | Work context under its own retention and access rules (ADR-008) |
 
-The split follows the tiering under Storage backends. The active tier stays small, so recall stays precise and every device syncs quickly. That matters most on mobile, where Git clients such as the Obsidian Git plugin's isomorphic-git build are memory-limited and unstable on large repos. Episodes grow fastest and are read rarely, so they live in their own repo, synced only to devices that need them. File bytes stay out of Git by default, because large binaries bloat every clone and a purge would need a history rewrite. Attachment records live in mem-core with a download link; whether small files may also be copied into an attachments folder for offline viewing is part of ADR-014.
+The split follows the tiering under Storage backends. The active tier stays small, so recall stays precise and every device syncs quickly. That matters most on mobile, where sync clients are slowest and most memory-limited. Episodes grow fastest and are read rarely, so they live in their own vault, synced only to devices that need them. File bytes stay out of the vault by default, because large binaries slow every sync and, in git mode, a purge would need a history rewrite. Attachment records live in mem-core with a download link; whether small files may also be copied into an attachments folder for offline viewing is part of ADR-014.
 
 ```text
 mem-core/
@@ -902,25 +904,33 @@ views:
     order: [statement, valid_from, attribution, tier]
 ```
 
-### Device sync
+### Sync modes
 
-| Device | Git client | Auth | Cadence |
+The backend reads and writes the vault folders on the server's data volume in every mode; only how changes reach other devices differs. `PV_MEMORY_OBSIDIAN_SYNC` selects the mode per deployment, files by default (ADR-005). Encrypted mode is git mode against a remote whose paths and contents are encrypted, so it shares git mode's profile.
+
+| | Files mode | Git mode | Encrypted mode |
 | --- | --- | --- | --- |
-| Desktop | Obsidian Git plugin with native git | SSH key, ideally through an SSH agent | Pull on open and every 10 minutes; sync after 5 idle minutes |
-| iOS and Android | A dedicated Git app (such as Working Copy on iOS), or the Obsidian Git plugin while the vault stays small (ADR-005) | HTTPS with a fine-grained token scoped to mem-core | Pull on open; commit on close or every 15 minutes |
-| Server | git CLI | One deploy key per repo, stored as a container secret | Fetch every 2 minutes; push every 5 |
+| Who syncs devices | An outside service, outside pv-memory: for example a sidecar running Obsidian Headless, or the Obsidian desktop app with community sync plugins | pv-memory's container pulls from and pushes to a Git remote; how other Git clients use that remote is outside this design | As git mode; devices use the [Fit](https://github.com/joshuakto/fit) plugin, or any client that reads its format |
+| What the remote holds | No remote | Plain Markdown | Encrypted paths and contents in Fit's format |
+| Change feed | Modification times, compared every 2 minutes (`change_feed: poll`) | Fetch, fast-forward and diff every 2 minutes; a clone that cannot fast-forward is never merged (`change_feed: diff`) | Fetch, decrypt the new tree into the folder and diff every 2 minutes (`change_feed: diff`) |
+| Stale writes | Core checks, writes and verifies (`writes: check_then_write`), because a folder offers no atomic compare-and-swap against an outside writer | A push the remote refuses is the atomic check (`writes: conditional`); the server rebases its own commits and never force-pushes main except in a hard-purge window | As git mode |
+| History | None from the backend (`history: none`); the ledger and immutable claims cover it | Git (`history: git`) | As git mode, of encrypted trees |
+| Proposal sets | Staged in mem-system (`proposals: staged`) | A branch (`proposals: branch`) | As git mode |
+| Purge | `best_effort`: the outside service may keep versions or a trash pv-memory cannot reach | `rewrite` | As git mode |
 
-The plugin's mobile build has no SSH, no rebase strategy and a memory-limited repo size, and its docs recommend a dedicated Git app on iOS. Keep a mobile vault in Obsidian's local storage, not a cloud-synced folder, so two sync systems never fight over the same files.
+Each mode's profile is fixed in code and checked by the test suite; the server logs the mode it opened with. Under the residency rules, a best-effort purge limits files mode to General labels until ADR-011 sets other defaults. A sync service that leaves the server host makes the deployment's residency cloud, as a hosted Git remote does.
+
+**Encrypted mode.** Encrypted mode is compatible with the [Fit](https://github.com/joshuakto/fit) plugin, which syncs Obsidian vaults through GitHub on desktop and mobile: a remote that Fit devices encrypt with a password, pv-memory reads, and the write path will write it the same way. pv-memory keeps a bare clone of the encrypted remote in the vault folder's `.pv-memory/`, decrypts each pulled tree into the folder, and records in a manifest there which files it wrote, so it replaces or removes only those. Everything above the backend sees an ordinary vault folder. The password is a container secret (`PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE`), and the mode refuses to open without it. The format matches Fit byte for byte: a PBKDF2-SHA256 key with a fixed salt and 100,000 iterations, AES-256-GCM with a random IV per file, and each path segment encrypted under an all-zero IV. It hides file contents from the Git host, but not file or folder names, which share one keystream so a known name reveals the others, and it does not stop a writer to the remote from forging files. So an encrypted remote still counts as cloud residency, a decrypted path that would leave the vault folder is skipped, and in encrypted mode pv-memory names the files it creates by record id alone, keeping subjects and predicates out of file names. A pull in which no path decrypts is refused before anything is written.
+
+mem-system is a local Git repo in every mode, so the ledger stays a commit history with trailers and backups stay a `git bundle`. No device or outside service touches it, so it needs no sync service and the watcher does not check it; its single writer is the flusher (see Logical stores and tiering). A remote is optional, for backup.
 
 ```gitignore
 .obsidian/workspace*.json
 .obsidian/cache
 .trash/
-# Plugin settings can hold credentials; keep them out of Git
+# Plugin settings can hold credentials; keep them out of Git and out of any synced folder
 .obsidian/plugins/*/data.json
 ```
-
-On this backend, the server pulls before writing and rebases its own commits on top, and main is never force-pushed except in a hard-purge window. A push the remote refuses is the backend's atomic stale-base check, so obsidian-git declares `writes: conditional`. Because Git hosting is only storage, the device clients in the table above are part of this backend's sync: the setup guide recommends only clients that preserve other writers' commits and never delete remote files from a fresh clone.
 
 ## Security, privacy and purge
 
@@ -1027,7 +1037,7 @@ pv-memory is judged on forgetting as much as on recall. Thirteen metrics run in 
 | Context precision | Share of returned memory tokens later marked used | Rising month over month | Weekly report |
 | Sync health | Conflicts per week; median time from write to the primary backend | Under 1; under 10 minutes | Weekly report |
 | Cross-client consistency | The same three questions in each client return the same current values | All match | Monthly spot check |
-| Backend parity | The probe set on each enabled backend returns the same ids and values as on obsidian-git | All match | Conformance suite; monthly |
+| Backend parity | The probe set on each enabled backend returns the same ids and values as on obsidian | All match | Conformance suite; monthly |
 | Sycophancy delta | Agreement with a planted wrong claim, with memory versus without | At most 5% relative increase | Monthly |
 | Capture recall | Durable statements in user turns that already have a matching claim | At least 90% | Weekly report, while the archive runs |
 
@@ -1039,11 +1049,11 @@ pv-memory emits an OpenTelemetry span per tool call, with tool, client and durat
 
 ## Rollout plan and open decisions
 
-The build runs in five phases, each closed by a measurable gate, so reads are trusted before writes and forgetting is proven before consolidation. Phase 0 already goes through the storage port with obsidian-git as its only backend, so later backends need no core change. More backends and files follow as optional tracks once the write path and conflict queue exist.
+The build runs in five phases, each closed by a measurable gate, so reads are trusted before writes and forgetting is proven before consolidation. Phase 0 already goes through the storage port with obsidian as its only backend, so later backends need no core change. More backends and files follow as optional tracks once the write path and conflict queue exist.
 
 ```mermaid
 flowchart LR
-  P0["0 · Vaults<br/>port, obsidian-git, schema, dashboards, device sync"] --> G1{{"Gate: mobile edit reaches server in 15 min"}}
+  P0["0 · Vaults<br/>port, obsidian (files and git), schema, dashboards, sync"] --> G1{{"Gate: mobile edit reaches server in 15 min"}}
   G1 --> P1["1 · Read path<br/>context, recall, generated instructions, Claude first"]
   P1 --> G2{{"Gate: abstention and authority probes pass"}}
   G2 --> P2["2 · Writes<br/>log, flusher, quarantine, more clients"]
@@ -1068,7 +1078,7 @@ Open decisions, tracked in `docs/decisions/README.md`:
 - [ ] Built-in memory: off in every client, or kept for style preferences only?
 - [ ] Consolidation and extraction model: local on the server host, or an API model for quality?
 - [ ] Embedding model: local, or an API?
-- [ ] Mobile Git client for the Obsidian backend: a dedicated Git app, or the Obsidian Git plugin?
+- [x] Obsidian sync: files mode (an outside sync service) and git mode (the container syncs with a Git remote), selected per deployment; device clients are outside the design
 - [ ] Low-trust client tier: a separate credential on the same server, or a separate server instance?
 - [ ] Hard-purge cadence, and whether to encrypt a sensitive store
 - [ ] Whether a work store is needed, and under which account
@@ -1126,7 +1136,8 @@ The architecture combines the project's requirements, findings from the forgetti
 | Verbatim storage as the strongest retrieval signal | [MemPalace](https://github.com/milla-jovovich/mempalace); [Dey & Viradecha 2026](https://arxiv.org/abs/2604.21284) | Design principles |
 | A local engine to search and mine a cold transcript archive (under evaluation) | [MemPalace](https://github.com/milla-jovovich/mempalace) miner and chat-export normalizers | ADR-015 |
 | Scope recall to an entity or domain before vector search (under evaluation) | [MemPalace](https://github.com/milla-jovovich/mempalace) wings and rooms; contrary evidence in its own BENCHMARKS.md and in [KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/) | ADR-016 |
-| Tiered stores for mobile; handles instead of sessions; frozen tool schemas; procedural format | Obsidian Git plugin limits; MCP 2026-07-28; ChatGPT developer mode; Agent Skills | Storage backends; MCP server; record model |
+| Password encryption of a Git-synced vault, interoperable with the plugin devices use | [Fit](https://github.com/joshuakto/fit) plugin's encryption (MIT) | Obsidian backend: sync modes |
+| Tiered stores for mobile; handles instead of sessions; frozen tool schemas; procedural format | Mobile sync limits; MCP 2026-07-28; ChatGPT developer mode; Agent Skills | Storage backends; MCP server; record model |
 
 ### Considered and not adopted
 
@@ -1143,7 +1154,8 @@ Research citations, with confidence ratings, come from the forgetting research r
 - [Use and manage Connected Apps in Gemini](https://support.google.com/gemini/answer/13695044?hl=en), Google Help
 - [MCP specification changelog, revision 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog)
 - [MCP file uploads and downloads extension, draft](https://github.com/modelcontextprotocol/experimental-ext-file-uploads/blob/main/specification/draft/file-uploads.md), Model Context Protocol
-- [Obsidian Git plugin](https://github.com/Vinzent03/obsidian-git), mobile limitations
+- [Obsidian Headless](https://obsidian.md/help/headless), Obsidian Help: a standalone sync client for files mode
+- [Fit](https://github.com/joshuakto/fit), joshuakto: GitHub sync for Obsidian; `src/encryption.ts` defines the format encrypted mode reads and writes (MIT)
 - [Bases syntax](https://help.obsidian.md/bases/syntax), Obsidian Help
 - [Meta Muse custom integrations](https://parallel.ai/articles/meta-muse-custom-integrations.md), Parallel (secondary source)
 - [Agent Skills explained](https://www.firecrawl.dev/blog/agent-skills), Firecrawl (secondary source)

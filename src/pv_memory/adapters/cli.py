@@ -10,18 +10,36 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     check = sub.add_parser("vault-check", help="Run the checks the server runs when it opens a store")
     check.add_argument("path", help="Location of the store")
-    check.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian-git)")
+    check.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
+    watch = sub.add_parser("watch", help="Fetch each store every 2 minutes and log commit-to-fetch lag")
+    watch.add_argument("paths", nargs="+", help="Locations of the server's store clones")
+    watch.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
+    watch.add_argument("--once", action="store_true", help="Run one pass and exit")
     sub.add_parser("serve", help="Run the MCP server (Phase 1)")
     instr = sub.add_parser("instructions", help="Generate a client's account-level instructions from config and memory")
     instr.add_argument("path", help="Location of the core store")
     instr.add_argument("--client", required=True, help="Client name from the scopes config")
-    instr.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian-git)")
+    instr.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
     instr.add_argument("--connector", default="pv-memory", help="The connector name clients know the server by")
     args = parser.parse_args(argv)
     if args.cmd == "serve":
         from pv_memory.adapters.mcp_server import main as serve
 
         serve()
+        return 0
+    if args.cmd == "watch":
+        import logging
+
+        from pv_memory.jobs import watcher
+
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+        if args.once:
+            watcher.run_once(args.backend, args.paths)
+        else:
+            try:
+                watcher.watch(args.backend, args.paths)
+            except KeyboardInterrupt:
+                print("stopped")
         return 0
     if args.cmd == "instructions":
         from pv_memory.core.instructions import for_vault

@@ -8,7 +8,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-002 | Built-in client memory | Off in every client; kept for style preferences only | Phase 2 | Proposed |
 | ADR-003 | Consolidation and extraction model | Local on the server host; API model for quality | Phase 4; Files track | Proposed |
 | ADR-004 | Embedding model | Local; API | Phase 1 | Proposed |
-| ADR-005 | Mobile Git client (Obsidian backend) | A dedicated Git app such as Working Copy; Obsidian Git plugin | Phase 0 | Proposed |
+| ADR-005 | Obsidian backend sync | Files mode (an outside service syncs the vault folder); git mode (the container syncs with a Git remote) | Phase 0 | Accepted |
 | ADR-006 | Low-trust client tier (e.g. Muse) | Separate credential on the same server; separate server instance | Phase 2 | Proposed |
 | ADR-007 | Hard purge and sensitive store | Monthly or on demand; encrypt a sensitive store or not | Phase 3 | Proposed |
 | ADR-008 | Work store | None; a separate store under an employer-approved account | Any | Proposed |
@@ -20,6 +20,15 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-014 | Blob store | Server data volume; S3-compatible object store; backend-native file storage. Also: may small files be copied into the vault for offline viewing | Files track | Proposed |
 | ADR-015 | Transcript archive engine | Our own sealer and importer; MemPalace as the local search and mining engine for the cold archive only | Transcript archive track | Proposed |
 | ADR-016 | Scope recall to entity or domain before vector search | Scoped prefilter; unscoped hybrid search as designed. Adopt only if non-inferior in every probe family | Phase 1 | Proposed |
+
+## Recorded decisions
+
+### ADR-005: Obsidian backend sync
+- Status: Accepted
+- Date: 2026-11-12
+- Decision: The Obsidian backend supports two sync modes, chosen per deployment with `PV_MEMORY_OBSIDIAN_SYNC`. In files mode (the default) the backend reads and writes a vault folder and an outside service syncs it, such as a sidecar running Obsidian Headless or the Obsidian desktop app with community sync plugins. In git mode the container also pulls from and pushes to a Git remote on a frequent schedule. How other Git clients and devices use that remote is outside the design. mem-system is a local Git repo in every mode. Encrypted mode, added 2026-11-13, is git mode against a remote encrypted in the Fit plugin's format, for compatibility with devices that sync through Fit; it shares git mode's profile.
+- Rationale: The question was originally which mobile Git client to recommend. Device clients are each deployment's choice, so the design owns only the server side. One backend with two modes shares all the vault logic; Git is files mode plus pull and push.
+- Consequences: Each mode has its own fixed capability profile. Files mode is `writes: check_then_write`, `history: none`, `proposals: staged` and `purge: best_effort`, so the residency default limits it to General labels until ADR-011 decides otherwise. Git mode is `writes: conditional`, `history: git`, `proposals: branch` and `purge: rewrite`. The backend is renamed from `obsidian-git` to `obsidian`. In files mode the Phase 0 gate measures lag from the time the user notes the edit, because a file's modification time records when the sync service wrote it.
 
 ## Notes on proposed decisions
 

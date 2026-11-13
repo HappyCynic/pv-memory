@@ -6,13 +6,13 @@ from pathlib import Path
 
 from pv_memory.storage.port import Store
 
-BACKENDS = ("obsidian-git",)
-DEFAULT_BACKEND = "obsidian-git"
+BACKENDS = ("obsidian",)
+DEFAULT_BACKEND = "obsidian"
 
 
 class UnknownBackend(ValueError):
-    def __init__(self, kind: str):
-        super().__init__(f"unknown storage backend {kind!r}; available: {', '.join(BACKENDS)}")
+    def __init__(self, kind: str, message: str | None = None):
+        super().__init__(message or f"unknown storage backend {kind!r}; available: {', '.join(BACKENDS)}")
         self.kind = kind
 
 
@@ -21,10 +21,24 @@ def resolve_backend(kind: str | None = None) -> str:
     return kind or os.environ.get("PV_MEMORY_BACKEND") or DEFAULT_BACKEND
 
 
+def _encryption_password(kind: str) -> str:
+    """Encrypted mode's password, read from the file PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE names (a container secret)."""
+    path = os.environ.get("PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE")
+    password = Path(path).read_text(encoding="utf-8").rstrip("\r\n") if path else ""
+    if not password:
+        raise UnknownBackend(kind, "obsidian encrypted mode needs a password: set PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE "
+                                   "to a non-empty file, or use git mode for an unencrypted remote")
+    return password
+
+
 def open_store(kind: str | None, location: str | Path) -> Store:
     kind = resolve_backend(kind)
-    if kind == "obsidian-git":
-        from pv_memory.storage.backends.obsidian_git import ObsidianGitStore
+    if kind == "obsidian":
+        from pv_memory.storage.backends.obsidian import DEFAULT_SYNC, SYNC_MODES, ObsidianStore
 
-        return ObsidianGitStore(Path(location))
+        sync = os.environ.get("PV_MEMORY_OBSIDIAN_SYNC") or DEFAULT_SYNC
+        if sync not in SYNC_MODES:
+            raise UnknownBackend(kind, f"unknown obsidian sync mode {sync!r} in PV_MEMORY_OBSIDIAN_SYNC; "
+                                       f"available: {', '.join(SYNC_MODES)}")
+        return ObsidianStore(Path(location), sync, _encryption_password(kind) if sync == "encrypted" else None)
     raise UnknownBackend(kind)

@@ -10,6 +10,7 @@ dependencies = [
   "jsonschema",
   "sqlite-vec",
   "apscheduler",
+  "cryptography>=44",
 ]
 
 [project.scripts]

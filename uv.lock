@@ -620,6 +620,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "apscheduler" },
+    { name = "cryptography" },
     { name = "jsonschema" },
     { name = "mcp" },
     { name = "pydantic" },
@@ -639,6 +640,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "apscheduler" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "jsonschema" },
     { name = "mcp", specifier = ">=2" },
     { name = "pydantic", specifier = ">=2" },

@@ -44,8 +44,8 @@ def _backend_imports(path: Path) -> list[str]:
 
 def test_storage_port__backend_neutral_core__detector_catches_yaml(tmp_path):
     bad = tmp_path / "bad.py"
-    bad.write_text("import yaml\nfrom pv_memory.storage.backends.obsidian_git import codec\n")
-    assert _backend_imports(bad) == ["yaml", "pv_memory.storage.backends.obsidian_git"]
+    bad.write_text("import yaml\nfrom pv_memory.storage.backends.obsidian import codec\n")
+    assert _backend_imports(bad) == ["yaml", "pv_memory.storage.backends.obsidian"]
 
 
 def test_storage_port__backend_neutral_core__core_imports_no_backend_package():

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,14 @@ def sync_once(store: Store, now: float | None = None) -> list[Lag]:
     return [Lag(a.revision, a.made_at, seen) for a in arrivals]
 
 
-def sync_location(kind: str | None, location: str | Path, now: float | None = None) -> list[Lag]:
-    """Sync any store, including episode and system stores, which hold no config to check."""
-    return sync_once(open_store(kind, location), now)
+class Watch:
+    """Stores held open across passes, so a backend that tracks changes in memory keeps its baseline.
+
+    Any store can be watched, including episode and system stores, which hold no config to check.
+    """
+
+    def __init__(self, kind: str | None, locations: Sequence[str | Path]):
+        self.stores = [(str(location), open_store(kind, location)) for location in locations]
+
+    def poll(self, now: float | None = None) -> list[tuple[str, Lag]]:
+        return [(location, lag) for location, store in self.stores for lag in sync_once(store, now)]

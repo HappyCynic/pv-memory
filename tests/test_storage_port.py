@@ -1,18 +1,19 @@
 import pytest
 
 from pv_memory.storage.backends import BACKENDS, UnknownBackend, open_store
+from pv_memory.storage.backends.obsidian import SYNC_MODES
 from pv_memory.storage.port import CAPABILITIES
 
 
 def test_storage_port__backend_selection__default_backend(vault, monkeypatch):
     monkeypatch.delenv("PV_MEMORY_BACKEND", raising=False)
-    assert open_store(None, vault).kind == "obsidian-git"
+    assert open_store(None, vault).kind == "obsidian"
 
 
 def test_storage_port__backend_selection__unknown_backend_refused(vault):
     with pytest.raises(UnknownBackend) as e:
         open_store("notion", vault)
-    assert "notion" in str(e.value) and "obsidian-git" in str(e.value)
+    assert "notion" in str(e.value) and "obsidian" in str(e.value)
 
 
 def test_storage_port__canonical_reads__links_arrive_as_ids(vault, write_claim):
@@ -28,7 +29,12 @@ def test_storage_port__canonical_reads__config_by_name(vault):
 
 
 @pytest.mark.parametrize("kind", BACKENDS)
-def test_storage_port__capability_profile__profile_complete(kind, vault):
+@pytest.mark.parametrize("sync", SYNC_MODES)
+def test_storage_port__capability_profile__profile_complete(kind, sync, vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("PV_MEMORY_OBSIDIAN_SYNC", sync)
+    secret = tmp_path / "encryption-password"
+    secret.write_text("Jane Doe's test password\n")
+    monkeypatch.setenv("PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE", str(secret))
     profile = open_store(kind, vault).capabilities()
     assert set(profile) == set(CAPABILITIES)
     assert all(profile[name] in allowed for name, allowed in CAPABILITIES.items())

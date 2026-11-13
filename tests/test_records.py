@@ -6,7 +6,7 @@ import pytest
 from pv_memory.core import records
 from pv_memory.core.preflight import StoreRefused, check_store, open_checked, usable_records
 from pv_memory.storage.backends import open_store
-from pv_memory.storage.backends.obsidian_git.codec import decode
+from pv_memory.storage.backends.obsidian.codec import decode
 
 SHIPPED_SKILLS = sorted(
     p for root in ("vault-templates", "skills", "plugin") for p in Path(root).rglob("SKILL.md")

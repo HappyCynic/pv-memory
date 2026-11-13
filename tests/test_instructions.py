@@ -65,5 +65,5 @@ def test_instructions__generated_from_config__unknown_client_refused():
 
 def test_instructions__generated_from_config__template_vault_fits_every_client():
     for client in ("claude", "claude-code", "chatgpt", "gemini", "muse"):
-        result = for_vault("obsidian-git", Path("vault-templates/mem-core"), client)
+        result = for_vault("obsidian", Path("vault-templates/mem-core"), client)
         assert result.fits, (client, len(result.text))
