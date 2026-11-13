@@ -1,5 +1,8 @@
 # Delta for index
 
+## Purpose
+The search index is a rebuildable cache of canonical records read through the storage port. It is kept current from each store's change feed, holds no record that fails the required fields or contains a secret, and can be deleted and rebuilt at any time.
+
 ## ADDED Requirements
 
 ### Requirement: Rebuildable
