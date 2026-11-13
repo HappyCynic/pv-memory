@@ -74,6 +74,25 @@ def usable(record: Mapping[str, Any]) -> bool:
     return not missing_fields(record)
 
 
+# Fields that point at other records but are typed as plain strings in the schema.
+_ID_FIELDS = frozenset({"superseded_by", "merged_into"})
+
+
+@cache
+def link_fields(record_type: str) -> frozenset[str]:
+    """Fields of a record type that hold record ids: those the schema types as `record_id`, plus the
+    supersession and merge pointers."""
+    definition = RECORD_DEFS.get(record_type)
+    if definition is None:
+        return frozenset()
+    props = _schema("records")["$defs"][definition].get("properties", {})
+
+    def is_id(spec: Mapping[str, Any]) -> bool:
+        return spec.get("$ref") == "#/$defs/record_id" or spec.get("items", {}).get("$ref") == "#/$defs/record_id"
+
+    return frozenset(name for name, spec in props.items() if is_id(spec) or name in _ID_FIELDS)
+
+
 # Conformance rules: called by the test suite over templates, fixtures and skills/, never at runtime.
 
 def schema_errors(record: Mapping[str, Any]) -> list[str]:
