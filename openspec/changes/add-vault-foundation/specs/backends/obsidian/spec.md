@@ -55,7 +55,7 @@ THE SYSTEM SHALL open a vault in files mode, where an outside service syncs the 
 - Proof: `test_obsidian__sync_modes__unknown_mode_refused`
 
 ### Requirement: Change detection
-WHILE running, THE SYSTEM SHALL check each store every 2 minutes and log the lag between each change's time and the check that saw it. In git mode it SHALL fetch and fast-forward the server's clone, using commit times; it SHALL NOT merge a clone that cannot fast-forward. In files mode it SHALL compare file modification times with the previous check.
+WHILE running, THE SYSTEM SHALL check each store every 2 minutes and log the lag between each change's time and the check that saw it. In git mode it SHALL fetch and fast-forward the server's clone, using commit times; it SHALL NOT merge a clone that cannot fast-forward. In files mode it SHALL compare file modification times with the previous check. It SHALL log each store it watches at start, and say when its first pass is done.
 
 #### Scenario: Git commit logged
 - **GIVEN** git mode, a temporary bare repo and a server clone
@@ -80,6 +80,11 @@ WHILE running, THE SYSTEM SHALL check each store every 2 minutes and log the lag
 - **WHEN** an outside service rewrites a note
 - **THEN** the next check logs one lag entry naming that file
 - Proof: `test_obsidian__change_detection__file_change_logged`
+
+#### Scenario: Start announced
+- **WHEN** the watcher starts on two stores
+- **THEN** it logs one line per store naming it, and one line when the first pass is done
+- Proof: `test_obsidian__change_detection__start_announced`
 
 ### Requirement: Encrypted mode
 WHILE in encrypted mode, THE SYSTEM SHALL read the remote as the Fit plugin writes it, paths and contents encrypted with Fit's method, and decrypt it into the vault folder on each pull. It SHALL refuse to open without a non-empty password in the file `PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE` names, refuse a pull in which no path decrypts before writing anything, and skip any decrypted path that would leave the vault folder.

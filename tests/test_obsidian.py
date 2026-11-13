@@ -166,3 +166,19 @@ def test_obsidian__claim_naming__renamed_file_still_reads(vault, write_claim):
     write_claim(name="jane at acme.md")
     assert [r["id"] for r in usable_records(open_store(None, vault), "semantic")] == [CLAIM_ID]
     assert check_store(None, vault) == []
+
+
+def test_obsidian__change_detection__start_announced(tmp_path, monkeypatch, caplog):
+    monkeypatch.delenv("PV_MEMORY_OBSIDIAN_SYNC", raising=False)
+    for name in ("core", "episodes"):
+        (tmp_path / name).mkdir()
+
+    def stop(_seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(watcher.time, "sleep", stop)
+    with caplog.at_level(logging.INFO, logger="pv_memory.watcher"), pytest.raises(KeyboardInterrupt):
+        watcher.watch(None, [tmp_path / "core", tmp_path / "episodes"])
+    lines = [r.getMessage() for r in caplog.records]
+    assert [line.split()[1] for line in lines[:2]] == [str(tmp_path / "core"), str(tmp_path / "episodes")]
+    assert lines[2].startswith("first pass done")

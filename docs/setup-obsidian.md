@@ -127,7 +127,7 @@ To seed a new encrypted remote from the templates, the files must be encrypted b
 uv run pv-memory watch /data/stores/mem-core /data/stores/mem-episodes
 ```
 
-Watch only the vaults other devices edit; mem-system is written by pv-memory alone. Every 2 minutes it brings each vault up to date and logs a `sync lag` line for each change it sees, with the change's time and how long it took to arrive:
+Watch only the vaults other devices edit; mem-system is written by pv-memory alone. At start it logs each vault it watches, and says when its first pass is done; after that it is quiet until a change arrives. Every 2 minutes it brings each vault up to date and logs a `sync lag` line for each change it sees, with the change's time and how long it took to arrive:
 
 - **Git and encrypted modes:** one line per new commit, timed from the commit. In encrypted mode the first pass only decrypts.
 - **Files mode:** one line per changed note, timed from the file's modification time. The first pass only records a baseline.

@@ -27,9 +27,16 @@ def run_once(kind: str | None, locations: Sequence[str | Path]) -> list[Lag]:
 
 def watch(kind: str | None, locations: Sequence[str | Path], interval: float = INTERVAL_SECONDS) -> None:
     stores = Watch(kind, locations)
+    for location, store in stores.stores:
+        log.info("watching %s (%s, change feed %s) every %ds", location, store.kind,
+                 store.capabilities()["change_feed"], interval)
+    first = True
     while True:
         try:
             poll(stores)
+            if first:
+                log.info("first pass done; changes are logged as they arrive. Ctrl-C to stop")
+                first = False
         except Exception:
             log.exception("watcher run failed; retrying next interval")
         time.sleep(interval)
