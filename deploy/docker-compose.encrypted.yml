@@ -1,0 +1,13 @@
+# Overlay for encrypted mode, on top of docker-compose.git.yml: the scheduler gets the vault's encryption
+# password, the same one the Fit plugin uses on your devices, and runs in encrypted mode. The server
+# reads the decrypted vault folders and does not get the password.
+services:
+  pv-memory-scheduler:
+    environment:
+      PV_MEMORY_OBSIDIAN_SYNC: encrypted
+      PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE: /run/secrets/encryption_password
+    secrets: [mem_core_deploy_key, mem_episodes_deploy_key, known_hosts, encryption_password]
+
+secrets:
+  encryption_password:
+    file: ./secrets/encryption_password

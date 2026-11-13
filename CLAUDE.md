@@ -41,7 +41,7 @@ Never break these. If a task seems to require it, stop and ask.
 - `uv run pv-memory serve` starts the MCP server (Phase 1).
 - `uv run pv-memory instructions <core store> --client <name>` generates a client's account-level instructions.
 - `.devcontainer/` gives a ready environment (Python 3.12, uv, Node, Docker CLI, OpenSpec, Claude Code).
-- `docker compose -f deploy/docker-compose.yml up --build` runs server, scheduler and OTel collector.
+- `docker compose -f deploy/docker-compose.yml up --build` runs the server and the scheduler (which runs the watcher) in files mode; add `deploy/docker-compose.git.yml`, and then `deploy/docker-compose.encrypted.yml`, for the other modes. `--profile archive` adds the OTel collector.
 - `npx @modelcontextprotocol/inspector` inspects the tool surface.
 
 ## Workflow

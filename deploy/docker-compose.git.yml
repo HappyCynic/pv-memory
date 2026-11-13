@@ -1,0 +1,17 @@
+# Overlay for git and encrypted modes: the scheduler, which fetches and (from Phase 2) pushes, gets one
+# deploy key per vault repo and the Git host's pinned SSH key. The server reads the vault folders and
+# needs neither. Put the files in ./secrets/ (git-ignored); see docs/setup-obsidian.md, section 3b, for
+# pointing each clone at its key. Add a mem_system_deploy_key the same way if mem-system has a backup remote.
+services:
+  pv-memory-scheduler:
+    environment:
+      PV_MEMORY_OBSIDIAN_SYNC: git
+    secrets: [mem_core_deploy_key, mem_episodes_deploy_key, known_hosts]
+
+secrets:
+  mem_core_deploy_key:
+    file: ./secrets/mem_core_deploy_key
+  mem_episodes_deploy_key:
+    file: ./secrets/mem_episodes_deploy_key
+  known_hosts:
+    file: ./secrets/known_hosts

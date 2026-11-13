@@ -141,7 +141,22 @@ Watch only the vaults other devices edit; mem-system is written by pv-memory alo
 - **Git and encrypted modes:** one line per new commit, timed from the commit. In encrypted mode the first pass only decrypts.
 - **Files mode:** one line per changed note, timed from the file's modification time. The first pass only records a baseline.
 
-Keep it running with whatever your host uses for long-running processes; the example compose file does not start it. `--once` runs a single pass and exits, which is useful in git and encrypted modes while testing.
+`--once` runs a single pass and exits, which is useful in git and encrypted modes while testing.
+
+With Docker, the example compose files in `deploy/` run the watcher in the scheduler container, on `/data/stores/mem-core` and `/data/stores/mem-episodes`; remove mem-episodes from its command if you have none. Start the files you need for your mode:
+
+| Mode | Compose files | Secrets in `deploy/secrets/` |
+| --- | --- | --- |
+| Files | `docker-compose.yml` | None |
+| Git | `docker-compose.yml`, `docker-compose.git.yml` | `mem_core_deploy_key`, `mem_episodes_deploy_key`, `known_hosts` |
+| Encrypted | `docker-compose.yml`, `docker-compose.git.yml`, `docker-compose.encrypted.yml` | As git mode, plus `encryption_password` |
+
+```bash
+cd deploy
+docker compose -f docker-compose.yml -f docker-compose.git.yml -f docker-compose.encrypted.yml up -d
+```
+
+Only the scheduler gets the secrets; the server reads the vault folders and needs none. Compose mounts each secret at `/run/secrets/<name>` with the host file's owner and mode, and the image runs as user 10001, so make each file readable by that user only (`chown 10001` and `chmod 0400` on the host): SSH refuses a key that others can read. The overlays set the sync mode for the scheduler; set the same mode in `.env` so command-line tools such as `vault-check` agree.
 
 ## 5. Dashboards (optional)
 
