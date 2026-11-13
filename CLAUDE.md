@@ -38,6 +38,7 @@ Never break these. If a task seems to require it, stop and ask.
 - `uv sync` · `uv run pytest -q` · `uv run ruff check .` · `uv run mypy src`
 - `uv run pv-memory vault-check <path>` validates a vault against `schemas/` (Phase 0).
 - `uv run pv-memory watch [--once] <paths…>` checks vaults every 2 minutes and logs sync lag; `PV_MEMORY_OBSIDIAN_SYNC` picks files, git or encrypted mode (Phase 0).
+- `uv run pv-memory probes vault-templates/mem-system --core vault-templates/mem-core` runs the eval probe set through recall and scores each family; `--live` recalls over the core store's own records (Phase 1).
 - `uv run pv-memory serve` starts the MCP server (Phase 1).
 - `uv run pv-memory instructions <core store> --client <name>` generates a client's account-level instructions.
 - `.devcontainer/` gives a ready environment (Python 3.12, uv, Node, Docker CLI, OpenSpec, Claude Code).
