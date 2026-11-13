@@ -155,7 +155,7 @@ The gate is: an edit made on a mobile device is visible on the server within 15 
 4. The result is the log timestamp minus the time you wrote down. In files mode, use your noted time, not the lag the line reports: a file's modification time is when the sync service wrote it on the server, not when you edited it.
 5. Repeat three times, at different times of day.
 
-Record the three results in `openspec/changes/add-vault-foundation/gate.md`. The gate is met only if all three arrive within 15 minutes.
+Record each result with its date, device, edit time, log time and difference. The gate is met only if all three arrive within 15 minutes. The project's own Phase 0 record, `openspec/changes/archive/2026-11-13-add-vault-foundation/gate.md`, shows the format.
 
 ## 7. Security considerations
 

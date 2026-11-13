@@ -1,4 +1,4 @@
 schema: spec-driven
 created: 2026-11-11
 goal: "Phase 0: storage port read half, canonical record rules and the
-  obsidian backend in files and git sync modes"
+  obsidian backend in files, git and encrypted sync modes"

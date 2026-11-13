@@ -8,7 +8,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 
 | # | Change | Phase | Depends on (archived) | Status |
 | --- | --- | --- | --- | --- |
-| 1 | `add-vault-foundation` | 0 | none | Specified |
+| 1 | `add-vault-foundation` | 0 | none | Archived 2026-11-13; Phase 0 gate met |
 | 2 | `add-index-and-change-feed` | 1 | 1 | Specified |
 | 3 | `add-recall-and-authority` | 1 | 2 | Specified |
 | 4 | `add-read-tools` | 1 | 3 | Specified; measures the Phase 1 gate |
