@@ -8,7 +8,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 
 | # | Change | Phase | Depends on (archived) | Status |
 | --- | --- | --- | --- | --- |
-| 1 | `add-vault-foundation` | 0 | none | Specified |
+| 1 | `add-vault-foundation` | 0 | none | Archived 2026-11-13; Phase 0 gate met |
 | 2 | `add-index-and-change-feed` | 1 | 1 | Specified |
 | 3 | `add-recall-and-authority` | 1 | 2 | Specified |
 | 4 | `add-read-tools` | 1 | 3 | Specified; measures the Phase 1 gate |
@@ -31,10 +31,10 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 ## Phase 0 — Vault foundation
 
 - **Change:** `add-vault-foundation`
-- **Capabilities:** `storage-port`, `records`, `backends/obsidian-git`
+- **Capabilities:** `storage-port`, `records`, `backends/obsidian`
 - **Design sections:** Storage backends; Record model; Obsidian backend; Sync and conflict model
-- **Outcome:** the read half of the storage port with obsidian-git as its only backend, three private repos seeded from `vault-templates/`, a `vault-check` validator, the backend's optional Bases dashboards, a server-side clone that fetches every 2 minutes, and device sync on a desktop and a mobile device.
-- **Decisions first:** ADR-005 (mobile Git client)
+- **Outcome:** the read half of the storage port with obsidian as its only backend, in files, git and encrypted sync modes; three vaults seeded from `vault-templates/`; a `vault-check` validator; the backend's optional Bases dashboards; a watcher that checks each vault every 2 minutes; and an edit on a mobile device reaching the server.
+- **Decisions first:** ADR-005 (Obsidian sync modes; accepted)
 - **Gate:** an edit made on a mobile device is visible in the server clone within 15 minutes, three times out of three.
 
 ## Phase 1 — Read path
@@ -49,11 +49,13 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 ## Phase 2 — Writes
 
 - **Change:** `add-memory-write-path` (outline; propose when Phase 1 is archived)
-- **Expected capabilities:** `write-path`, `scopes`, `conflicts`; adds to `storage-port`, `backends/obsidian-git`, `tool-contract`
+- **Expected capabilities:** `write-path`, `scopes`, `conflicts`; adds to `storage-port`, `backends/obsidian`, `tool-contract`
 - **Design sections:** Write path; Security, privacy and purge (scopes); Client integration
 - **Outline:**
-  - Write-ahead log with read-your-writes; the flusher applies one changeset per store through the port every 5 minutes or 20 operations and appends it to the ledger in mem-system; on obsidian-git each changeset is a commit with trailers (Op-Ids, Refs, On-Behalf-Of, Client, Scope), refused without Refs; `_system/activity/<date>.md`
-  - The port's write half: `apply(changeset)` against base revisions, a stale base reported as a conflict; the obsidian-git codec gains encoding, and a round-trip test joins the conformance suite
+  - Write-ahead log with read-your-writes; the flusher applies one changeset per store through the port every 5 minutes or 20 operations and appends it to the ledger in mem-system; in obsidian git mode each changeset is a commit with trailers (Op-Ids, Refs, On-Behalf-Of, Client, Scope), refused without Refs; `_system/activity/<date>.md`
+  - The system store module, outside the storage port because mem-system is a local Git repo whatever the backend: creates the repo if it is missing, appends JSONL, commits with trailers, and pushes to an optional backup remote. It has one writer: other processes queue entries in SQLite, and the flusher in the scheduler container drains the queue with each flush
+  - In obsidian encrypted mode, push trees in the Fit plugin's encrypted format (paths and contents), and name the files pv-memory creates by record id alone
+  - The port's write half: `apply(changeset)` against base revisions, a stale base reported as a conflict; the flusher writes and moves on for `writes: conditional` backends, and checks, writes and verifies for `check_then_write` backends; the obsidian codec gains encoding, and a round-trip test joins the conformance suite
   - Tools: `memory_remember`, `memory_log_episode`, `memory_feedback`, `memory_supersede`, `memory_checkpoint`, `memory_verdict`
   - Client scopes from the scopes config, tied to credentials; task scopes expire (8 h default, 72 h max)
   - Routing: semantic, pinned request, procedural proposal, quarantine, override with ratification
@@ -61,9 +63,9 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
   - Conflict queue: three-way, field-by-field comparison in core; overlapping field edits wait for the user via `memory_review`
   - Residency check: a record whose sensitivity label the backend may not hold is refused and stays in the log and the review queue
   - `attachments` on `memory_remember` and `memory_log_episode` accept ids of existing attachment records only; bytes arrive with the Files track
-  - Optional dashboard install by the flusher, only when the obsidian-git backend config opts in
+  - Optional dashboard install by the flusher, only when the obsidian backend config opts in
   - `_inbox/` ingestion as first-party claims; the Claude Code plugin with SessionStart and Stop hooks; ChatGPT and Gemini connected per ADR-001
-- **Outcome:** write-ahead log, flusher (the committer on obsidian-git) with trailers, the changeset ledger and the activity file, write tools, client scopes, quarantine routing, secret scrubber, canonicalizer hook, conflict queue, `_inbox/` ingestion, the Claude Code plugin, and ChatGPT and Gemini connected.
+- **Outcome:** write-ahead log, flusher (the committer in obsidian git mode) with trailers, the changeset ledger and the activity file, write tools, client scopes, quarantine routing, secret scrubber, canonicalizer hook, conflict queue, `_inbox/` ingestion, the Claude Code plugin, and ChatGPT and Gemini connected.
 - **Decisions first:** ADR-001 (ChatGPT plan), ADR-002 (built-in memory), ADR-006 (Muse tier)
 - **Gate:** one week of real use with zero unresolved conflicts and quote discipline ≥ 90%.
 
@@ -92,7 +94,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 - **Design sections:** Jobs (sleep cycle and eval gate); Evaluation and operations
 - **Outline:**
   - Consolidator per ADR-003, limited to allowed actions: merge duplicates, propose supersessions and claims from quoted episodes, regenerate hub blocks, draft procedural proposals
-  - Proposal set `dream/YYYY-MM-DD` through the port's `proposals` capability: a branch and pull request on obsidian-git, staged in mem-system and shown in `memory_review` elsewhere; the live store is never modified directly
+  - Proposal set `dream/YYYY-MM-DD` through the port's `proposals` capability: a branch and pull request in obsidian git mode, staged in mem-system and shown in `memory_review` elsewhere; the live store is never modified directly
   - Eval gate scoring two index builds (main, and main plus the proposal set) on six probe families: current-value, historical, abstention, domain leakage, poisoning canaries, authority routing
   - Monthly calibration of d, τ and range weights as a proposal set against the policies config
   - Muse connected with a quarantine-only scope
@@ -111,6 +113,8 @@ Propose `add-file-attachments` after Phase 3. Ship the blob store, attachment re
 ## Optional track — Transcript archive
 
 Propose `add-transcript-archive` only after ADR-009 is accepted. It covers the OTel collector pipeline in `deploy/otel-collector.yaml`, the sealer, export import, backfill miner, capture-recall report and archive expiry, with the 60-day decision rule from the design's Evidence retention section.
+
+- **Spike first (ADR-015):** before proposing the change, run MemPalace in a throwaway sidecar on a synthetic export set, with no network and no access to the vaults. Measure search recall on user turns, check that a month can be expired completely, and record the result for ADR-015. Do not add MemPalace to `pyproject.toml`.
 
 ## Definition of done for any task
 

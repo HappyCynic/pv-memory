@@ -23,6 +23,7 @@ retention_classes:
   legal-hold: never
 recall:
   budget_tokens: 1500
+  bootstrap_budget_tokens: 200
   beta_rel: 1.0
   beta_range: 0.3
   tau_range_days: 30

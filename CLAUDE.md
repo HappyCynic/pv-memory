@@ -1,6 +1,6 @@
 # CLAUDE.md — pv-memory
 
-pv-memory is a community Python MCP server that makes a user-owned notes app the shared memory for every LLM client: Claude, ChatGPT, Gemini, Muse, Claude Code and others. Storage is pluggable behind a port; Git-backed Obsidian vaults are the first backend. It ships as a Docker image for any Docker host and works beside any existing MCP servers. Deployment specifics (hosts, networks, gateways, volumes) live in each deployment's own repo, never here.
+pv-memory is a community Python MCP server that makes a user-owned notes app the shared memory for every LLM client: Claude, ChatGPT, Gemini, Muse, Claude Code and others. Storage is pluggable behind a port; Obsidian vaults are the first backend, synced by an outside service or through Git. It ships as a Docker image for any Docker host and works beside any existing MCP servers. Deployment specifics (hosts, networks, gateways, volumes) live in each deployment's own repo, never here.
 
 ## Where truth lives
 
@@ -37,6 +37,7 @@ Never break these. If a task seems to require it, stop and ask.
 - Python 3.12, uv, pytest, ruff, mypy. MCP via the official Python SDK v2 (`mcp.server.mcpserver.MCPServer`; never the v1 `mcp.server.fastmcp` imports), Streamable HTTP, stateless JSON responses.
 - `uv sync` · `uv run pytest -q` · `uv run ruff check .` · `uv run mypy src`
 - `uv run pv-memory vault-check <path>` validates a vault against `schemas/` (Phase 0).
+- `uv run pv-memory watch [--once] <paths…>` checks vaults every 2 minutes and logs sync lag; `PV_MEMORY_OBSIDIAN_SYNC` picks files, git or encrypted mode (Phase 0).
 - `uv run pv-memory serve` starts the MCP server (Phase 1).
 - `uv run pv-memory instructions <core store> --client <name>` generates a client's account-level instructions.
 - `.devcontainer/` gives a ready environment (Python 3.12, uv, Node, Docker CLI, OpenSpec, Claude Code).
@@ -62,7 +63,7 @@ openspec/           specs (truth) and changes (in flight)
 schemas/            records, config, tools.v1 contract (JSON Schema)
 src/pv_memory/      core (rules, types, activation, supersession, approvals, instructions), storage (port, backends/<name>), adapters, jobs
 tests/              unit, architecture and contract tests
-vault-templates/    mem-core, mem-episodes, mem-system seed content, in the obsidian-git backend's format
+vault-templates/    mem-core, mem-episodes, mem-system seed content, in the obsidian backend's format
 skills/             pv-memory-protocol Agent Skill for clients
 plugin/             Claude Code plugin: skill plus SessionStart and Stop hooks (Phase 2)
 deploy/             Dockerfile, example compose (loopback only), OTel collector config

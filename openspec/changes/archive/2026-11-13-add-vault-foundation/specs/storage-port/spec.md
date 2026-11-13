@@ -3,16 +3,16 @@
 ## ADDED Requirements
 
 ### Requirement: Backend selection
-THE SYSTEM SHALL open each store with the backend named in server configuration (`PV_MEMORY_BACKEND`, or `--backend` on the CLI), defaulting to obsidian-git. WHEN the named backend is not available, THE SYSTEM SHALL refuse to open the store and name both the requested backend and the available ones.
+THE SYSTEM SHALL open each store with the backend named in server configuration (`PV_MEMORY_BACKEND`, or `--backend` on the CLI), defaulting to obsidian. WHEN the named backend is not available, THE SYSTEM SHALL refuse to open the store and name both the requested backend and the available ones.
 
 #### Scenario: Default backend
 - **WHEN** no backend is configured and a store is opened
-- **THEN** it is opened with obsidian-git
+- **THEN** it is opened with obsidian
 - Proof: `test_storage_port__backend_selection__default_backend`
 
 #### Scenario: Unknown backend refused
-- **WHEN** a store is opened with backend `notion` and only obsidian-git is available
-- **THEN** opening fails with a message naming `notion` and `obsidian-git`
+- **WHEN** a store is opened with backend `notion` and only obsidian is available
+- **THEN** opening fails with a message naming `notion` and `obsidian`
 - Proof: `test_storage_port__backend_selection__unknown_backend_refused`
 
 ### Requirement: Canonical reads
@@ -29,11 +29,11 @@ THE SYSTEM SHALL return records, config blocks and the schema stamp through the 
 - Proof: `test_storage_port__canonical_reads__config_by_name`
 
 ### Requirement: Capability profile
-Every backend SHALL declare one value for each capability in the profile: history, properties, append, change_feed, proposals, purge, generated_regions, attachments, views and residency. The test suite SHALL verify each declaration; the runtime trusts it.
+Every backend SHALL declare one value for each capability in the profile: history, properties, append, change_feed, proposals, purge, generated_regions, attachments, views, residency and writes. The test suite SHALL verify each declaration; the runtime trusts it.
 
 #### Scenario: Profile complete
 - **WHEN** the conformance tests read the profile of each available backend
-- **THEN** it has exactly the ten capabilities, each with a value from that capability's allowed set
+- **THEN** it has exactly the eleven capabilities, each with a value from that capability's allowed set
 - Proof: `test_storage_port__capability_profile__profile_complete`
 
 ### Requirement: Backend-neutral core

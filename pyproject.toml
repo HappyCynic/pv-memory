@@ -10,13 +10,20 @@ dependencies = [
   "jsonschema",
   "sqlite-vec",
   "apscheduler",
+  "cryptography>=44",
 ]
 
 [project.scripts]
 pv-memory = "pv_memory.adapters.cli:main"
 
 [dependency-groups]
-dev = ["pytest", "ruff", "mypy", "types-PyYAML"]
+dev = [
+    "pytest",
+    "ruff",
+    "mypy",
+    "types-PyYAML",
+    "types-jsonschema>=4.26.0.20261006",
+]
 
 [build-system]
 requires = ["hatchling"]

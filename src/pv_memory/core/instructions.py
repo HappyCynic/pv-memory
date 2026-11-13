@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pv_memory.storage.backends import open_store
+from pv_memory.core.preflight import open_checked, usable_records
 from pv_memory.storage.port import Store
 
 DEFAULT_MAX_CHARS = 1500
@@ -124,8 +124,8 @@ def render(
 
 
 def for_store(store: Store, client: str, connector: str = "pv-memory") -> Instructions:
-    return render(client, store.read_config("scopes"), store.read_config("authorities"), store.records("pinned"), connector)
+    return render(client, store.read_config("scopes"), store.read_config("authorities"), usable_records(store, "pinned"), connector)
 
 
-def for_vault(kind: str, location: str | Path, client: str, connector: str = "pv-memory") -> Instructions:
-    return for_store(open_store(kind, location), client, connector)
+def for_vault(kind: str | None, location: str | Path, client: str, connector: str = "pv-memory") -> Instructions:
+    return for_store(open_checked(kind, location), client, connector)

@@ -141,6 +141,12 @@
             "budget_tokens": {
               "type": "integer"
             },
+            "bootstrap_budget_tokens": {
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 1000,
+              "description": "Hard cap, in tokens, on the pinned items and hot claims memory_context returns."
+            },
             "beta_rel": {
               "type": "number"
             },

@@ -1,0 +1,97 @@
+import re
+from pathlib import Path
+
+import pytest
+
+from pv_memory.core import records
+from pv_memory.core.preflight import StoreRefused, check_store, open_checked, usable_records
+from pv_memory.storage.backends import open_store
+from pv_memory.storage.backends.obsidian.codec import decode
+
+SHIPPED_SKILLS = sorted(
+    p for root in ("vault-templates", "skills", "plugin") for p in Path(root).rglob("SKILL.md")
+)
+
+
+def _set_policies_stamp(vault: Path, version: int) -> None:
+    policies = vault / "_system/policies.md"
+    policies.write_text(re.sub(r"pv_memory_schema: \d+", f"pv_memory_schema: {version}", policies.read_text()))
+
+
+def test_records__schema_stamp__template_supported(vault):
+    assert records.stamp_problem(open_store(None, vault).stamp()) is None
+
+
+def test_records__schema_stamp__newer_store_refused(vault):
+    _set_policies_stamp(vault, 2)
+    with pytest.raises(StoreRefused) as e:
+        open_checked(None, vault)
+    message = str(e.value)
+    assert "pv_memory_schema 2" in message and "supports 1" in message
+    assert any(f.rule == "schema_stamp" for f in check_store(None, vault))
+
+
+def test_records__config_validation__unknown_write_mode_refused(vault):
+    scopes = vault / "_system/scopes.md"
+    text = scopes.read_text()
+    client = re.search(r"^  ([a-z0-9-]+):\s*$", text, re.MULTILINE).group(1)
+    scopes.write_text(re.sub(r"write_mode: \w+", "write_mode: everything", text, count=1))
+    with pytest.raises(StoreRefused) as e:
+        open_checked(None, vault)
+    (finding,) = e.value.findings
+    assert finding.rule == "config_invalid" and finding.location == f"config scopes: clients/{client}/write_mode"
+
+
+def test_records__unusable_records_skipped__missing_field_skipped(vault, write_claim):
+    write_claim(valid_from=None)
+    (finding,) = check_store(None, vault)
+    assert finding.layer == "records" and finding.rule == "missing_field"
+    assert "clm-01JB7Q4V2N8K" in finding.location and "10-semantic/claims/" in finding.location
+    assert "valid_from" in finding.message
+    assert list(usable_records(open_store(None, vault), "semantic")) == []
+
+
+def test_records__layered_findings__layers_distinguished(vault, write_claim, capsys):
+    from pv_memory.adapters.cli import main
+
+    (vault / "_system/scopes.md").unlink()
+    write_claim(valid_from=None)
+    layers = {f.rule: f.layer for f in check_store(None, vault)}
+    assert layers == {"config_missing": "backend", "missing_field": "records"}
+    assert main(["vault-check", str(vault)]) == 1
+    out = capsys.readouterr().out
+    assert "[backend/config_missing]" in out and "[records/missing_field]" in out
+
+
+def test_records__shipped_content__templates_conform():
+    store = open_store(None, "vault-templates/mem-core")
+    for name in records.CONFIG_NAMES:
+        assert records.config_problems(name, store.read_config(name)) == [], name
+    for entry in store.entries():
+        assert entry.record is not None, entry.location
+        assert records.schema_errors(entry.record) == [], entry.location
+        assert records.secret_kinds(entry.record) == [], entry.location
+
+
+@pytest.mark.parametrize("path", SHIPPED_SKILLS, ids=str)
+def test_records__shipped_content__skills_conform(path):
+    record = decode(path.read_text(encoding="utf-8"))
+    assert records.skill_problems(record, path.parent.name) == []
+    assert records.nested_keys(record, "procedural") == []
+    assert records.secret_kinds(record) == []
+
+
+def test_records__shipped_content__nested_object_caught():
+    assert records.nested_keys({"id": "clm-X", "extra": {"a": 1}}, "semantic") == ["extra"]
+    assert records.nested_keys({"name": "x", "metadata": {"a": 1}}, "procedural") == []
+
+
+def test_records__shipped_content__secret_caught():
+    key = "sk-" + "a" * 40
+    kinds = records.secret_kinds({"statement": f"my key is {key}"})
+    assert kinds == ["api_key"] and key not in repr(kinds)
+
+
+def test_records__agent_skills__missing_description_caught():
+    assert records.skill_problems({"name": "x"}, "x") == ["description is missing"]
+    assert "does not match" in records.skill_problems({"name": "x", "description": "d"}, "y")[0]

@@ -6,7 +6,7 @@ Recall needs a fast, rebuildable view of every store, kept current as the user e
 
 ## What Changes
 
-- The storage port gains `get(id)` and `changes(since)`; obsidian-git implements the change feed with git fetch and diff, decoding through its codec
+- The storage port gains `get(id)` and `changes(since)`; obsidian implements the change feed in every sync mode (git diff, the bare clone's diff with decrypted paths, or modification times), decoding through its codec
 - A SQLite index with FTS5 and sqlite-vec, built from `records(type)` through the port, rebuildable at any time
 - The watcher reads the change feed every 2 minutes and updates the index incrementally
 - Records matching a secret pattern are left out of the index and reported
@@ -30,7 +30,7 @@ Out of scope: ranking, recall, tools (later slices); embeddings beyond the inter
 
 ## Impact
 
-- Code: `storage/port.py`, `storage/backends/obsidian_git/`, `storage/index.py`, `jobs/watcher.py`
+- Code: `storage/port.py`, `storage/backends/obsidian/`, `storage/index.py`, `jobs/watcher.py`
 
 ## Gate
 

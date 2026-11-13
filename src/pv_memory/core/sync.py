@@ -1,0 +1,40 @@
+"""Server-copy sync: bring a store up to date and measure how late each revision arrived."""
+from __future__ import annotations
+
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from pv_memory.storage.backends import open_store
+from pv_memory.storage.port import Store
+
+
+@dataclass(frozen=True)
+class Lag:
+    revision: str
+    made_at: float
+    seen_at: float
+
+    @property
+    def seconds(self) -> float:
+        return self.seen_at - self.made_at
+
+
+def sync_once(store: Store, now: float | None = None) -> list[Lag]:
+    arrivals = store.fetch()
+    seen = time.time() if now is None else now
+    return [Lag(a.revision, a.made_at, seen) for a in arrivals]
+
+
+class Watch:
+    """Stores held open across passes, so a backend that tracks changes in memory keeps its baseline.
+
+    Any store can be watched, including episode and system stores, which hold no config to check.
+    """
+
+    def __init__(self, kind: str | None, locations: Sequence[str | Path]):
+        self.stores = [(str(location), open_store(kind, location)) for location in locations]
+
+    def poll(self, now: float | None = None) -> list[tuple[str, Lag]]:
+        return [(location, lag) for location, store in self.stores for lag in sync_once(store, now)]

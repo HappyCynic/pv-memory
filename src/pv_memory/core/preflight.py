@@ -1,0 +1,96 @@
+"""Opening a store: the checks the server runs before it trusts one. `vault-check` runs exactly these.
+
+Backend findings come from the storage port (unknown backend, missing config, unreadable items);
+record findings come from core's runtime rules. Refusing findings stop the server opening the store;
+other errors skip the record they name.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pv_memory.core import records
+from pv_memory.storage.backends import UnknownBackend, open_store
+from pv_memory.storage.port import ConfigMissing, Store, record_type_of
+
+REFUSING_RULES = frozenset({"unknown_backend", "config_missing", "config_invalid", "schema_stamp"})
+
+
+@dataclass(frozen=True)
+class Finding:
+    layer: str  # backend or records
+    location: str
+    rule: str
+    severity: str  # error or warning
+    message: str
+
+    @property
+    def refuses(self) -> bool:
+        return self.rule in REFUSING_RULES
+
+    def __str__(self) -> str:
+        return f"{self.severity} [{self.layer}/{self.rule}] {self.location}: {self.message}"
+
+
+class StoreRefused(RuntimeError):
+    def __init__(self, findings: list[Finding]):
+        super().__init__("store refused: " + "; ".join(str(f) for f in findings))
+        self.findings = findings
+
+
+def _config_findings(store: Store) -> list[Finding]:
+    found: list[Finding] = []
+    try:
+        if problem := records.stamp_problem(store.stamp()):
+            found.append(Finding("records", "schema stamp", "schema_stamp", "error", problem))
+    except ConfigMissing:
+        pass  # reported once, below, when the policies config is read
+    for name in records.CONFIG_NAMES:
+        try:
+            config = store.read_config(name)
+        except ConfigMissing as e:
+            found.append(Finding("backend", e.location, "config_missing", "error", str(e)))
+            continue
+        for path, message in records.config_problems(name, config):
+            found.append(Finding("records", f"config {name}: {path}", "config_invalid", "error", message))
+    return found
+
+
+def _record_findings(store: Store) -> list[Finding]:
+    found: list[Finding] = []
+    for entry in store.entries():
+        if entry.record is None:
+            found.append(Finding("backend", entry.location, "unreadable", "error", entry.problem or "could not be read"))
+            continue
+        if missing := records.missing_fields(entry.record):
+            where = f"{entry.record.get('id') or entry.record.get('name') or '(no id)'} at {entry.location}"
+            message = f"{record_type_of(entry.record)} record is missing {', '.join(missing)}; it is skipped"
+            found.append(Finding("records", where, "missing_field", "error", message))
+    return found
+
+
+def check_store(kind: str | None, location: str | Path) -> list[Finding]:
+    """Every finding for one store: what `vault-check` prints."""
+    try:
+        store = open_store(kind, location)
+    except UnknownBackend as e:
+        return [Finding("backend", str(location), "unknown_backend", "error", str(e))]
+    return _config_findings(store) + _record_findings(store)
+
+
+def open_checked(kind: str | None, location: str | Path) -> Store:
+    """Open a store for use, refusing it when a refusing check fails."""
+    try:
+        store = open_store(kind, location)
+    except UnknownBackend as e:
+        raise StoreRefused([Finding("backend", str(location), "unknown_backend", "error", str(e))]) from e
+    if refusing := [f for f in _config_findings(store) if f.refuses]:
+        raise StoreRefused(refusing)
+    return store
+
+
+def usable_records(store: Store, record_type: str) -> Iterator[dict[str, Any]]:
+    """The records core may rely on: decoded, of the type asked for, with every required field."""
+    return (r for r in store.records(record_type) if records.usable(r))

@@ -9,7 +9,7 @@
   "containerEnv": {
     "UV_LINK_MODE": "copy",
     "UV_PROJECT_ENVIRONMENT": "/home/vscode/.venv/pv-memory",
-    "PV_MEMORY_BACKEND": "obsidian-git"
+    "PV_MEMORY_BACKEND": "obsidian"
   },
   "postCreateCommand": "uv sync && npm install -g @fission-ai/openspec @anthropic-ai/claude-code",
   "forwardPorts": [8080],
