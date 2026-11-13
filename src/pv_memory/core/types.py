@@ -14,6 +14,35 @@ class MemoryType(StrEnum):
     REFERENCE = "reference"
 
 
+# Each stored record type and the memory type it belongs to. Working memory is server-only state
+# (memory_checkpoint, Phase 2) and has no stored record type.
+MEMORY_TYPE_OF_RECORD: dict[str, MemoryType] = {
+    "semantic": MemoryType.SEMANTIC,
+    "episode-log": MemoryType.EPISODIC,
+    "procedural": MemoryType.PROCEDURAL,
+    "pinned": MemoryType.PINNED,
+    "quarantine": MemoryType.QUARANTINE,
+    "reference": MemoryType.REFERENCE,
+}
+
+
+class Cardinality(StrEnum):
+    ONE = "one"
+    MANY = "many"
+
+
+class Attribution(StrEnum):
+    USER_STATED = "user-stated"
+    USER_EDITED = "user-edited"
+    DERIVED = "derived"
+
+
+class Review(StrEnum):
+    PENDING = "pending"
+    APPROVE = "approve"
+    REJECT = "reject"
+
+
 class Trust(StrEnum):
     FIRST_PARTY = "first-party"
     CLIENT_INFERRED = "client-inferred"
@@ -34,6 +63,25 @@ class Sensitivity(StrEnum):
     HEALTH = "health"
     FINANCE = "finance"
     WORK = "work"
+
+
+# A record without a sensitivity label is read as personal, so a client scoped to general items never sees it.
+DEFAULT_SENSITIVITY = Sensitivity.PERSONAL
+
+
+class RecallMode(StrEnum):
+    CURRENT = "current"
+    HISTORICAL = "historical"
+    AS_OF = "as_of"
+
+
+class Signal(StrEnum):
+    """What a client reports after relying on recalled items (memory_feedback)."""
+
+    USED = "used"
+    CONFIRMED = "confirmed"
+    CONTRADICTED = "contradicted"
+    WRONG = "wrong"
 
 
 class SourceKind(StrEnum):

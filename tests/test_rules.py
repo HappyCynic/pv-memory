@@ -25,3 +25,36 @@ def test_core_architecture__agent_readable_refusals__write_tool_before_phase2():
     r = phase_not_enabled("memory_remember", 2).to_dict()
     assert r["rule"] == "phase_not_enabled" and "memory_recall" in r["allowed"]
     assert "do not work around" in r["instruction"].lower()
+
+
+def _read(**ctx):
+    from datetime import date
+
+    from pv_memory.core.rules import read_engine
+
+    engine, gate = read_engine()
+    base = {"record_id": "clm-1", "window": (date(2026, 3, 1), None), "at": date(2026, 11, 13), "quarantined": False,
+            "label": "general", "read_labels": {"general"}, "suppressed": set(), "predicate": "works_at",
+            "blocked_predicates": {"in_stock"}}
+    decision = engine.evaluate(gate, {**base, **ctx})
+    return decision.allowed, [r.check.value for r in decision.lacking]
+
+
+def test_core_architecture__closed_check_vocabulary__read_checks_in_vocabulary():
+    from pv_memory.core.rules import READ_CHECKS, read_engine
+
+    _, gate = read_engine()
+    assert set(gate.checks) == set(READ_CHECKS) and all(isinstance(c, Check) for c in READ_CHECKS)
+
+
+def test_core_architecture__closed_check_vocabulary__read_checks_block():
+    from datetime import date
+
+    assert _read() == (True, [])
+    assert _read(window=(date(2026, 3, 1), date(2026, 10, 14))) == (False, ["valid_now"])
+    assert _read(window=(date(2026, 12, 1), None)) == (False, ["valid_now"])
+    assert _read(window=(date(2026, 3, 1), date(2026, 10, 14)), at=None) == (True, [])  # historical mode
+    assert _read(quarantined=True) == (False, ["not_quarantined"])
+    assert _read(label="family") == (False, ["in_read_scope"])
+    assert _read(suppressed={"clm-1"}) == (False, ["not_suppressed"])
+    assert _read(predicate="in_stock") == (False, ["not_mastered"])

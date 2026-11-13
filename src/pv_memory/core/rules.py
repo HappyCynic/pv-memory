@@ -96,6 +96,66 @@ class RulesEngine:
         return Decision(gate.name, tuple(results))
 
 
+# Read-side checks. Each reads a recall context:
+#   window: (valid_from, valid_to) as dates after currency resolution; at: the date the mode reads at, or None
+#   in historical mode; quarantined: bool; label: the record's sensitivity; read_labels: the client's scope;
+#   record_id and suppressed: the user's suppressions; predicate and blocked_predicates: the authority registry.
+
+def _valid_now(ctx: Mapping[str, Any]) -> Result:
+    at = ctx.get("at")
+    if at is None:
+        return Result(Check.VALID_NOW, Outcome.PASS, "historical mode reads every window")
+    start, end = ctx.get("window") or (None, None)
+    if start is not None and start > at:
+        return Result(Check.VALID_NOW, Outcome.BLOCK, f"valid from {start}, after {at}")
+    if end is not None and end <= at:
+        return Result(Check.VALID_NOW, Outcome.BLOCK, f"valid until {end}, not after {at}")
+    return Result(Check.VALID_NOW, Outcome.PASS)
+
+
+def _not_quarantined(ctx: Mapping[str, Any]) -> Result:
+    if ctx.get("quarantined"):
+        return Result(Check.NOT_QUARANTINED, Outcome.BLOCK, "quarantined items are never recalled")
+    return Result(Check.NOT_QUARANTINED, Outcome.PASS)
+
+
+def _in_read_scope(ctx: Mapping[str, Any]) -> Result:
+    label = ctx.get("label")
+    if label not in ctx.get("read_labels", ()):
+        return Result(Check.IN_READ_SCOPE, Outcome.BLOCK, f"label {label} is outside the client's read scope")
+    return Result(Check.IN_READ_SCOPE, Outcome.PASS)
+
+
+def _not_suppressed(ctx: Mapping[str, Any]) -> Result:
+    if ctx.get("record_id") in ctx.get("suppressed", ()):
+        return Result(Check.NOT_SUPPRESSED, Outcome.BLOCK, "the user suppressed this item")
+    return Result(Check.NOT_SUPPRESSED, Outcome.PASS)
+
+
+def _not_mastered(ctx: Mapping[str, Any]) -> Result:
+    predicate = ctx.get("predicate")
+    if predicate is not None and predicate in ctx.get("blocked_predicates", ()):
+        return Result(Check.NOT_MASTERED, Outcome.BLOCK, f"{predicate} is mastered by another server")
+    return Result(Check.NOT_MASTERED, Outcome.PASS)
+
+
+READ_CHECKS: Mapping[Check, CheckFn] = {
+    Check.VALID_NOW: _valid_now,
+    Check.NOT_QUARANTINED: _not_quarantined,
+    Check.IN_READ_SCOPE: _in_read_scope,
+    Check.NOT_SUPPRESSED: _not_suppressed,
+    Check.NOT_MASTERED: _not_mastered,
+}
+
+
+def read_engine() -> tuple[RulesEngine, Gate]:
+    """The engine and gate every recalled item passes, in every mode. Historical mode passes VALID_NOW by
+    leaving `at` unset, so one gate serves all modes."""
+    engine = RulesEngine(READ_CHECKS)
+    return engine, engine.gate("recall", ["valid_now", "not_quarantined", "in_read_scope", "not_suppressed",
+                                          "not_mastered"])
+
+
 @dataclass(frozen=True)
 class Refusal:
     """A refusal written for an agent reader."""

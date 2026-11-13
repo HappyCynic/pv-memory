@@ -82,11 +82,12 @@ class Change:
 @dataclass(frozen=True)
 class Changes:
     """What changed since a cursor, and the cursor to read from next. Items the backend could not
-    decode are reported in `problems`, not as changes."""
+    decode are reported in `problems`, not as changes; edited configs are named in `configs`."""
 
     changes: list[Change]
     cursor: str
     problems: list[Entry] = field(default_factory=list)
+    configs: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -95,3 +95,37 @@ def test_records__shipped_content__secret_caught():
 def test_records__agent_skills__missing_description_caught():
     assert records.skill_problems({"name": "x"}, "x") == ["description is missing"]
     assert "does not match" in records.skill_problems({"name": "x", "description": "d"}, "y")[0]
+
+
+def test_records__memory_types__every_stored_type_maps():
+    from pv_memory.core.records import memory_type_of
+    from pv_memory.core.types import MEMORY_TYPE_OF_RECORD, MemoryType
+
+    assert set(MEMORY_TYPE_OF_RECORD.values()) == set(MemoryType) - {MemoryType.WORKING}
+    assert memory_type_of({"type": "episode-log"}) is MemoryType.EPISODIC
+    assert memory_type_of({"metadata": {"pv_type": "procedural"}}) is MemoryType.PROCEDURAL
+    assert memory_type_of({"type": "system-config"}) is None and memory_type_of({"type": "attachment"}) is None
+
+
+def test_records__memory_types__policies_cover_all_seven():
+    from pv_memory.core.records import type_policy
+    from pv_memory.core.types import MemoryType
+    from pv_memory.storage.backends import open_store
+
+    policies = open_store(None, "vault-templates/mem-core").read_config("policies")
+    assert type_policy(policies, MemoryType.SEMANTIC) == (0.4, -1.5)
+    assert type_policy(policies, MemoryType.PINNED) == (None, None)
+    assert all(kind.value in policies["types"] for kind in MemoryType)
+
+
+def test_records__memory_types__statements_and_labels():
+    from pv_memory.core.records import created_at, sensitivity_of, statement_of
+    from pv_memory.core.types import Sensitivity
+
+    assert statement_of({"type": "reference", "label": "Dentist visit", "gist": "Tuesday"}) == "Dentist visit: Tuesday"
+    assert statement_of({"name": "grocery-logging", "description": "How to log", "metadata": {"pv_type": "procedural"}}) \
+        == "grocery-logging: How to log"
+    assert sensitivity_of({"sensitivity": "family"}) is Sensitivity.FAMILY
+    assert sensitivity_of({}) is Sensitivity.PERSONAL  # unlabelled reads as personal, never general
+    assert created_at({"recorded_at": "2026-10-21T14:05:00-05:00"}).isoformat() == "2026-10-21T14:05:00-05:00"
+    assert created_at({"type": "episode-log", "date": "2026-10-21"}).isoformat() == "2026-10-21T00:00:00+00:00"

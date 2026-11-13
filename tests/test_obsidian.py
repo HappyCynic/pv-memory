@@ -137,7 +137,9 @@ def test_obsidian__change_detection__file_change_logged(vault, monkeypatch, capl
         os.utime(note, (mtime, mtime))
         (lag,) = watcher.poll(stores)
     assert lag.revision == "_system/policies.md" and lag.made_at == pytest.approx(mtime)
-    assert "_system/policies.md" in caplog.records[-1].getMessage()
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(m.startswith("sync lag") and "_system/policies.md" in m for m in messages)
+    assert messages[-1].startswith("indexed 1 changes")  # the policies config, re-cached
     assert watcher.poll(stores) == []
 
 

@@ -83,3 +83,14 @@ def test_index__secrets_never_indexed__key_in_a_user_edit(sync, synced_vault, ca
     assert watch.index.match("server", "deploy") == []
     (warning,) = [r.getMessage() for r in caplog.records if "left" in r.getMessage()]
     assert CLAIM_ID in warning and "secret" in warning and key not in warning
+
+
+def test_index__rebuildable__old_schema_dropped(tmp_path):
+    path = tmp_path / "index.sqlite"
+    old = Index(path)
+    old.set_cursor("mem-core", "abc123")
+    old.db.execute("PRAGMA user_version = 1")
+    old.db.commit()
+    old.close()
+    reopened = Index(path)
+    assert reopened.cursor("mem-core") is None  # no cursor, so the next pass rebuilds the store in full

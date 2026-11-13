@@ -24,6 +24,8 @@ retention_classes:
 recall:
   budget_tokens: 1500
   bootstrap_budget_tokens: 200
+  answer_threshold: 0.6           # least relevance (0-1) to answer; below it recall abstains
+  candidate_limit: 100
   beta_rel: 1.0
   beta_range: 0.3
   tau_range_days: 30
