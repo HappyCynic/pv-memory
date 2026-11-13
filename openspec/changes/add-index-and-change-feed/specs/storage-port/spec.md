@@ -2,6 +2,15 @@
 
 ## ADDED Requirements
 
+### Requirement: Fetch
+THE SYSTEM SHALL let core bring a store up to date with its backend's sync through the port (`fetch()`), and return one arrival per change the backend saw, with the change's revision and the time it was made. The first fetch of a store opened in a process MAY only set a baseline and return nothing.
+
+#### Scenario: Arrivals after a remote change
+- **GIVEN** a store fetched once
+- **WHEN** a change lands in the backend's sync and the store is fetched again
+- **THEN** the fetch returns one arrival naming the change's revision, with a time no later than the fetch
+- Proof: `test_storage_port__fetch__arrivals_after_a_remote_change`
+
 ### Requirement: Single-record reads
 THE SYSTEM SHALL return one canonical record and its current revision by record id through the port, and report an unknown id as not found rather than an error in the backend's terms.
 

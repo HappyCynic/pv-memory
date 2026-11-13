@@ -4,3 +4,4 @@
 - [ ] 2. Implement `storage/index.py`: schema, FTS5, the sqlite-vec column behind an embedder interface with a fake for tests, full rebuild from `records(type)`. Test: `test_index__rebuildable__*`.
 - [ ] 3. Extend `jobs/watcher.py` to read the change feed, keep the cursor and update the index incrementally. Test: `test_index__change_feed_indexing__*`.
 - [ ] 4. Leave records matching a secret pattern out of the index and report them, reusing `core/scrubber.py`. Test: `test_index__secrets_never_indexed__*`.
+- [ ] 5. Specify `fetch()`, which Phase 0 added to the `Store` protocol without a storage-port requirement: add the port-level test, parametrized over obsidian's sync modes. Test: `test_storage_port__fetch__arrivals_after_a_remote_change`.
