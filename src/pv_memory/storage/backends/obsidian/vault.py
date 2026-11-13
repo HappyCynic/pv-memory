@@ -17,12 +17,21 @@ STATE_DIR = ".pv-memory"
 log = logging.getLogger("pv_memory.storage.obsidian")
 
 
+class UnknownCommit(LookupError):
+    """A cursor names a commit the clone does not have, for example after history was rewritten."""
+
+
+def tracked(path: str) -> bool:
+    """Whether a vault-relative path holds a note the backend reads."""
+    return path.endswith(".md") and not SKIP_PARTS & set(PurePosixPath(path).parts)
+
+
 class Vault:
     def __init__(self, root: Path):
         self.root = Path(root)
 
     def markdown_files(self) -> Iterator[Path]:
-        yield from sorted(p for p in self.root.rglob("*.md") if not SKIP_PARTS & set(p.relative_to(self.root).parts))
+        yield from sorted(p for p in self.root.rglob("*.md") if tracked(p.relative_to(self.root).as_posix()))
 
     def read(self, path: Path) -> str:
         return path.read_text(encoding="utf-8")
@@ -79,6 +88,24 @@ class GitClone:
         out = self._git("log", "--reverse", "--format=%H %ct", span)
         return [(sha, int(ts)) for sha, ts in (line.split() for line in out.stdout.splitlines())]
 
+    def checked_out(self) -> str | None:
+        """The commit the working tree holds."""
+        return self._git("rev-parse", "--verify", "--quiet", "HEAD", check=False).stdout.strip() or None
+
+    def diff(self, since: str) -> list[tuple[str, str, bytes | None]]:
+        """(status, path, the file's bytes at `since` for a deletion) for each note changed since that commit."""
+        head = self.checked_out()
+        if self._git("cat-file", "-e", f"{since}^{{commit}}", check=False).returncode:
+            raise UnknownCommit(since)
+        if head is None or head == since:
+            return []
+        changed = _name_status(self._git("diff", "--name-status", "--no-renames", "-z", since, head).stdout)
+        return [(status, path, self._git_bytes("show", f"{since}:{path}") if status == "D" else None)
+                for status, path in changed if tracked(path)]
+
+    def _git_bytes(self, *args: str) -> bytes:
+        return subprocess.run(["git", "-C", str(self.path), *args], check=True, capture_output=True).stdout
+
 
 class EncryptedClone:
     """Encrypted mode: a bare clone of a Fit-encrypted remote, decrypted into the vault folder.
@@ -120,6 +147,30 @@ class EncryptedClone:
             return []
         out = self._git("log", "--reverse", "--format=%H %ct", f"{before}..{after}")
         return [(sha, int(ts)) for sha, ts in (line.split() for line in out.stdout.splitlines())]
+
+    def current(self) -> str | None:
+        """The commit last decrypted into the vault folder."""
+        commit = self._manifest().get("commit")
+        return commit if isinstance(commit, str) else None
+
+    def diff(self, since: str) -> list[tuple[str, str, bytes | None]]:
+        """As GitClone.diff, between `since` and the commit last decrypted, with decrypted paths and bytes."""
+        head = self.current()
+        if self._git("cat-file", "-e", f"{since}^{{commit}}", check=False).returncode:
+            raise UnknownCommit(since)
+        if head is None or head == since:
+            return []
+        out = []
+        for status, encrypted_path in _name_status(self._git("diff", "--name-status", "--no-renames", "-z", since, head).stdout):
+            try:
+                path = fit.decrypt_path(self.password, encrypted_path)
+                old = (fit.decrypt_content(self.password, self._git("cat-file", "blob", f"{since}:{encrypted_path}", text=False).stdout)
+                       if status == "D" else None)
+            except (InvalidTag, ValueError, UnicodeDecodeError):
+                continue
+            if tracked(path) and _safe_relative(path):
+                out.append((status, path, old))
+        return out
 
     def _manifest(self) -> dict:
         try:
@@ -171,6 +222,12 @@ class EncryptedClone:
         for path in set(previous) - set(blobs):
             (self.root / path).unlink(missing_ok=True)
         self.manifest_path.write_text(json.dumps({"commit": commit, "files": written}, indent=1, sort_keys=True))
+
+
+def _name_status(out: str) -> list[tuple[str, str]]:
+    """Parse `git diff --name-status -z` output into (status letter, path) pairs."""
+    fields = out.split("\0")
+    return [(fields[i][0], fields[i + 1]) for i in range(0, len(fields) - 1, 2)]
 
 
 def _safe_relative(path: str) -> bool:

@@ -1,12 +1,12 @@
 """The storage port: the only surface core uses to reach a notes app.
 
-Phase 0 ships the read half. Later phases grow it to the full contract in the design
-(get, apply, changes, history, forget, purge).
+Phase 0 shipped the read half; Phase 1 adds single-record reads and the change feed. Later phases
+grow it to the full contract in the design (apply, history, forget, purge).
 """
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 # Each capability and the values a backend may declare for it (design: Capability profile).
@@ -44,14 +44,49 @@ class ConfigMissing(LookupError):
         self.location = location
 
 
+class RecordNotFound(LookupError):
+    def __init__(self, record_id: str):
+        super().__init__(f"no record with id {record_id!r} in this store")
+        self.record_id = record_id
+
+
+class CursorExpired(LookupError):
+    """A change-feed cursor the store can no longer read from, such as one from before a history rewrite.
+    The caller rebuilds from a full read instead."""
+
+
 @dataclass(frozen=True)
 class Entry:
     """One stored item: its canonical record, or the reason the backend could not decode it.
-    `location` is opaque to core and only shown to people."""
+    `location` is opaque to core and only shown to people. `revision` changes whenever the item does."""
 
     location: str
     record: dict[str, Any] | None
     problem: str | None = None
+    revision: str | None = None
+
+
+@dataclass(frozen=True)
+class Change:
+    """A record changed outside pv-memory: its current form and revision, or a tombstone when it was deleted."""
+
+    record_id: str
+    record: dict[str, Any] | None
+    revision: str | None
+
+    @property
+    def deleted(self) -> bool:
+        return self.record is None
+
+
+@dataclass(frozen=True)
+class Changes:
+    """What changed since a cursor, and the cursor to read from next. Items the backend could not
+    decode are reported in `problems`, not as changes."""
+
+    changes: list[Change]
+    cursor: str
+    problems: list[Entry] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -87,4 +122,13 @@ class Store(Protocol):
 
     def fetch(self) -> list[Arrival]:
         """Bring the server's copy up to date and return the revisions that arrived."""
+        ...
+
+    def get(self, record_id: str) -> tuple[dict[str, Any], str]:
+        """One canonical record by id, with its current revision. Raises RecordNotFound."""
+        ...
+
+    def changes(self, since: str | None) -> Changes:
+        """Records changed since a cursor, with a new cursor. With no cursor, only a baseline cursor.
+        Raises CursorExpired when the store can no longer read from `since`."""
         ...

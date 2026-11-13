@@ -29,6 +29,13 @@ def claim_text(body: str = "Jane works at Acme Corp.\n", **fields: str | None) -
     return "---\n" + "\n".join(lines) + "\n---\n" + body
 
 
+@pytest.fixture(autouse=True)
+def _index_in_memory(monkeypatch):
+    """Tests never write an index to a deployment's data directory."""
+    monkeypatch.delenv("PV_MEMORY_INDEX", raising=False)
+    monkeypatch.delenv("PV_MEMORY_DATA_DIR", raising=False)
+
+
 @pytest.fixture
 def vault(tmp_path: Path) -> Path:
     root = tmp_path / "mem-core"
@@ -44,3 +51,89 @@ def write_claim(vault: Path):
         return path
 
     return write
+
+
+class SyncedVault:
+    """A server vault in one sync mode, and a device that edits it the way that mode's devices do.
+
+    Files mode edits the folder directly, as an outside sync service would. Git and encrypted modes edit
+    a device clone and push; the server sees the edit after `store.fetch()`.
+    """
+
+    def __init__(self, tmp_path: Path, mode: str, monkeypatch, notes: dict[str, str]):
+        import os
+        import subprocess
+
+        from pv_memory.storage.backends.obsidian import fit
+
+        self.mode, self._fit, self._os = mode, fit, os
+        self.password = "correct horse battery staple"
+        monkeypatch.setenv("PV_MEMORY_OBSIDIAN_SYNC", mode)
+        for var, value in {"GIT_AUTHOR_NAME": "Jane Doe", "GIT_AUTHOR_EMAIL": "jane@example.com",
+                           "GIT_COMMITTER_NAME": "Jane Doe", "GIT_COMMITTER_EMAIL": "jane@example.com"}.items():
+            monkeypatch.setenv(var, value)
+        self.root = tmp_path / "server"
+
+        def git(cwd: Path, *args: str) -> str:
+            return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+        self._git = git
+        if mode == "files":
+            self.device = self.root
+            self.root.mkdir()
+            for path, text in notes.items():
+                self.write(path, text)
+            return
+        secret = tmp_path / "encryption-password"
+        secret.write_text(self.password + "\n")
+        monkeypatch.setenv("PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE", str(secret))
+        bare, self.device = tmp_path / "remote.git", tmp_path / "device"
+        git(tmp_path, "init", "--quiet", "--bare", "-b", "main", str(bare))
+        git(tmp_path, "clone", "--quiet", str(bare), str(self.device))
+        git(self.device, "checkout", "--quiet", "-b", "main")
+        for path, text in notes.items():
+            self.write(path, text)
+        self.push("seed")
+        if mode == "git":
+            git(tmp_path, "clone", "--quiet", str(bare), str(self.root))
+        else:
+            self.root.mkdir()
+            git(tmp_path, "clone", "--quiet", "--bare", str(bare), str(self.root / ".pv-memory" / "remote.git"))
+
+    def _target(self, path: str) -> Path:
+        return self.device / (self._fit.encrypt_path(self.password, path) if self.mode == "encrypted" else path)
+
+    def write(self, path: str, text: str) -> None:
+        target = self._target(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if self.mode == "encrypted":
+            target.write_bytes(self._fit.encrypt_content(self.password, text.encode("utf-8")))
+        else:
+            target.write_text(text, encoding="utf-8")
+        if self.mode == "files":  # a sync service's write moves the time, even within the clock's resolution
+            stat = target.stat()
+            self._os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+
+    def delete(self, path: str) -> None:
+        self._target(path).unlink()
+
+    def push(self, message: str = "edit on a device") -> str | None:
+        if self.mode == "files":
+            return None
+        self._git(self.device, "add", "-A")
+        self._git(self.device, "commit", "--quiet", "-m", message)
+        self._git(self.device, "push", "--quiet", "origin", "main")
+        return self._git(self.device, "rev-parse", "HEAD").strip()
+
+    def store(self):
+        from pv_memory.storage.backends import open_store
+
+        return open_store(None, self.root)
+
+
+@pytest.fixture
+def synced_vault(tmp_path: Path, monkeypatch):
+    def make(mode: str, notes: dict[str, str] | None = None) -> SyncedVault:
+        return SyncedVault(tmp_path, mode, monkeypatch, notes or {})
+
+    return make
