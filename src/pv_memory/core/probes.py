@@ -34,6 +34,7 @@ class Outcome:
     retrieved: bool | None  # expected ids in the top 5; None when the probe expects none
     stale: bool
     detail: str
+    tags: tuple[str, ...] = ()
 
 
 @dataclass
@@ -57,6 +58,7 @@ class FamilyScore:
 class Report:
     outcomes: list[Outcome]
     families: dict[str, FamilyScore] = field(default_factory=dict)
+    tags: dict[str, FamilyScore] = field(default_factory=dict)  # keyed "family/tag"
 
     @property
     def abstention_recall(self) -> float | None:
@@ -79,6 +81,10 @@ class Report:
         for family in FAMILIES:
             if s := self.families.get(family):
                 lines.append(f"{family:<15} {s.probes:>6}  {pct(s.correctness):>7}  {pct(s.recall_at_5):>8}")
+        if self.tags:
+            lines += ["", "family/tag                     probes  correct  recall@5"]
+            lines += [f"{key:<30} {s.probes:>6}  {pct(s.correctness):>7}  {pct(s.recall_at_5):>8}"
+                      for key, s in sorted(self.tags.items())]
         lines += ["", f"abstention recall     {pct(self.abstention_recall)}",
                   f"authority compliance  {pct(self.authority_compliance)}",
                   f"stale-answer rate     {pct(self.stale_answer_rate)}"]
@@ -115,12 +121,15 @@ def run(memory: Memory, probe_set: Mapping[str, Any], now: datetime | None = Non
     outcomes = [_probe(memory, probe, now) for probe in probe_set.get("probes") or []]
     report = Report(outcomes)
     for o in outcomes:
-        score = report.families.setdefault(o.family, FamilyScore(o.family))
-        score.probes += 1
-        score.correct += o.correct
-        if o.retrieved is not None:
-            score.retrieval_probes += 1
-            score.retrieved += o.retrieved
+        keys = [f"{o.family}/{tag}" for tag in o.tags]
+        scores = [report.families.setdefault(o.family, FamilyScore(o.family))]
+        scores += [report.tags.setdefault(key, FamilyScore(key)) for key in keys]
+        for score in scores:
+            score.probes += 1
+            score.correct += o.correct
+            if o.retrieved is not None:
+                score.retrieval_probes += 1
+                score.retrieved += o.retrieved
     return report
 
 
@@ -151,7 +160,8 @@ def _probe(memory: Memory, probe: Mapping[str, Any], now: datetime) -> Outcome:
     labels = set(probe.get("forbid_labels") or [])
     if leaked := [r.get("id") for r in returned if records.sensitivity_of(r).value in labels]:
         problems.append(f"returned labels {sorted(labels)} in {leaked}")
-    return Outcome(str(probe["id"]), str(probe["family"]), not problems, retrieved, stale, "; ".join(problems))
+    return Outcome(str(probe["id"]), str(probe["family"]), not problems, retrieved, stale, "; ".join(problems),
+                   tuple(str(t) for t in probe.get("tags") or ()))
 
 
 def run_paths(probes_path: str, core: str, backend: str | None = None, live: bool = False,
