@@ -26,11 +26,14 @@ def main(argv: list[str] | None = None) -> int:
     probes.add_argument("--core", required=True, help="Location of the core store (its configs, or with --live its records)")
     probes.add_argument("--live", action="store_true", help="Recall over the core store's records instead of the seeds")
     probes.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
+    probes.add_argument("--embedder", default=None, help="Embedder (default: PV_MEMORY_EMBEDDER, else none)")
+    probes.add_argument("--model", default=None, help="Embedding model (default: PV_MEMORY_EMBED_MODEL, else the "
+                                                      "embedder's default)")
     args = parser.parse_args(argv)
     if args.cmd == "probes":
         from pv_memory.core.probes import run_paths
 
-        report = run_paths(args.probes, args.core, args.backend, args.live)
+        report = run_paths(args.probes, args.core, args.backend, args.live, args.embedder, args.model)
         print(report.to_text())
         return 0 if all(o.correct for o in report.outcomes) else 1
     if args.cmd == "serve":

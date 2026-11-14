@@ -29,27 +29,37 @@ def default_location() -> str:
 
 
 class Embedder(Protocol):
-    """Turns search text into vectors. ADR-004 picks the real model; tests use FakeEmbedder."""
+    """Turns search text into unit vectors: statements as documents, questions as queries, each with the prefix its
+    model expects. `storage.embedders.open_embedder` picks one; tests use FakeEmbedder."""
 
+    name: str
     dim: int
 
-    def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+    def embed_query(self, text: str) -> list[float]: ...
 
 
 class FakeEmbedder:
-    """A deterministic stand-in: the same text always gives the same unit vector."""
+    """A deterministic stand-in: the same text always gives the same unit vector. A different `salt` stands for a
+    different model."""
 
-    def __init__(self, dim: int = 8):
+    def __init__(self, dim: int = 8, salt: str = ""):
         self.dim = dim
+        self.salt = salt
+        self.name = f"fake{salt}"
 
-    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         vectors = []
         for text in texts:
-            digest = hashlib.sha256(text.encode("utf-8")).digest()
+            digest = hashlib.sha256((self.salt + text).encode("utf-8")).digest()
             raw = [b - 127.5 for b in digest[: self.dim]]
             norm = sum(x * x for x in raw) ** 0.5 or 1.0
             vectors.append([x / norm for x in raw])
         return vectors
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.embed_documents([text])[0]
 
 
 @dataclass(frozen=True)
@@ -76,8 +86,9 @@ class Indexed:
 
 
 # Bumped whenever the tables change; an index with another version is dropped and rebuilt from the stores.
-SCHEMA_VERSION = 2
-_TABLES = ("records", "edges", "cursors", "configs", "search", "vectors")
+SCHEMA_VERSION = 3
+_TABLES = ("records", "edges", "cursors", "configs", "meta", "search", "vectors")
+_EMBED_BATCH = 64
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
   store TEXT NOT NULL, record_id TEXT NOT NULL, record_type TEXT NOT NULL, revision TEXT NOT NULL,
@@ -89,6 +100,7 @@ CREATE TABLE IF NOT EXISTS edges (
 CREATE TABLE IF NOT EXISTS cursors (store TEXT PRIMARY KEY, cursor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS configs (store TEXT NOT NULL, name TEXT NOT NULL, config TEXT NOT NULL,
   PRIMARY KEY (store, name));
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(store UNINDEXED, record_id UNINDEXED, text, keys,
   tokenize = 'porter unicode61');
 """
@@ -106,10 +118,31 @@ class Index:
                 self.db.execute(f"DROP TABLE IF EXISTS {table}")
             self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.db.executescript(_SCHEMA)
+        # Vectors from two models are never compared: a different embedder (or none) drops them all.
+        built = self.db.execute("SELECT value FROM meta WHERE key = 'embedder'").fetchone()
+        wanted = f"{embedder.name} dim={embedder.dim}" if embedder is not None else None
+        changed = (built[0] if built else None) != wanted
+        if changed:
+            self.db.execute("DROP TABLE IF EXISTS vectors")
+            self.db.execute("DELETE FROM meta WHERE key = 'embedder'")
         if embedder is not None:
             self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS vectors USING vec0("
                             f"key TEXT PRIMARY KEY, embedding float[{embedder.dim}])")
+            if changed:
+                self._embed_all()
+                self.db.execute("INSERT INTO meta VALUES ('embedder', ?)", (wanted,))
         self.db.commit()
+
+    def _embed_all(self) -> None:
+        """Embed every record already in the index with the current embedder."""
+        assert self.embedder is not None
+        rows = self.db.execute("SELECT store, record_id, text FROM records ORDER BY store, record_id").fetchall()
+        for start in range(0, len(rows), _EMBED_BATCH):
+            batch = rows[start:start + _EMBED_BATCH]
+            vectors = self.embedder.embed_documents([text for _, _, text in batch])
+            self.db.executemany("INSERT INTO vectors VALUES (?, ?)",
+                                [(f"{store}\0{record_id}", struct.pack(f"{len(v)}f", *v))
+                                 for (store, record_id, _), v in zip(batch, vectors, strict=True)])
 
     def close(self) -> None:
         self.db.close()
@@ -123,7 +156,7 @@ class Index:
                             [(store, item.record_id, f, target) for f, target in item.edges])
         self.db.execute("INSERT INTO search VALUES (?, ?, ?, ?)", (store, item.record_id, item.text, item.keys))
         if self.embedder is not None:
-            (vector,) = self.embedder.embed([item.text])
+            (vector,) = self.embedder.embed_documents([item.text])
             self.db.execute("INSERT INTO vectors VALUES (?, ?)",
                             (f"{store}\0{item.record_id}", struct.pack(f"{len(vector)}f", *vector)))
         self.db.commit()
@@ -206,7 +239,7 @@ class Index:
         """(record id, cosine similarity) nearest to `text`, best first. Empty without an embedder."""
         if self.embedder is None:
             return []
-        (vector,) = self.embedder.embed([text])
+        vector = self.embedder.embed_query(text)
         rows = self.db.execute("SELECT key, distance FROM vectors WHERE embedding MATCH ? AND k = ? ORDER BY distance",
                                (struct.pack(f"{len(vector)}f", *vector), limit * 4)).fetchall()
         prefix = f"{store}\0"

@@ -11,6 +11,8 @@ x-image: &image
   build:
     context: ..
     dockerfile: deploy/Dockerfile
+    args:
+      PV_MEMORY_EXTRAS: ${PV_MEMORY_EXTRAS:-}
   env_file: ../.env
   volumes:
     - pv-memory-data:/data

@@ -17,7 +17,8 @@ from pv_memory.core import indexing, records
 from pv_memory.core.recall import Memory, recall
 from pv_memory.storage import system
 from pv_memory.storage.backends import open_store
-from pv_memory.storage.index import Index
+from pv_memory.storage.embedders import open_embedder
+from pv_memory.storage.index import Embedder, Index
 from pv_memory.storage.journal import Journal
 
 FAMILIES = ("current_value", "historical", "abstention", "authority", "leakage", "canary")
@@ -90,9 +91,10 @@ def seed_records(probe_set: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [json.loads(json.dumps(r, default=str)) for key in SEED_KEYS for r in probe_set.get(key) or []]
 
 
-def seeded(probe_set: Mapping[str, Any], configs: Mapping[str, Mapping[str, Any]], store: str = "mem-core") -> Memory:
+def seeded(probe_set: Mapping[str, Any], configs: Mapping[str, Mapping[str, Any]], store: str = "mem-core",
+           embedder: Embedder | None = None) -> Memory:
     """A memory holding only the probe set's seeds, with the given configs (policies, scopes, authorities)."""
-    index = Index()
+    index = Index(embedder=embedder)
     for name, config in configs.items():
         index.put_config(store, name, dict(config))
     for record in seed_records(probe_set):
@@ -152,14 +154,17 @@ def _probe(memory: Memory, probe: Mapping[str, Any], now: datetime) -> Outcome:
     return Outcome(str(probe["id"]), str(probe["family"]), not problems, retrieved, stale, "; ".join(problems))
 
 
-def run_paths(probes_path: str, core: str, backend: str | None = None, live: bool = False) -> Report:
+def run_paths(probes_path: str, core: str, backend: str | None = None, live: bool = False,
+              embedder: str | None = None, model: str | None = None) -> Report:
     """Run a probe set from a file or system store. Seeded: only its seeds, with the core store's configs, at the
-    set's run_at. Live: the core store itself, indexed afresh, now."""
+    set's run_at. Live: the core store itself, indexed afresh, now. Either way with the named embedder and model
+    (default: PV_MEMORY_EMBEDDER and PV_MEMORY_EMBED_MODEL)."""
     probe_set = system.read_probes(probes_path)
     store = open_store(backend, core)
+    vectors = open_embedder(embedder, model)
     if live:
-        index = Index()
+        index = Index(embedder=vectors)
         indexing.rebuild(index, "mem-core", store)
         return run(Memory(index, Journal(), store="mem-core"), probe_set)
     configs = {name: store.read_config(name) for name in records.CONFIG_NAMES}
-    return run(seeded(probe_set, configs), probe_set, run_at(probe_set))
+    return run(seeded(probe_set, configs, embedder=vectors), probe_set, run_at(probe_set))
