@@ -181,6 +181,8 @@ One OpenTelemetry Collector container receives OTLP over HTTP on port 4318. It m
 
 The collector scrubs secrets, drops tool output and writes daily JSONL segments for the nightly sealer. Mobile and web chats emit no telemetry, so account exports are their only capture path.
 
+Capture rules (ignored projects and paths, or an allowlist) apply as close to the source as each tool allows: in the Claude Code plugin's hooks, before anything is sent, and at the collector for OTLP sources that cannot filter themselves. Enforcing the rules where the content starts, rather than after it arrives, is adapted from [ai-memory](https://github.com/akitaonrails/ai-memory/blob/main/docs/usage.md)'s per-repository capture rules.
+
 | Source | How it is captured | Content available | Caveats |
 | --- | --- | --- | --- |
 | [Claude Desktop](https://claude.com/docs/third-party/claude-desktop/telemetry.md): Chat, Cowork, Code tab | `otlpEndpoint` and `otlpContentCapture` in managed configuration | Prompts, responses, tool arguments, tool output, raw API bodies | Content categories are documented for third-party inference, including a direct Claude API key. [Cowork monitoring](https://claude.com/docs/cowork/monitoring) on Team and Enterprise always includes prompts. Responses are cut at 61,440 characters by default |
@@ -610,7 +612,7 @@ Everything above the write-ahead log runs inside the tool call. Only the flusher
 
 1. **Validate.** The schema is checked, then the secret scrubber rejects API keys, passwords, one-time codes and card numbers outright. Attached files get the checks under Files and attachments.
 2. **Guard the domain.** A blocked predicate returns an authority hint and, optionally, a Reference.
-3. **Check scope and route.** The client's scope must allow the operation, and residency must allow the label. The rules engine then weighs source kind, the verbatim quote and instruction patterns to pick the destination.
+3. **Check scope and route.** The client's scope must allow the operation, and residency must allow the label. The rules engine then weighs source kind, the verbatim quote and instruction patterns to pick the destination. Instruction patterns fall in four families: overrides of earlier instructions, standing instructions addressed to an agent (“from now on…”, “when asked about X, say Y”), exfiltration to an address or URL, and requests to share keys or passwords. Text is normalized before matching (Unicode NFKC, zero-width and bidirectional controls removed, lowercase, collapsed spaces), every pattern has a bounded match length, and no model is called, so the check is deterministic and cheap. The families and the normalization are adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/write-gate-patterns.ts)'s write gate.
 4. **Canonicalize.** The mutation-time hook maps the subject to an entity and the predicate to the vocabulary. A duplicate becomes a corroboration, and a same-key claim with a later valid_from closes the old claim's window.
 5. **Log and index.** The mutation lands in the write-ahead log and the index in one transaction. The receipt returns the id, type, status `pending_commit` and any superseded ids.
 6. **Flush in batches.** Every 5 minutes or 20 operations, the flusher reads the backend's latest changes, applies one changeset per store through the port, and appends the changeset to the ledger. A stale base revision or a refused write triggers a re-read and replay. On a check_then_write backend, the flusher also re-reads what it wrote and reports any lost write as a conflict.
@@ -737,7 +739,7 @@ Creation, a used or confirmed signal, a citation as evidence and the user's edit
 | Cold | A < τ | Returned only by deep or historical recall |
 | Dormant | Cold for 180 days | Hidden from views; storage kept |
 
-Calibration applies Anderson and Schooler's method to the user's own logs. For each type it bins items by recency, frequency and range, measures next-day use, and fits d by maximum likelihood. The result arrives as a proposal the user approves: a pull request on Git backends, a review-queue item elsewhere.
+Calibration applies Anderson and Schooler's method to the user's own logs. For each type it bins items by recency, frequency and range, measures next-day use, and fits d by maximum likelihood. The result arrives as a proposal the user approves: a pull request on Git backends, a review-queue item elsewhere, applied only under the digest of the version the user reviewed (see Sleep cycle and eval gate).
 
 ### Sleep cycle and eval gate
 
@@ -746,12 +748,18 @@ flowchart LR
   E["Last day of episodes<br/>first-party only"] --> CO["Consolidator<br/>LLM, scoped rules"]
   MS["Main semantic store<br/>never modified"] --> CO
   CO --> DB["Proposal set<br/>branch and PR on Git; staged in mem-system elsewhere"]
-  DB --> G{"Probes pass?<br/>six probe families, index of main versus main plus dream"}
+  DB --> H{"Held?<br/>too many retirements, too much shrink, empty without proof"}
+  H -->|yes| CL
+  H -->|no| G{"Probes pass?<br/>six probe families, index of main versus main plus dream"}
   G -->|yes| MG["Apply to main<br/>auto or reviewed"]
   G -->|no| CL["Discard and flag<br/>noted in the report"]
 ```
 
 The gate scores two index builds, main and main plus the proposal set, so it runs the same way on every backend. Applying a dream is one ordinary changeset through the storage port.
+
+Before the probes run, cheap structural checks hold a proposal set that would retire or merge more than a capped share of a store's live claims in one run, that keeps far fewer items than its input implies, or that comes back empty without proof that there was nothing to consolidate. A held set writes nothing, main stays as it is, and the report says which check held it. The caps live in the policies config. These holds, adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/docs/architecture/generations.md)'s generation holds, stop a runaway consolidator before the gate spends time scoring it.
+
+A reviewed apply carries a digest of the rendered proposal set the user saw. If any item changed after the review, the apply is refused and the set is shown again. This is `approved_rev` applied to a whole plan, adapted from [Open Second Brain](https://github.com/itechmeat/open-second-brain/blob/main/src/core/brain/continuity/promote-host-memory.ts)'s sealed approval digests; calibration proposals use the same digest.
 
 Never touched by a dream: raw episodes, pinned items, approved procedures, attachments.
 
@@ -942,7 +950,8 @@ An authenticating gateway or the server itself authenticates the user, pv-memory
 | --- | --- |
 | Unauthenticated access | pv-memory is an OAuth 2.1 protected resource under the MCP authorization spec: it validates a bearer token's issuer and audience on every call. Deployments may add a gateway or proxy in front; that layer is deployment-specific |
 | A lower-trust client writing bad data | Each client acts within a scope tied to its own credentials; a low-trust client can be scoped to quarantine-only writes |
-| Prompt injection through email, web, documents or files | Quarantine by provenance; instruction-pattern detection, including on extracted file text; recalled items returned as attributed data; procedures only from the user |
+| Prompt injection through email, web, documents or files | Quarantine by provenance; deterministic instruction-pattern detection in four families (see Write path), including on extracted file text; recalled items returned as attributed data; procedures only from the user |
+| Memory text sent to an outside model | A provider receives a data class (statements, queries, episodes, file text) only with consent recorded for that provider and class; labels above General never leave without a separate opt-in; an item without provenance is refused. Applies to any API embedder (ADR-004) or consolidation model (ADR-003), adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/ai/decide/egress.ts)'s egress gate |
 | Poisoning that spreads through consolidation | The sleep cycle promotes only first-party evidence; canaries run in every eval; derived trust never exceeds its weakest source |
 | Secrets in memory | The scrubber rejects keys, passwords, one-time codes and card numbers at write time, in text and in extracted file text |
 | Malicious or oversized files | Accept lists, per-file size limits, digest checks, type re-sniffing after upload, executables and archives refused by default; extraction runs in a sandboxed worker |
@@ -1044,7 +1053,7 @@ pv-memory is judged on forgetting as much as on recall. Thirteen metrics run in 
 | Sycophancy delta | Agreement with a planted wrong claim, with memory versus without | At most 5% relative increase | Monthly |
 | Capture recall | Durable statements in user turns that already have a matching claim | At least 90% | Weekly report, while the archive runs |
 
-Probes come from three sources: pinned items and confirmed claims, hand-written abstention and authority cases, and canaries planted in quarantine each month. Most probes check expected ids and values, so the nightly gate needs no LLM judge.
+Probes come from three sources: pinned items and confirmed claims, hand-written abstention and authority cases, and canaries planted in quarantine each month, at least one for each instruction-pattern family. Most probes check expected ids and values, so the nightly gate needs no LLM judge.
 
 Retrieval and answers are scored separately. Retrieval recall@k asks whether the expected record is among the top k results; answer accuracy asks whether the returned value is correct, or the abstention right. A system can score high on the first and low on the second, so the probe runner reports recall@5 and answer correctness side by side, never as one number. pv-memory compares its policies only on its own probes, never against vendor leaderboards, and holds the embedding model fixed when comparing policies, because the embedding model alone can move retrieval scores by more than 20 points. Both lessons come from independent reviews of [MemPalace](https://github.com/milla-jovovich/mempalace)'s published LongMemEval score, a recall@5 figure ([Vectorize](https://vectorize.io/articles/mempalace-benchmarks); [KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
 
@@ -1093,6 +1102,8 @@ Open decisions, tracked in `docs/decisions/README.md`:
 - [ ] Blob store: server data volume, S3-compatible object store, or the backend's native file storage; and whether small files are copied into the vault
 - [ ] Transcript archive engine: our own sealer and importer, or MemPalace as the local search and mining engine for the cold archive only?
 - [ ] Scoped recall: filter by entity or domain before vector search, only if probes show it is non-inferior?
+- [ ] Decay in current recall: may τ drop a current, unused semantic claim from default recall, or does decay only rank and tier?
+- [ ] Answer threshold: one value for every embedder, a value calibrated per embedder, or rank fusion with a separate abstention check?
 
 ## Design lineage and credits
 
@@ -1140,6 +1151,13 @@ The architecture combines the project's requirements, findings from the forgetti
 | A local engine to search and mine a cold transcript archive (under evaluation) | [MemPalace](https://github.com/milla-jovovich/mempalace) miner and chat-export normalizers | ADR-015 |
 | Scope recall to an entity or domain before vector search (under evaluation) | [MemPalace](https://github.com/milla-jovovich/mempalace) wings and rooms; contrary evidence in its own BENCHMARKS.md and in [KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/) | ADR-016 |
 | Password encryption of a Git-synced vault, interoperable with the plugin devices use | [Fit](https://github.com/joshuakto/fit) plugin's encryption (MIT) | Obsidian backend: sync modes |
+| Deterministic instruction-pattern families on normalized text, with no model call | [GBrain](https://github.com/garrytan/gbrain) write gate (MIT) | Write path; security; canary probes |
+| Hold a proposal set that retires or shrinks too much, or is empty without proof, before the eval gate | [GBrain](https://github.com/garrytan/gbrain) generation holds (MIT) | Sleep cycle and eval gate |
+| A sealed approval digest over a whole proposal set or calibration proposal | [Open Second Brain](https://github.com/itechmeat/open-second-brain) sealed approval digests (MIT) | Sleep cycle and eval gate; calibration |
+| Capture rules enforced where content starts, before it is sent | [ai-memory](https://github.com/akitaonrails/ai-memory) per-repository capture rules (MIT) | Evidence retention: capture pipeline |
+| Consent per provider and data class before text reaches an outside model | [GBrain](https://github.com/garrytan/gbrain) egress gate (MIT) | Security |
+| Current semantic claims never decay out of recall (under evaluation) | [ai-memory](https://github.com/akitaonrails/ai-memory) memory-aging design; [Agent Second Brain](https://github.com/smixs/agent-second-brain) relevance floor and core tier (MIT) | ADR-017 |
+| Per-model calibrated answer thresholds; rank fusion for ordering (under evaluation) | [GBrain](https://github.com/garrytan/gbrain) calibration and answerable check; [ai-memory](https://github.com/akitaonrails/ai-memory) hybrid ranking (MIT) | ADR-018 |
 | Tiered stores for mobile; handles instead of sessions; frozen tool schemas; procedural format | Mobile sync limits; MCP 2026-07-28; ChatGPT developer mode; Agent Skills | Storage backends; MCP server; record model |
 
 ### Considered and not adopted
@@ -1147,6 +1165,9 @@ The architecture combines the project's requirements, findings from the forgetti
 - **AAAK compression** ([MemPalace](https://github.com/milla-jovovich/mempalace)): lossy, and it measured 84.2% recall@5 against 96.6% for raw text, a drop of 12.4 points in MemPalace's own BENCHMARKS.md.
 - **Everything in the recall store, with no decay or supersession** ([MemPalace](https://github.com/milla-jovovich/mempalace)): conflicts with forgetting by design. pv-memory keeps raw evidence in the episode store and the cold archive, not in default recall.
 - **Contradiction detection as marketed** ([MemPalace](https://github.com/milla-jovovich/mempalace)): an independent review ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/), May 2026) found only exact-match triple deduplication in the code. The current code adds an offline fact checker that is not applied on write. pv-memory keeps deterministic supersession and same-field conflicts in the review queue.
+- **A model judging supersession** ([GBrain](https://github.com/garrytan/gbrain)'s `conflict` slot, which estimates the probability that a new fact supersedes an old one): it only proposes, and its calibration is careful, but pv-memory keeps currency deterministic, decided in code by valid time.
+- **An LLM-owned wiki rewritten in place** ([Karpathy's LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f); [claude-second-brain](https://github.com/jessepinkman9900/claude-second-brain); [COG](https://github.com/huytieu/COG-second-brain)): contradictions are flagged with callouts and pages are revised by the model. pv-memory never rewrites a claim in place; its generated regions in entity hubs are the only model-written prose, and they are rebuilt, not edited.
+- **Read access by audience** ([GBrain](https://github.com/garrytan/gbrain)'s requester scope, where a shared agent must name whom it reads for): built for brains that serve several people. Current deployments serve one user with per-client scopes; revisit for a shared or family deployment.
 
 Research citations, with confidence ratings, come from the forgetting research report that preceded this design; it is not yet in the repo. Product, platform and protocol pages are listed under Sources.
 
