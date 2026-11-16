@@ -39,7 +39,8 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 ### ADR-004: Embedding model
 - Status: Proposed
 - Evidence: the embedding model dominates retrieval scores. An independent replication of MemPalace's raw LongMemEval run measured recall@5 of 96.0% with bge-base-en-v1.5 and 73.6% with all-MiniLM-L6-v2, on the same data and method ([KUSGA, 2026](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/); secondary, from a competing vendor). MemPalace's own `benchmarks/BENCHMARKS.md` reports bge-large 3.5 points above MiniLM on LoCoMo top-10 ([repo](https://github.com/milla-jovovich/mempalace)).
-- Before accepting: benchmark at least two local embedding models on pv-memory's probe set, reporting recall@5 and answer correctness separately (`add-recall-and-authority` task 9).
+- Before accepting: benchmark at least two local embedding models on pv-memory's probe set, reporting recall@5 and answer correctness separately (`add-recall-and-authority` task 10).
+- Measured (`add-recall-and-authority` task 10, step b, 2026-11-14; `embedding-comparison.md` in the change folder): on the synthetic household set, with τ off and abstention held at the control's 100%, current-value correctness was 36% with no embedder, 42% with all-MiniLM-L6-v2, 39% with bge-base-en-v1.5 and 62% with bge-small-en-v1.5. Each model's best threshold differed (ADR-018), and under the template τ no model added more than 5 points (ADR-017). bge-small leading bge-base reverses the published ranking; step c cross-checks it on LongMemEval.
 - Trade-offs: a local model keeps text on the server host and has no per-call cost, but needs memory and CPU there and must be provisioned ahead of time; an API model may score higher but sends statements off the host, which needs the user's approval under CLAUDE.md.
 
 ### ADR-015: Transcript archive engine: build our own vs use MemPalace
@@ -57,7 +58,7 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 - Claimed gain: MemPalace's marketing reported 60.9% recall@10 across all closets against 94.8% with wing and room filtering, a 34% gain.
 - Contrary evidence: MemPalace's own BENCHMARKS.md shows rooms mode at 89.4% recall@5 against 96.6% raw on LongMemEval, and room routing at 84.8% recall@10 against 88.9% for unscoped hybrid search on LoCoMo; a speaker filter at 58.0% was abandoned for a ranking boost. An independent run found room filtering lowered recall@5 by about 1.2 points with MiniLM and 1.4 with bge-base ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
 - Trade-offs: scoping cuts candidates and latency and can lower interference, but a wrong scope silently hides the right record, which hurts abstention and current-value probes most.
-- Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 10). Adopt only if the scoped variant is non-inferior in every probe family.
+- Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 11). Adopt only if the scoped variant is non-inferior in every probe family.
 
 ### ADR-017: Decay in current-mode recall
 - Status: Proposed. Related to ADR-004 and ADR-018: decay changes what any embedder can return.
