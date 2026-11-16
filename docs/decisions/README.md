@@ -20,6 +20,8 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-014 | Blob store | Server data volume; S3-compatible object store; backend-native file storage. Also: may small files be copied into the vault for offline viewing | Files track | Proposed |
 | ADR-015 | Transcript archive engine | Our own sealer and importer; MemPalace as the local search and mining engine for the cold archive only | Transcript archive track | Proposed |
 | ADR-016 | Scope recall to entity or domain before vector search | Scoped prefilter; unscoped hybrid search as designed. Adopt only if non-inferior in every probe family | Phase 1 | Proposed |
+| ADR-017 | Decay in current-mode recall | τ drops cold claims from default recall, as designed; current semantic claims never decay out of recall, and decay only ranks and tiers; a floor or exempt classes; seeded usage history for imports | Phase 1; Phase 3 | Proposed |
+| ADR-018 | Answer threshold across embedders | One threshold for every embedder; a threshold calibrated per embedder on labelled probes; rank fusion for ordering with a separate abstention check | Phase 1 | Proposed |
 
 ## Recorded decisions
 
@@ -56,6 +58,23 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 - Contrary evidence: MemPalace's own BENCHMARKS.md shows rooms mode at 89.4% recall@5 against 96.6% raw on LongMemEval, and room routing at 84.8% recall@10 against 88.9% for unscoped hybrid search on LoCoMo; a speaker filter at 58.0% was abandoned for a ranking boost. An independent run found room filtering lowered recall@5 by about 1.2 points with MiniLM and 1.4 with bge-base ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
 - Trade-offs: scoping cuts candidates and latency and can lower interference, but a wrong scope silently hides the right record, which hurts abstention and current-value probes most.
 - Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 10). Adopt only if the scoped variant is non-inferior in every probe family.
+
+### ADR-017: Decay in current-mode recall
+- Status: Proposed. Related to ADR-004 and ADR-018: decay changes what any embedder can return.
+- (a) **As designed:** an item below its type's τ is cold and leaves default recall; only deep or historical recall returns it. Grounded in Anderson & Schooler's need-probability account and Mem0's decay at recall.
+- (b) **Current semantic claims never decay out of recall:** activation orders results and sets the hot and cold tiers for the bootstrap and views, but a current, in-window semantic claim is always eligible for current recall. [ai-memory](https://github.com/akitaonrails/ai-memory/blob/main/docs/design-memory-aging.md) takes this stance ("semantic and procedural never decay"; its retention score is "consumed only by the forget-sweep and curator, never by retrieval ranking").
+- (c) **A floor or exempt classes:** decay filters, but stable predicates (identity, relationships, birthdays) or a user-marked core tier never fall below τ. [Agent Second Brain](https://github.com/smixs/agent-second-brain) floors relevance at 0.1 and never demotes its core tier.
+- (d) **Seeded usage:** keep (a), and give imported or backfilled claims a usage history at import so they start warm.
+- Evidence: on the synthetic household set (`add-recall-and-authority` task 10, 2026-11-14; 244 claims with no usage history), direct current-value probes scored 22% with the template τ and 72% with τ off, with no embedder. Under the template τ no embedding model added more than 5 points at equal abstention. The household has no usage history, so it overstates what a store in daily use would lose; imported and rarely used facts behave like it.
+- Trade-offs: (a) keeps recall small and follows the forgetting research, but silently drops stable facts nobody has asked about lately, which a user reads as the system forgetting what it was told. (b) and (c) keep stable facts reachable at the cost of more candidates competing for the budget; abstention then rests on relevance alone.
+
+### ADR-018: Answer threshold across embedders
+- Status: Proposed. Decide with ADR-004.
+- (a) **One threshold** (`recall.answer_threshold`, 0.6 in the template) over the larger of word overlap and vector similarity, as built.
+- (b) **A threshold per embedder**, chosen on labelled probes and qualified by a lower confidence bound, so a small probe set cannot pass a threshold by luck. [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/ai/decide/calibrate.ts) picks thresholds this way, with a Wilson 95% lower bound on precision and a minimum sample size.
+- (c) **Rank fusion for ordering** (reciprocal rank fusion of full-text, vector and graph results, as [GBrain](https://github.com/garrytan/gbrain) and [ai-memory](https://github.com/akitaonrails/ai-memory) do), which needs no common score scale, plus a separate abstention check, calibrated as in (b). A model-based answerability check, as in [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/ai/decide/answerable.ts), is possible only on the host or under the egress rules in the design's Security section.
+- Evidence: in the task 10 sweep each model's best threshold differed (0.65 to 0.70, against the template's 0.6), because each model's similarity scores sit on a different scale; with τ off, at 0.6, bge-small kept only 39% abstention while the control kept 93%.
+- Trade-offs: (a) is simplest but ties the threshold to one model's scale. (b) adds a calibration step per embedder change. (c) changes the scoring the read path describes and still needs (b) for abstention.
 
 ## Template
 
