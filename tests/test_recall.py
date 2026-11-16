@@ -238,3 +238,11 @@ def test_recall__lineage__unknown_links_marked(vault):
     for link in ("evidence", "user_quote", "client", "changeset"):
         assert "unknown" in chain[link], link
     assert recall.why(memory_for(vault), "clm-NOPE")["found"] is False
+
+
+def test_recall__relevance__possessives_match_the_name():
+    from pv_memory.core import text
+
+    assert text.words("When is Carlos's birthday?") == ["carlo", "birthday"] == text.words("Carlos birthday")
+    assert text.words("Jane\u2019s employer") == text.words("Jane's employer") == ["jane", "employer"]
+    assert text.words("don't") == ["dont"]

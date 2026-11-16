@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 _WORD = re.compile(r"[a-z0-9]+")
+_POSSESSIVE = re.compile(r"['\u2019]s\b|['\u2019]")
 _STOPWORDS = """
 a about am an and any are as at be been being but by can could did do does doing for from had has have
 having he her here hers him his how i if in into is it its just me my of on or our ours she should so some
@@ -31,12 +32,17 @@ def stem(word: str) -> str:
     return word
 
 
+def _tokens(text: str) -> list[str]:
+    """Lowercase tokens, with possessives dropped ("Carlos's" is "carlos") and other apostrophes removed."""
+    return _WORD.findall(_POSSESSIVE.sub("", text.lower()))
+
+
 def words(text: str) -> list[str]:
     """Stemmed content words, in order, without stopwords."""
-    return [stem(w) for w in _WORD.findall(text.lower().replace("'", "")) if w not in STOPWORDS]
+    return [stem(w) for w in _tokens(text) if w not in STOPWORDS]
 
 
 def fts_query(text: str) -> str | None:
     """An FTS5 query that matches any content word of `text`, or None when it has none."""
-    terms = sorted({w for w in _WORD.findall(text.lower().replace("'", "")) if w not in STOPWORDS})
+    terms = sorted({w for w in _tokens(text) if w not in STOPWORDS})
     return " OR ".join(f'"{t}"' for t in terms) or None
