@@ -1,6 +1,6 @@
-# Embedding comparison (task 10, step b) — evidence for ADR-004
+# Embedding comparison (task 10, steps b and c) — evidence for ADR-004
 
-Recorded 2026-11-14. The user decides ADR-004; this file only reports.
+Recorded 2026-11-14 (household set) and 2026-11-16 (LongMemEval). The user decides ADR-004; this file only reports.
 
 ## Setup
 
@@ -67,7 +67,62 @@ Leakage, canary and authority: 100% in every row. Stale-answer rate: 0% in every
 - Some probes tagged `direct` do not share the answer's key word ("What car does X drive?" against "drives a silver minivan"; "Which languages" against "speaks"). They were left as committed; they understate the control's direct score.
 - At threshold 0, results are ranked by activation, where recency outweighs relevance, so its recall@5 is not a clean retrieval measure. The runner scores returned items only.
 - Thresholds were tuned on these probes, so each model's best row flatters it.
-- Step (c), the LongMemEval cross-check, has not run yet.
+
+## Cross-check on LongMemEval (step c)
+
+LongMemEval (Wu et al. 2024, MIT licence), the `longmemeval_s_cleaned` split: 500 questions, each with its own haystack of about 50 chat sessions (19,195 unique sessions in all). The data was downloaded locally and is not committed; only the summaries in `longmemeval-runs/` are.
+
+- Adapter: `tests/evals/longmemeval.py`. Each session becomes one semantic record and goes through the real indexing path; a fresh index per question holds only that question's haystack. The scrubber refused 44 sessions as secrets (every run alike), which left 470 answerable questions with evidence. 30 questions are `_abs` (no answer exists).
+- Held fixed: template configs, τ off (−99), the token budget lifted so it never decides what is returned. Varied: embedder, and `answer_threshold` swept 0–0.80.
+- Answer correctness needs a judge model and is not scored. Two measures instead: **retrieval** (sessions ranked by one signal alone; recall@5 any/all, comparable in kind to the paper's) and **pipeline** (pv-memory's recall: evidence in the returned top 5, the share of answerable questions answered, and abstention on `_abs`).
+- Reproduce: `uv run python tests/evals/longmemeval.py --data <dir>/longmemeval_s_cleaned.json --embedder fastembed --model <name>`.
+
+### Retrieval (470 questions)
+
+| Signal | recall_any@5 | recall_all@5 |
+|---|---|---|
+| Full text alone | 97.4 | 86.0 |
+| MiniLM vectors alone | 92.3 | 77.7 |
+| bge-small vectors alone | 92.1 | 79.8 |
+| bge-base vectors alone | 95.1 | 84.5 |
+
+### Pipeline (percent)
+
+| Embedder | Thr | evidence in top 5 | answered | abstention (`_abs`) |
+|---|---|---|---|---|
+| none | 0.50 | 83.2 | 88.1 | 46.7 |
+| none | 0.60 | 70.0 | 73.4 | 53.3 |
+| none | 0.65 | 63.2 | 66.8 | 60.0 |
+| MiniLM | 0.50 | 85.5 | 89.8 | 46.7 |
+| MiniLM | 0.60 | 73.4 | 77.0 | 53.3 |
+| MiniLM | 0.65 | 65.1 | 68.7 | 60.0 |
+| bge-small | 0.55 | 89.8 | 96.4 | 30.0 |
+| bge-small | 0.60 | 86.2 | 90.0 | 50.0 |
+| bge-small | 0.65 | 78.1 | 81.5 | 56.7 |
+| bge-base | 0.55 | 86.0 | 90.2 | 50.0 |
+| bge-base | 0.60 | 79.1 | 82.6 | 53.3 |
+| bge-base | 0.65 | 71.3 | 74.9 | 60.0 |
+
+At 0.80 every embedder abstains on 70% of `_abs` questions and none higher; the rest stay answered because their words match a session (the question is about something partly discussed).
+
+Evidence in top 5 by question type at 0.60:
+
+| Embedder | knowledge-update | multi-session | single-session-assistant | single-session-preference | single-session-user | temporal-reasoning |
+|---|---|---|---|---|---|---|
+| none | 90.3 | 72.7 | 55.4 | 26.7 | 87.5 | 63.8 |
+| MiniLM | 90.3 | 73.6 | 76.8 | 36.7 | 87.5 | 63.8 |
+| bge-small | 95.8 | 90.9 | 96.4 | 66.7 | 90.6 | 74.0 |
+| bge-base | 91.7 | 78.5 | 98.2 | 50.0 | 87.5 | 66.9 |
+
+Embedding the 19,195 sessions took 133 s (MiniLM), 747 s (bge-small) and 2,247 s (bge-base) on the machine in the Cost section.
+
+### Step (c) findings
+
+7. **The ranking depends on what is measured.** On vectors alone, bge-base leads (95.1 / 84.5), as published, and bge-small and MiniLM tie. Through the pipeline at equal abstention, bge-small and bge-base tie: 86.2% at 50% abstention for bge-small (0.60) and 86.0% for bge-base (0.55); and at 53–57% abstention, 78–79% for both. That supports finding 4: the household gap between the bge models is mostly threshold calibration, not retrieval quality.
+8. **Every embedder beats the control at equal abstention.** At 53.3% abstention: control 70.0%, MiniLM 73.4%, bge-base 79.1%; bge-small has no row at exactly 53.3% and falls between 86.2% (50.0%) and 78.1% (56.7%). The largest gains are on questions about what the assistant said (55% to 96–98%) and on preferences (27% to 50–67%), where the question shares few words with the session.
+9. **Full-text retrieval alone beats every vector model here**, unlike on the household set. LongMemEval questions usually reuse the session's words, and each session is long: the models read only its first 512 tokens (256 for MiniLM), so a vector stands for the start of a session. pv-memory's records are single facts, well under that limit, so this matters for episodes and long notes, not claims.
+10. **Abstention on LongMemEval stays low for every embedder** (at most 70% at 0.80, against 100% on the household set). Its `_abs` questions are built to be near-misses of real sessions, and relevance in pv-memory takes the larger of the lexical and vector signals, so lexical overlap alone carries them over the threshold.
+11. **Cost differs more than quality.** bge-base took three times bge-small's embedding time here and twice its memory on the household set (524 MB against 263 MB) for no pipeline gain.
 
 ## Open questions for the user
 
