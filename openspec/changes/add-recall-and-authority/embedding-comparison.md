@@ -124,7 +124,8 @@ Embedding the 19,195 sessions took 133 s (MiniLM), 747 s (bge-small) and 2,247 s
 10. **Abstention on LongMemEval stays low for every embedder** (at most 70% at 0.80, against 100% on the household set). Its `_abs` questions are built to be near-misses of real sessions, and relevance in pv-memory takes the larger of the lexical and vector signals, so lexical overlap alone carries them over the threshold.
 11. **Cost differs more than quality.** bge-base took three times bge-small's embedding time here and twice its memory on the household set (524 MB against 263 MB) for no pipeline gain.
 
-## Open questions for the user
+## Decisions taken on this evidence (2026-11-17)
 
-- Whether stable, current facts should be exempt from τ forgetting in current mode, or whether imports should seed usage history (a design and policy question, not part of ADR-004).
-- Whether `answer_threshold` should be set per embedder, since each model's similarity scale differs.
+- ADR-004: local models, opt-in, `BAAI/bge-small-en-v1.5` the default model.
+- ADR-017: τ no longer filters current recall of semantic claims; the budget forgets by volume, with protected classes and an exhaustive search tool.
+- ADR-018: one answer threshold for every embedder; its value is chosen after a rerun under the ADR-017 rule.
