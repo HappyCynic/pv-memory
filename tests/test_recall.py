@@ -149,6 +149,105 @@ def test_recall__budget__budget_respected(vault):
     assert _ids(result) == [f"clm-01JB00HOBY{i:02d}" for i in range(39, 39 - len(result.items), -1)]
 
 
+
+def _hobbies(vault: Path, count: int) -> None:
+    _claims(vault, **{f"hobby{i:02d}": claim_text(
+        f"Jane likes hobby number {i}.\n", id=f"clm-01JB00HOBY{i:02d}", predicate="likes", cardinality="many",
+        value=f"hobby {i}", statement=f"Jane likes hobby number {i}") for i in range(count)})
+
+
+def test_recall__budget__overflow_hinted(vault):
+    _hobbies(vault, 40)
+    memory = memory_for(vault)
+    result = recall.recall(memory, "Which hobby does Jane like?", client="claude", budget_tokens=400, now=NOW)
+    assert result.left_out > 0 and str(result.left_out) in result.overflow_hint
+    assert "narrower question" in result.overflow_hint and "memory_search" in result.overflow_hint
+    assert result.to_dict()["overflow_hint"] == result.overflow_hint
+    fits = recall.recall(memory, "Which hobby does Jane like?", client="claude", budget_tokens=100_000, now=NOW)
+    assert fits.left_out == 0 and fits.overflow_hint is None and "overflow_hint" not in fits.to_dict()
+
+
+def _strict_taus(vault: Path) -> None:
+    """Raise every decaying type's tau so far that any item, however recently used, falls below it."""
+    policies = vault / "_system" / "policies.md"
+    text = policies.read_text(encoding="utf-8")
+    for old in ("tau: -2.0", "tau: -1.5", "tau: -2.5"):
+        text = text.replace(old, "tau: 50.0")
+    policies.write_text(text, encoding="utf-8")
+
+
+def test_recall__volume_based_forgetting__cold_fact_returned(vault):
+    _claims(vault, old=claim_text(recorded_at="2022-04-01T10:00:00Z", valid_from="2022-04-01"))
+    _strict_taus(vault)
+    result = recall.recall(memory_for(vault), "Where does Jane work?", client="claude", now=NOW)
+    assert _ids(result) == ["clm-01JB7Q4V2N8K"]
+
+
+def test_recall__volume_based_forgetting__cold_procedure_returned(vault):
+    from pv_memory.core import indexing
+
+    _strict_taus(vault)
+    memory = memory_for(vault)
+    skill = {"id": "boat-checklist", "name": "boat-checklist",
+             "description": "How to prepare the sailboat before Jane takes it out sailing",
+             "metadata": {"pv_type": "procedural", "status": "approved", "approved_at": "2023-01-05"}}
+    assert indexing.index_record(memory.index, memory.store, skill, "rev1", "user") is None
+    result = recall.recall(memory, "How to prepare the sailboat?", client="claude", now=NOW)
+    assert _ids(result) == ["boat-checklist"]
+
+
+def test_recall__volume_based_forgetting__cold_episode_excluded(vault):
+    from pv_memory.core import indexing
+
+    _strict_taus(vault)
+    memory = memory_for(vault)
+    episode = {"id": "ep-01JB00000COLD", "type": "episode-log", "date": "2026-10-21", "client": "claude",
+               "retention": "standard", "body": "Jane took the sailboat out on the lake"}
+    assert indexing.index_record(memory.index, memory.store, episode, "rev1", "claude") is None
+    query = "Jane took the sailboat out on the lake"
+    assert recall.recall(memory, query, client="claude", now=NOW).abstained
+    assert _ids(recall.recall(memory, query, client="claude", mode="historical", now=NOW)) == ["ep-01JB00000COLD"]
+
+
+def test_recall__protected_classes__kept_on_overflow(vault):
+    _hobbies(vault, 40)
+    old = "2022-04-01T10:00:00Z"
+    _claims(vault,
+            birthday=claim_text(id="clm-01JB00000BDAY", predicate="birthday", value="hobby day",
+                                statement="Jane likes hobby day on her birthday", recorded_at=old,
+                                valid_from="2022-04-01"),
+            core=claim_text(id="clm-01JB00000CORE", predicate="likes", cardinality="many", value="hobby core",
+                            statement="Jane likes hobby core", recorded_at=old, valid_from="2022-04-01",
+                            core="true"))
+    memory = memory_for(vault)
+    for i in range(40):
+        recall.feedback(memory, [f"clm-01JB00HOBY{i:02d}"], "used", client="claude", now=NOW - timedelta(hours=1))
+    result = recall.recall(memory, "Which hobby does Jane like?", client="claude", budget_tokens=400, now=NOW)
+    assert result.left_out > 0
+    assert _ids(result)[:2] == ["clm-01JB00000BDAY", "clm-01JB00000CORE"]
+
+
+def test_recall__exhaustive_search__finds_left_out(vault):
+    _hobbies(vault, 40)
+    memory = memory_for(vault)
+    trimmed = recall.recall(memory, "Which hobby does Jane like?", client="claude", budget_tokens=400, now=NOW)
+    found = recall.search(memory, "Which hobby does Jane like?", client="claude", now=NOW)
+    assert trimmed.left_out > 0 and len(found.items) == 40 and found.left_out == 0
+    assert set(_ids(trimmed)) < set(_ids(found))
+
+
+def test_recall__exhaustive_search__filters_still_apply(vault):
+    _claims(vault,
+            superseded=claim_text(id=OLD_ID, value="Initech", statement="Jane works at Initech",
+                                  valid_from="2026-03-01", sensitivity="general"),
+            current=claim_text(id=NEW_ID, sensitivity="general"))
+    _quarantined(vault, "qua-01JB00000001", "Jane works at Globex")
+    _claims(vault, family=claim_text("Jane works at Hooli.\n", id="clm-01JB00000FAM", value="Hooli",
+                                     statement="Jane works at Hooli", cardinality="many", sensitivity="family"))
+    found = recall.search(memory_for(vault), "Where does Jane work?", client="muse", now=NOW)
+    assert _ids(found) == [NEW_ID]
+
+
 def test_recall__context_bootstrap__handle_returned(vault):
     _jobs(vault)
     _pinned(vault, "pin-01JB00000001", "Call me Jane")

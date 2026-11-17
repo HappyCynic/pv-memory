@@ -132,6 +132,10 @@
         "legal_hold": {
           "type": "boolean"
         },
+        "core": {
+          "type": "boolean",
+          "description": "Set by the user: recall keeps this claim before others when the token budget overflows (ADR-017)."
+        },
         "body": {
           "$ref": "#/$defs/body"
         },

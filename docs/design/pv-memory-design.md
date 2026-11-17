@@ -654,7 +654,7 @@ A recall returns only valid, trusted items above an activation threshold, inside
 2. **Generate candidates.** Full-text (BM25) and vector search run together over records and extracted file text, expanded one hop along entity links, for up to 100 candidates. Hybrid search matters because dense retrieval alone degrades fastest as an index grows.
 3. **Filter.** Current mode drops anything outside its validity window. Quarantine is excluded, and the client's sensitivity scope and the user's suppressions apply.
 4. **Score.** Each survivor gets the activation below.
-5. **Threshold and budget.** Items under their type's threshold τ drop out, and the rest fill a 1,500-token budget by default. If nothing clears the answer threshold, the result is an explicit abstention.
+5. **Threshold and budget.** Current semantic and procedural records are forgotten by volume, not by time (ADR-017): they fill a 1,500-token budget by default, claims with a stable predicate (`recall.stable_predicates`) or marked `core` first, then in activation order. An episode under its type's threshold τ drops out in current mode. When anything is left out, the result counts it and carries an `overflow_hint`: ask a narrower question, or call memory_search, which returns every current match with no budget, candidate limit or τ and may be slow on a large store. If nothing clears the answer threshold, the result is an explicit abstention.
 6. **Return.** Compact records carry the statement, attribution, dates, trust, evidence ids, attachment metadata and any authority hints. File bytes are never returned by recall.
 7. **Log.** The retrieval is journaled, but it counts as a use only after memory_feedback or a citation in a later write.
 

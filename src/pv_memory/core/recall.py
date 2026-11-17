@@ -9,9 +9,10 @@ signals that feed activation. Everything here reads the index and the journal; n
    predicates). Validity windows come from the deterministic currency resolver, so a newer claim closes an older
    one even before the reconciler writes its valid_to.
 4. Score: ACT-R activation, with relevance to the query as the similarity term.
-5. Thresholds and budget: each type's tau (in current mode only; cold items stay reachable by historical and as_of
-   recall) and the answer threshold, then the token budget, highest activation first. Nothing over the answer
-   threshold means an explicit abstention.
+5. Thresholds and budget: the answer threshold, then the token budget, protected claims first and then highest
+   activation first. Current semantic and procedural records are forgotten only by volume, when they do not fit
+   (ADR-017); an episode below its type's tau drops out in current mode and stays reachable by historical and as_of
+   recall. Anything left out is counted and hinted. Nothing over the answer threshold means an explicit abstention.
 6. Journal: every retrieval is logged; it counts as a use only after feedback or a citation.
 """
 from __future__ import annotations
@@ -37,8 +38,12 @@ from pv_memory.storage.port import Store
 DEFAULTS: Mapping[str, Any] = {
     "budget_tokens": 1500, "bootstrap_budget_tokens": 200, "answer_threshold": 0.6, "candidate_limit": 100,
     "beta_rel": 1.0, "beta_range": 0.3, "tau_range_days": 30.0, "beta_sal": 0.5, "s_max": 0.8, "beta_trust": 2.0,
-    "lag_floor_days": 0.1, "hybrid_k": 20, "hot_margin": 1.0,
+    "lag_floor_days": 0.1, "hybrid_k": 20, "hot_margin": 1.0, "stable_predicates": (),
 }
+# Types whose current records stay eligible however cold: only the budget forgets them (ADR-017).
+FORGET_BY_VOLUME = frozenset({MemoryType.SEMANTIC, MemoryType.PROCEDURAL})
+OVERFLOW_HINT = ("{n} more matching items did not fit the token budget. Ask a narrower question, or call "
+                 "memory_search for every match.")
 # Signals and events that count as a use of an item, and those that add distrust.
 USE_KINDS = (Signal.USED.value, Signal.CONFIRMED.value, "cited")
 DISTRUST_KINDS = (Signal.CONTRADICTED.value, Signal.WRONG.value)
@@ -93,6 +98,7 @@ class Scored:
     relevance: float
     activation: float
     window: tuple[date | None, date | None]
+    protected: bool = False
 
 
 @dataclass
@@ -102,10 +108,14 @@ class RecallResult:
     authority_hints: list[dict[str, str]]
     budget_used_tokens: int
     left_out: int = 0
+    overflow_hint: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {"abstained": self.abstained, "items": self.items, "authority_hints": self.authority_hints,
-                "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
+        out = {"abstained": self.abstained, "items": self.items, "authority_hints": self.authority_hints,
+               "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
+        if self.overflow_hint is not None:
+            out["overflow_hint"] = self.overflow_hint
+        return out
 
 
 def tokens(item: Mapping[str, Any]) -> int:
@@ -252,19 +262,25 @@ def _at(mode: RecallMode, as_of: date | None, now: datetime) -> date | None:
     return now.date()
 
 
-def recall(memory: Memory, query: str, *, client: str, mode: str = "current", as_of: date | None = None,
-           types: Sequence[str] | None = None, budget_tokens: int | None = None,
-           now: datetime | None = None) -> RecallResult:
-    now = now or datetime.now(UTC)
+def _protected(record: Mapping[str, Any], kind: MemoryType, stable: frozenset[str]) -> bool:
+    """A claim the budget keeps first: its predicate is on the stable list, or the user marked it core."""
+    return kind is MemoryType.SEMANTIC and (record.get("core") is True or record.get("predicate") in stable)
+
+
+def _matches(memory: Memory, query: str, *, client: str, recall_mode: RecallMode, as_of: date | None,
+             types: Sequence[str] | None, now: datetime, exhaustive: bool) -> tuple[list[Scored], list[dict[str, str]]]:
+    """Readable items over the answer threshold, protected claims first, then by activation, with the query's
+    authority hints. Exhaustive matching lifts the candidate limit and tau."""
     settings, registry = memory.settings(), memory.registry()
     read_labels = memory.read_labels(client)
-    recall_mode = RecallMode(mode)
     hints = [h.to_dict() for h in registry.hints(query)]
     snapshot = _Snapshot(memory)
     query_words = text.words(query)
-    candidates = _candidates(memory, snapshot, query, int(settings["candidate_limit"]))
+    limit = max(len(snapshot.rows), 1) if exhaustive else int(settings["candidate_limit"])
+    candidates = _candidates(memory, snapshot, query, limit)
     readable = _readable(memory, snapshot, candidates, read_labels=read_labels, blocked=registry.blocked_predicates,
                          at=_at(recall_mode, as_of, now), types=types)
+    policies, stable = memory.config("policies"), frozenset(settings["stable_predicates"] or ())
     scored = []
     for row, kind in readable:
         rid = row.item.record_id
@@ -272,14 +288,38 @@ def recall(memory: Memory, query: str, *, client: str, mode: str = "current", as
         if relevance < settings["answer_threshold"]:
             continue
         score = _activation(memory, row, kind, relevance, settings, now)
-        _, tau = records.type_policy(memory.config("policies"), kind)
-        if recall_mode is RecallMode.CURRENT and tau is not None and score < tau:
+        _, tau = records.type_policy(policies, kind)
+        if (not exhaustive and recall_mode is RecallMode.CURRENT and kind not in FORGET_BY_VOLUME
+                and tau is not None and score < tau):
             continue
-        scored.append(Scored(row, kind, relevance, score, snapshot.windows.get(rid, (None, None))))
-    scored.sort(key=lambda s: (-s.activation, s.row.item.record_id))
-    items, used, left_out = _fill(scored, budget_tokens or int(settings["budget_tokens"]))
+        scored.append(Scored(row, kind, relevance, score, snapshot.windows.get(rid, (None, None)),
+                             _protected(row.item.record, kind, stable)))
+    scored.sort(key=lambda s: (not s.protected, -s.activation, s.row.item.record_id))
+    return scored, hints
+
+
+def recall(memory: Memory, query: str, *, client: str, mode: str = "current", as_of: date | None = None,
+           types: Sequence[str] | None = None, budget_tokens: int | None = None,
+           now: datetime | None = None) -> RecallResult:
+    now = now or datetime.now(UTC)
+    scored, hints = _matches(memory, query, client=client, recall_mode=RecallMode(mode), as_of=as_of, types=types,
+                             now=now, exhaustive=False)
+    items, used, left_out = _fill(scored, budget_tokens or int(memory.settings()["budget_tokens"]))
     memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
-    return RecallResult(not items, items, hints, used, left_out)
+    return RecallResult(not items, items, hints, used, left_out,
+                        OVERFLOW_HINT.format(n=left_out) if left_out else None)
+
+
+def search(memory: Memory, query: str, *, client: str, types: Sequence[str] | None = None,
+           now: datetime | None = None) -> RecallResult:
+    """Every current match over the answer threshold, with no token budget, candidate limit or tau: what recall
+    left out stays findable. Slow on a large store, since it scores every matching record."""
+    now = now or datetime.now(UTC)
+    scored, hints = _matches(memory, query, client=client, recall_mode=RecallMode.CURRENT, as_of=None, types=types,
+                             now=now, exhaustive=True)
+    items = [compact(s.row, s.kind, s.window) for s in scored]
+    memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
+    return RecallResult(not items, items, hints, sum(tokens(i) for i in items))
 
 
 def feedback(memory: Memory, ids: Sequence[str], signal: str, *, client: str, now: datetime | None = None) -> None:
