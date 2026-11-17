@@ -124,8 +124,45 @@ Embedding the 19,195 sessions took 133 s (MiniLM), 747 s (bge-small) and 2,247 s
 10. **Abstention on LongMemEval stays low for every embedder** (at most 70% at 0.80, against 100% on the household set). Its `_abs` questions are built to be near-misses of real sessions, and relevance in pv-memory takes the larger of the lexical and vector signals, so lexical overlap alone carries them over the threshold.
 11. **Cost differs more than quality.** bge-base took three times bge-small's embedding time here and twice its memory on the household set (524 MB against 263 MB) for no pipeline gain.
 
+## Threshold sweep under the ADR-017 rule (task 12, 2026-11-17)
+
+Run after task 11, with the template's policies as shipped: semantic and procedural records are no longer dropped below τ, stable predicates fill the budget first. Embedders: none and `BAAI/bge-small-en-v1.5` (the ADR-004 default). Summaries are in `threshold-runs/`. Reproduce with `compare_models.py` (no `--semantic-tau`) and `longmemeval.py`, as above.
+
+### Household set (percent)
+
+| Thr | none: current | none: abstention | bge-small: current | bge-small: abstention | bge-small: cv reworded | bge-small: historical | bge-small: near-miss |
+|---|---|---|---|---|---|---|---|
+| 0.50 | 29 | 68 | 42 | 7 | 42 | 49 | 0 |
+| 0.55 | 35 | 82 | 64 | 14 | 65 | 56 | 0 |
+| 0.60 | 36 | 93 | 89 | 39 | 82 | 57 | 28 |
+| 0.65 | 36 | 100 | 78 | 75 | 57 | 51 | 69 |
+| 0.70 | 36 | 100 | 62 | 100 | 30 | 39 | 100 |
+| 0.75 | 36 | 100 | 40 | 100 | 0 | 36 | 100 |
+| 0.80 | 36 | 100 | 36 | 100 | 0 | 36 | 100 |
+
+Leakage, canary and authority stay at 100% and the stale-answer rate at 0% in every row. Without an embedder, nothing changes from 0.65 up.
+
+### LongMemEval (percent)
+
+| Thr | none: evidence in top 5 | none: abstention | bge-small: evidence in top 5 | bge-small: abstention |
+|---|---|---|---|---|
+| 0.55 | 76.6 | 50.0 | 89.8 | 30.0 |
+| 0.60 | 70.0 | 53.3 | 86.2 | 50.0 |
+| 0.65 | 63.2 | 60.0 | 78.1 | 56.7 |
+| 0.70 | 55.3 | 63.3 | 66.0 | 63.3 |
+| 0.75 | 48.1 | 66.7 | 56.6 | 66.7 |
+
+### Task 12 findings
+
+12. **The rule reproduces the τ-off results.** The household rows match the τ-off runs above within 2 points (bge-small at 0.60: 89% current here, 91% there); LongMemEval is identical, since its adapter already set τ off and its records use no stable predicate.
+13. **The trade-off for one threshold.** With bge-small on, 0.60 answers the most (89% current) but declines only 39% of trick questions; 0.65 declines 75% and answers 78%; 0.70 declines all of them and answers 62%. Without an embedder, any value from 0.65 up declines all of them and answers 36%. On LongMemEval, abstention rises slowly with the threshold for both (50–67%), because its trick questions share words with real sessions.
+14. **A shared threshold lands on both.** At 0.70, both configurations decline every household trick question; at 0.60, the no-embedder deployment keeps 93% but bge-small falls to 39%.
+15. **Oversized items abstain under a real budget.** LongMemEval sessions run to thousands of tokens, so the adapter lifts the budget. Under the template's 1,500 tokens, a top-ranked item larger than the budget leaves the result empty, which reads as an abstention. Claims are far smaller, so this does not affect the household set; it matters for long episodes and notes.
+
+The user chose 0.70 (ADR-018, 2026-11-17); the template and the code default now use it. On the seeded gate set at 0.70, abstention recall is 100% without an embedder and 90% with bge-small, which answers abs-010 ("Who is Jane's manager at Acme Corp?") with Jane's employer; every other family stays at 100%.
+
 ## Decisions taken on this evidence (2026-11-17)
 
 - ADR-004: local models, opt-in, `BAAI/bge-small-en-v1.5` the default model.
 - ADR-017: τ no longer filters current recall of semantic claims; the budget forgets by volume, with protected classes and an exhaustive search tool.
-- ADR-018: one answer threshold for every embedder; its value is chosen after a rerun under the ADR-017 rule.
+- ADR-018: one answer threshold for every embedder, set to 0.70 after the task 12 rerun.

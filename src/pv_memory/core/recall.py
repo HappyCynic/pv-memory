@@ -36,7 +36,7 @@ from pv_memory.storage.port import Store
 
 # Starting values when the policies config leaves a recall setting out (design: Read path).
 DEFAULTS: Mapping[str, Any] = {
-    "budget_tokens": 1500, "bootstrap_budget_tokens": 200, "answer_threshold": 0.6, "candidate_limit": 100,
+    "budget_tokens": 1500, "bootstrap_budget_tokens": 200, "answer_threshold": 0.7, "candidate_limit": 100,
     "beta_rel": 1.0, "beta_range": 0.3, "tau_range_days": 30.0, "beta_sal": 0.5, "s_max": 0.8, "beta_trust": 2.0,
     "lag_floor_days": 0.1, "hybrid_k": 20, "hot_margin": 1.0, "stable_predicates": (),
 }

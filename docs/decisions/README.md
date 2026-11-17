@@ -65,7 +65,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 - Status: Accepted
 - Date: 2026-11-17
 - Decision: option (a), one `recall.answer_threshold` for every embedder, changed by hand when the model changes.
-- Value: chosen by the user after the household set and LongMemEval are rerun under the ADR-017 rule as implemented; the template keeps 0.6 until then. Under τ off at 0.6, bge-small declined 39% of household trick questions, against 93% for the control, and 100% at 0.70.
+- Value: 0.70, chosen by the user on 2026-11-17 after the rerun under the ADR-017 rule (`add-recall-and-authority` task 12). It is the lowest value at which both no embedder and bge-small decline every household trick question; bge-small then answers 62% of current-value probes against 36% without an embedder, and reworded current-value probes fall from 82% at 0.60 to 30%. On the seeded gate set, abstention recall is 100% without an embedder and 90% with bge-small (abs-010, "Who is Jane's manager at Acme Corp?", is answered with Jane's employer). If reworded questions go unanswered too often in use, the next step is option (b), not a lower shared value.
 - Rationale: the simplest rule; per-embedder calibration and rank fusion can follow if a single value proves too coarse.
 - Options considered and evidence:
   - (a) **One threshold** (`recall.answer_threshold`, 0.6 in the template) over the larger of word overlap and vector similarity, as built.

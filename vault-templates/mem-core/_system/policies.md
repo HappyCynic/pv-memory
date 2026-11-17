@@ -24,7 +24,7 @@ retention_classes:
 recall:
   budget_tokens: 1500
   bootstrap_budget_tokens: 200
-  answer_threshold: 0.6           # least relevance (0-1) to answer; below it recall abstains
+  answer_threshold: 0.7           # least relevance (0-1) to answer; below it recall abstains
   candidate_limit: 100
   stable_predicates: [birthday, married_to, partner_of, parent_of, child_of, sibling_of, name]  # kept first on overflow
   beta_rel: 1.0
