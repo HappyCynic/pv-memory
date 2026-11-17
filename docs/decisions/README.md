@@ -47,7 +47,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 - Status: Accepted
 - Date: 2026-11-17
 - Decision: option (b) combined with (c), with an exhaustive search tool in place of (a):
-  1. **τ no longer filters current recall of semantic claims.** A current, in-window semantic claim is always eligible; episodic and procedural records keep τ as a filter. Activation orders results and sets the hot and cold tiers.
+  1. **τ no longer filters current recall of semantic or procedural records.** Current, in-window semantic and procedural records are always eligible; episodic records keep τ as a filter. Activation orders results and sets the hot and cold tiers.
   2. **Forgetting is relative to volume.** Recall fills `recall.budget_tokens` in activation order. What does not fit is left out, counted in `left_out`, and a hint tells the agent that more matched than fitted: narrow the question, or use the exhaustive search.
   3. **Protected classes.** Claims whose predicate is on a stable-predicate list in policies (for example birthdays, relationships, names), and claims the user marks as core, are never forgotten and take the budget first.
   4. **Exhaustive search as a separate tool.** It searches every current fact, with no budget trim and no decay. It can be slow on a large store, and its tool description says so. Option (a), τ as a filter on recall, is not offered.
@@ -93,7 +93,7 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 - Claimed gain: MemPalace's marketing reported 60.9% recall@10 across all closets against 94.8% with wing and room filtering, a 34% gain.
 - Contrary evidence: MemPalace's own BENCHMARKS.md shows rooms mode at 89.4% recall@5 against 96.6% raw on LongMemEval, and room routing at 84.8% recall@10 against 88.9% for unscoped hybrid search on LoCoMo; a speaker filter at 58.0% was abandoned for a ranking boost. An independent run found room filtering lowered recall@5 by about 1.2 points with MiniLM and 1.4 with bge-base ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
 - Trade-offs: scoping cuts candidates and latency and can lower interference, but a wrong scope silently hides the right record, which hurts abstention and current-value probes most.
-- Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 11). Adopt only if the scoped variant is non-inferior in every probe family.
+- Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 13). Adopt only if the scoped variant is non-inferior in every probe family.
 
 ## Template
 

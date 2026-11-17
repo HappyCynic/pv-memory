@@ -1156,7 +1156,7 @@ The architecture combines the project's requirements, findings from the forgetti
 | A sealed approval digest over a whole proposal set or calibration proposal | [Open Second Brain](https://github.com/itechmeat/open-second-brain) sealed approval digests (MIT) | Sleep cycle and eval gate; calibration |
 | Capture rules enforced where content starts, before it is sent | [ai-memory](https://github.com/akitaonrails/ai-memory) per-repository capture rules (MIT) | Evidence retention: capture pipeline |
 | Consent per provider and data class before text reaches an outside model | [GBrain](https://github.com/garrytan/gbrain) egress gate (MIT) | Security |
-| Current semantic claims never decay out of recall; protected classes and a core tier (ADR-017) | [ai-memory](https://github.com/akitaonrails/ai-memory) memory-aging design; [Agent Second Brain](https://github.com/smixs/agent-second-brain) relevance floor and core tier (MIT) | ADR-017 |
+| Current semantic and procedural records never decay out of recall; protected classes and a core tier (ADR-017) | [ai-memory](https://github.com/akitaonrails/ai-memory) memory-aging design; [Agent Second Brain](https://github.com/smixs/agent-second-brain) relevance floor and core tier (MIT) | ADR-017 |
 | Per-model calibrated answer thresholds; rank fusion for ordering (considered; not adopted, ADR-018) | [GBrain](https://github.com/garrytan/gbrain) calibration and answerable check; [ai-memory](https://github.com/akitaonrails/ai-memory) hybrid ranking (MIT) | ADR-018 |
 | Tiered stores for mobile; handles instead of sessions; frozen tool schemas; procedural format | Mobile sync limits; MCP 2026-07-28; ChatGPT developer mode; Agent Skills | Storage backends; MCP server; record model |
 
