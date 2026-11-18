@@ -140,3 +140,23 @@ def test_records__memory_types__statements_and_labels():
     assert sensitivity_of({}) is Sensitivity.PERSONAL  # unlabelled reads as personal, never general
     assert created_at({"recorded_at": "2026-10-21T14:05:00-05:00"}).isoformat() == "2026-10-21T14:05:00-05:00"
     assert created_at({"type": "episode-log", "date": "2026-10-21"}).isoformat() == "2026-10-21T00:00:00+00:00"
+
+
+def test_records__approval_findings__lapsed_approvals_reported(vault, capsys):
+    from conftest import note_text
+
+    from pv_memory.adapters.cli import main
+
+    assert check_store(None, vault) == []  # the template's skill is proposed, so it has no approval to lapse
+    (vault / "00-pinned" / "pin-01JB00000001.md").write_text(note_text({
+        "id": "pin-01JB00000001", "type": "pinned", "statement": "Call me Jane", "user_quote": "Call me Jane",
+        "pinned_at": "2026-01-01", "approved_by": "user", "approved_rev": "0123456789abcdef"}), encoding="utf-8")
+    skill = vault / "20-procedural" / "grocery-logging" / "SKILL.md"
+    proposed = skill.read_text(encoding="utf-8")
+    skill.write_text(proposed.replace("status: proposed", "status: approved\n  approved_rev: 0123456789abcdef"),
+                     encoding="utf-8")
+    found = {f.location.split(" at ")[0]: f for f in check_store(None, vault)}
+    assert {k: (f.rule, f.severity) for k, f in found.items()} == {
+        "pin-01JB00000001": ("approval_lapsed", "warning"), "grocery-logging": ("approval_lapsed", "warning")}
+    assert "withholds" in found["grocery-logging"].message and "flagged" in found["pin-01JB00000001"].message
+    assert main(["vault-check", str(vault)]) == 0  # a warning, not an error

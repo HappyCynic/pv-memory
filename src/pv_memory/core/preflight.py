@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from pv_memory.core import records
+from pv_memory.core.approvals import ApprovalState, record_approval
 from pv_memory.storage.backends import UnknownBackend, open_store
-from pv_memory.storage.port import ConfigMissing, Store, record_type_of
+from pv_memory.storage.port import ConfigMissing, Store, record_id_of, record_type_of
 
 REFUSING_RULES = frozenset({"unknown_backend", "config_missing", "config_invalid", "schema_stamp"})
 
@@ -68,7 +69,23 @@ def _record_findings(store: Store) -> list[Finding]:
             where = f"{entry.record.get('id') or entry.record.get('name') or '(no id)'} at {entry.location}"
             message = f"{record_type_of(entry.record)} record is missing {', '.join(missing)}; it is skipped"
             found.append(Finding("records", where, "missing_field", "error", message))
+        elif lapsed := _approval_problem(entry.record):
+            where = f"{record_id_of(entry.record)} at {entry.location}"
+            found.append(Finding("records", where, "approval_lapsed", "warning", lapsed))
     return found
+
+
+def _approval_problem(record: dict[str, Any]) -> str | None:
+    """A skill marked approved, or a pin, whose approval no longer matches its content. Re-approving needs
+    memory_verdict (Phase 2); until then the warning keeps the lapse from going unnoticed."""
+    kind = record_type_of(record)
+    meta = record.get("metadata")
+    approved_skill = kind == "procedural" and isinstance(meta, dict) and meta.get("status") == "approved"
+    if not (approved_skill or kind == "pinned") or record_approval(record) is ApprovalState.APPROVED:
+        return None
+    if approved_skill:
+        return "approved_rev does not match the skill's content, so recall withholds it until it is approved again"
+    return "approved_rev does not match the pin's content, so recall returns it flagged `approval: lapsed`"
 
 
 def check_store(kind: str | None, location: str | Path) -> list[Finding]:

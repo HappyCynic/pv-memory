@@ -57,6 +57,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
   - In obsidian encrypted mode, push trees in the Fit plugin's encrypted format (paths and contents), and name the files pv-memory creates by record id alone
   - The port's write half: `apply(changeset)` against base revisions, a stale base reported as a conflict; the flusher writes and moves on for `writes: conditional` backends, and checks, writes and verifies for `check_then_write` backends; the obsidian codec gains encoding, and a round-trip test joins the conformance suite
   - Tools: `memory_remember`, `memory_log_episode`, `memory_feedback`, `memory_supersede`, `memory_checkpoint`, `memory_verdict`
+  - `memory_verdict` approves skills and pins: it writes `status`, `approved_at` and `approved_rev` (from `approvals.approvable_text`) for the revision the user saw. Until then nothing can re-approve, so recall withholds lapsed skills and returns lapsed pins flagged `approval: lapsed`, and `vault-check` warns about both (decided 2026-11-17). Revisit whether lapsed pins should be withheld like skills once re-approval exists
   - Client scopes from the scopes config, tied to credentials; task scopes expire (8 h default, 72 h max)
   - Routing: semantic, pinned request, procedural proposal, quarantine, override with ratification
   - Secret scrubber at write time; instruction-pattern detector; canonicalizer hook

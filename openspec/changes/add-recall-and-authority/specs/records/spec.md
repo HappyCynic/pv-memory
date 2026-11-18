@@ -1,5 +1,15 @@
 # Delta for records
 
+## ADDED Requirements
+
+### Requirement: Approval findings
+WHEN `vault-check` reads a skill marked approved, or a pin, whose `approved_rev` no longer matches its content, THE SYSTEM SHALL report an `approval_lapsed` warning that names the record and says how recall treats it; the warning SHALL NOT fail the check, and a proposed skill SHALL NOT be reported.
+
+#### Scenario: Lapsed approvals reported
+- **WHEN** `vault-check` runs on a template vault, then on one with a pin and an approved skill whose revisions do not match their content
+- **THEN** the first run has no findings, the second reports one `approval_lapsed` warning for each, and the command exits 0
+- Proof: `test_records__approval_findings__lapsed_approvals_reported`
+
 ## MODIFIED Requirements
 
 ### Requirement: Shipped content conformance
