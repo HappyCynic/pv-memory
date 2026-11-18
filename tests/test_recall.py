@@ -206,6 +206,34 @@ def test_recall__budget__overflow_hinted(vault):
     assert fits.left_out == 0 and fits.overflow_hint is None and "overflow_hint" not in fits.to_dict()
 
 
+def _oversized(vault: Path) -> None:
+    """A core claim that matches the hobby question but is larger than a 400-token budget, so it ranks first."""
+    statement = "Jane likes hobby number 99, " + "with a long account of every club meeting she went to, " * 40
+    _claims(vault, big=claim_text(f"{statement}\n", id="clm-01JB00HOBYBIG", predicate="likes", cardinality="many",
+                                   value="hobby 99", statement=statement, core="true"))
+
+
+def test_recall__budget__oversized_item_skipped(vault):
+    _hobbies(vault, 3)
+    _oversized(vault)
+    result = recall.recall(memory_for(vault), "Which hobby does Jane like?", client="claude", budget_tokens=400,
+                           now=NOW)
+    assert sorted(_ids(result)) == [f"clm-01JB00HOBY{i:02d}" for i in range(3)]
+    assert result.left_out == 1 and result.overflow_hint is not None and not result.abstained
+
+
+def test_recall__abstention__left_out_is_not_abstained(vault):
+    _oversized(vault)
+    memory = memory_for(vault)
+    result = recall.recall(memory, "Which hobby does Jane like?", client="claude", budget_tokens=400, now=NOW)
+    assert result.items == [] and result.left_out == 1 and not result.abstained
+    assert "memory_search" in result.overflow_hint
+    assert recall.search(memory, "Which hobby does Jane like?", client="claude", now=NOW).items[0]["id"] \
+        == "clm-01JB00HOBYBIG"
+    unknown = recall.recall(memory, "What is Jane's shoe size?", client="claude", budget_tokens=400, now=NOW)
+    assert unknown.abstained and unknown.left_out == 0 and unknown.overflow_hint is None
+
+
 def _strict_taus(vault: Path) -> None:
     """Raise every decaying type's tau so far that any item, however recently used, falls below it."""
     policies = vault / "_system" / "policies.md"

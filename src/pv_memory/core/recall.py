@@ -11,9 +11,11 @@ signals that feed activation. Everything here reads the index and the journal; n
    before the reconciler writes its valid_to.
 4. Score: ACT-R activation, with relevance to the query as the similarity term.
 5. Thresholds and budget: the answer threshold, then the token budget, protected claims first and then highest
-   activation first. Current semantic and procedural records are forgotten only by volume, when they do not fit
-   (ADR-017); an episode below its type's tau drops out in current mode and stays reachable by historical and as_of
-   recall. Anything left out is counted and hinted. Nothing over the answer threshold means an explicit abstention.
+   activation first; an item too large for what is left is skipped and the fill goes on. Current semantic and
+   procedural records are forgotten only by volume, when they do not fit (ADR-017); an episode below its type's tau
+   drops out in current mode and stays reachable by historical and as_of recall. Anything left out is counted and
+   hinted. Nothing over the answer threshold means an explicit abstention; matches left out only for size are not
+   one.
 6. Journal: every retrieval is logged; it counts as a use only after feedback or a citation.
 """
 from __future__ import annotations
@@ -248,17 +250,19 @@ def compact(row: Indexed, kind: MemoryType, window: tuple[date | None, date | No
 
 
 def _fill(scored: Sequence[Scored], budget: int) -> tuple[list[dict[str, Any]], int, int]:
-    """Items in order while they fit the budget: (items, tokens used, number left out)."""
+    """Items in order, each one that fits the budget left: (items, tokens used, number left out). An item too large
+    for what is left is skipped, not a stop, so one oversized note cannot empty the result."""
     items: list[dict[str, Any]] = []
-    used = 0
-    for position, s in enumerate(scored):
+    used = left_out = 0
+    for s in scored:
         item = compact(s.row, s.kind, s.window)
         cost = tokens(item)
         if used + cost > budget:
-            return items, used, len(scored) - position
+            left_out += 1
+            continue
         items.append(item)
         used += cost
-    return items, used, 0
+    return items, used, left_out
 
 
 def _at(mode: RecallMode, as_of: date | None, now: datetime) -> date | None:
@@ -315,7 +319,8 @@ def recall(memory: Memory, query: str, *, client: str, mode: str = "current", as
                              now=now, exhaustive=False)
     items, used, left_out = _fill(scored, budget_tokens or int(memory.settings()["budget_tokens"]))
     memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
-    return RecallResult(not items, items, hints, used, left_out,
+    # Abstaining means nothing matched; matches left out for size are hinted instead.
+    return RecallResult(not scored, items, hints, used, left_out,
                         OVERFLOW_HINT.format(n=left_out) if left_out else None)
 
 

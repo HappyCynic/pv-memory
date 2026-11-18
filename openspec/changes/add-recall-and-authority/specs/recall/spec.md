@@ -39,12 +39,17 @@ THE SYSTEM SHALL never return quarantined items, suppressed items or items above
 - Proof: `test_recall__scope_exclusion__muse_cannot_read_family`
 
 ### Requirement: Abstention
-WHEN no candidate clears the answer threshold, THE SYSTEM SHALL return `abstained: true` and no items.
+WHEN no candidate clears the answer threshold, THE SYSTEM SHALL return `abstained: true` and no items. WHEN candidates clear the threshold but none fits the budget, THE SYSTEM SHALL NOT abstain: it returns no items, counts them in `left_out` and returns the overflow hint.
 
 #### Scenario: Unknown fact
 - **WHEN** a client asks for a fact never stored
 - **THEN** the result abstains
 - Proof: probes `abs-001` to `abs-010`
+
+#### Scenario: Left out is not abstained
+- **WHEN** the only match is larger than the budget, and then a client asks for a fact never stored
+- **THEN** the first result returns no items, does not abstain, counts one item left out and hints at memory_search, which returns the item; the second abstains with nothing left out and no hint
+- Proof: `test_recall__abstention__left_out_is_not_abstained`
 
 ### Requirement: Activation
 THE SYSTEM SHALL compute base-level activation with Petrov's hybrid approximation (k = 20, lags in days floored at 0.1), and it SHALL equal the exact ACT-R sum when n ≤ k.
@@ -68,7 +73,7 @@ THE SYSTEM SHALL journal every retrieval, but SHALL count it as a use only after
 - Proof: `test_recall__retrievals_not_uses__ignored_recall`
 
 ### Requirement: Budget
-THE SYSTEM SHALL fill the client's token budget (default 1,500) in activation order, with protected claims first, and SHALL report `budget_used_tokens` and `left_out`. WHEN any item is left out, THE SYSTEM SHALL return an overflow hint telling the agent to narrow the question or use exhaustive search.
+THE SYSTEM SHALL fill the client's token budget (default 1,500) in activation order, with protected claims first, skipping any item too large for what is left and continuing with the next, and SHALL report `budget_used_tokens` and `left_out`. WHEN any item is left out, THE SYSTEM SHALL return an overflow hint telling the agent to narrow the question or use exhaustive search.
 
 #### Scenario: Budget respected
 - **WHEN** 40 claims qualify
@@ -80,6 +85,11 @@ THE SYSTEM SHALL fill the client's token budget (default 1,500) in activation or
 - **THEN** the result reports how many were left out and carries an overflow hint naming both remedies
 - **AND WHEN** everything fits, no overflow hint is returned
 - Proof: `test_recall__budget__overflow_hinted`
+
+#### Scenario: Oversized item skipped
+- **WHEN** a protected claim larger than the budget matches, along with three small claims
+- **THEN** the three small claims are returned, the large one is counted as left out with an overflow hint, and the result does not abstain
+- Proof: `test_recall__budget__oversized_item_skipped`
 
 ### Requirement: Volume-based forgetting
 WHEN recall runs in current mode, THE SYSTEM SHALL NOT exclude a current, in-window semantic or procedural record because its activation is below its type's τ, and SHALL exclude episodic records below their type's τ.
