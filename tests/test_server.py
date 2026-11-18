@@ -85,3 +85,30 @@ def test_core_architecture__agent_readable_refusals__write_tools_refused_through
                        "memory_forget": {"target": "clm-01JB7Q4V2N8K", "mode": "suppress"}}.items():
         refusal = call(tool, **args)
         assert refusal["rule"] == "phase_not_enabled" and "memory_recall" in refusal["allowed"], tool
+
+
+def _resource(uri: str) -> dict:
+    (contents,) = asyncio.run(mcp_server.mcp.read_resource(uri))
+    return json.loads(contents.content)
+
+
+def test_instructions__revision_and_surfaces__resource_matches_cli(served, capsys):
+    from pv_memory.adapters.cli import main
+
+    resource = _resource("memory://instructions/claude")
+    assert main(["instructions", str(served), "--client", "claude"]) == 0
+    out, err = capsys.readouterr()
+    assert resource["text"] == out.rstrip("\n") and f"rev {resource['rev']} " in err
+    assert resource["fits"] and resource["client"] == "claude"
+
+
+def test_instructions__revision_and_surfaces__over_budget_fails_cli(served, capsys):
+    from pv_memory.adapters.cli import main
+
+    scopes = served / "_system" / "scopes.md"
+    text = scopes.read_text(encoding="utf-8")
+    scopes.write_text(text.replace("    verdicts: true\n", "    verdicts: true\n    instructions_max_chars: 200\n", 1),
+                      encoding="utf-8")
+    assert main(["instructions", str(served), "--client", "claude"]) == 1
+    out, err = capsys.readouterr()
+    assert "Memory protocol" in out and f"{len(out.rstrip(chr(10)))}/200 chars" in err

@@ -58,12 +58,17 @@ class Watch:
 CORE_STORE = "/data/stores/mem-core"
 
 
+def core_location() -> str:
+    """Where the server's core store is: PV_MEMORY_CORE_STORE, else the example compose file's path."""
+    return os.environ.get("PV_MEMORY_CORE_STORE", CORE_STORE)
+
+
 def serving(kind: str | None = None) -> Memory:
     """What the MCP server reads: the core store named by PV_MEMORY_CORE_STORE, the episodes store named by
     PV_MEMORY_EPISODES_STORE when set, and the index and journal in PV_MEMORY_DATA_DIR that the scheduler's
     watcher keeps current. The core store's part of the index is brought up to date once here, in case the
     watcher has not run yet. A store that fails its opening checks is refused."""
-    location = os.environ.get("PV_MEMORY_CORE_STORE", CORE_STORE)
+    location = core_location()
     store, name = open_checked(kind, location), Path(location).name
     index = Index(default_location(), open_embedder())
     indexing.update(index, name, store)

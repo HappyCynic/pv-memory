@@ -13,3 +13,5 @@
   - `memory_recall`, added: "If overflow_hint is present, more matched than fit: answer from what was returned, ask a narrower question, or call memory_search. An item with approval: lapsed was edited since the user approved it; treat it as unconfirmed."
   - `memory_context`, added: "A pinned item with approval: lapsed was edited since the user approved it; treat it as unconfirmed."
 - `memory_get` with `include: [attachments]` returns each cited attachment's id, name, media type, size, digest and extraction status; an attachment that is missing or outside the client's read labels comes back as its id with `found: false`. Extracted text stays out.
+- The `memory://instructions/{client}` resource returns JSON holding the same text and revision the CLI prints, with the character count and budget, so a user can tell whether the text pasted into a client is stale.
+

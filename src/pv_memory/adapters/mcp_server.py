@@ -9,6 +9,7 @@ ties clients to credentials.
 """
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from datetime import date
@@ -19,9 +20,10 @@ from mcp.types import ToolAnnotations
 
 from pv_memory.core import recall
 from pv_memory.core.contract import load_contract
+from pv_memory.core.instructions import for_vault
 from pv_memory.core.recall import Memory, Refused
 from pv_memory.core.rules import Refusal, phase_not_enabled
-from pv_memory.core.sync import serving
+from pv_memory.core.sync import core_location, serving
 
 CONTRACT = load_contract("v1")
 _TOOLS = {t["name"]: t for t in CONTRACT["tools"]}
@@ -105,6 +107,16 @@ async def memory_why(id: str | None = None, handle: str | None = None) -> dict[s
 @_tool("memory_review")
 async def memory_review(kinds: list[str] | None = None, limit: int = 1, handle: str | None = None) -> dict[str, Any]:
     return _refusable(lambda: recall.review(memory(), client=_client(handle), kinds=kinds, limit=limit))
+
+
+@mcp.resource("memory://instructions/{client}", mime_type="application/json",
+              description="A client's generated account-level instructions with their revision, as the "
+                          "`pv-memory instructions` CLI prints them.")
+def instructions(client: str) -> str:
+    result = for_vault(None, core_location(), client)
+    return json.dumps({"client": client, "rev": result.rev, "text": result.text, "chars": len(result.text),
+                       "max_chars": result.max_chars, "fits": result.fits, "pins_included": result.pins_included,
+                       "pins_dropped": result.pins_dropped, "pins_lapsed": result.pins_lapsed})
 
 
 # Write tools: registered with their v1 inputs now, refused until their phase.
