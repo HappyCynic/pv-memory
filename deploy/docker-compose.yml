@@ -22,6 +22,10 @@ services:
   pv-memory:
     <<: *image
     command: ["pv-memory", "serve"]
+    # Reads the stores the scheduler watches and the index it keeps (see PV_MEMORY_CORE_STORE in .env.example).
+    environment:
+      PV_MEMORY_CORE_STORE: ${PV_MEMORY_CORE_STORE:-/data/stores/mem-core}
+      PV_MEMORY_EPISODES_STORE: ${PV_MEMORY_EPISODES_STORE:-/data/stores/mem-episodes}
     ports:
       # Loopback only by default. Put an authenticating gateway or reverse proxy in front before exposing it.
       - "${PV_MEMORY_BIND:-127.0.0.1}:8080:8080"

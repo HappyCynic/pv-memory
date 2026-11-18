@@ -2,22 +2,39 @@
 
 Uses the MCP Python SDK v2 (`MCPServer`, formerly FastMCP in v1). Streamable HTTP with
 stateless JSON responses. Write tools return an agent-readable refusal until Phase 2.
-Tool names, descriptions and annotations come from the frozen contract in schemas/tools.v1.json.
+Tool names, descriptions and annotations come from the contract in schemas/tools.v1.json;
+each tool's parameters match its contract input schema, which the contract tests check.
+Scoped reads take the handle memory_context returns, which names the client until Phase 2
+ties clients to credentials.
 """
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
+from pv_memory.core import recall
 from pv_memory.core.contract import load_contract
-from pv_memory.core.rules import phase_not_enabled
+from pv_memory.core.recall import Memory, Refused
+from pv_memory.core.rules import Refusal, phase_not_enabled
+from pv_memory.core.sync import serving
 
 CONTRACT = load_contract("v1")
 _TOOLS = {t["name"]: t for t in CONTRACT["tools"]}
 mcp = MCPServer("pv_memory_mcp", instructions=CONTRACT["instructions"], version=CONTRACT["version"])
+_memory: Memory | None = None
+
+
+def memory() -> Memory:
+    """The memory this process serves, opened from the deployment's settings on first use."""
+    global _memory
+    if _memory is None:
+        _memory = serving()
+    return _memory
 
 
 def _ann(name: str) -> ToolAnnotations:
@@ -31,41 +48,112 @@ def _ann(name: str) -> ToolAnnotations:
     )
 
 
-def _desc(name: str) -> str:
-    return str(_TOOLS[name]["description"])
+def _tool(name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    return mcp.tool(name=name, description=str(_TOOLS[name]["description"]), annotations=_ann(name))
 
 
-@mcp.tool(name="memory_context", description=_desc("memory_context"), annotations=_ann("memory_context"))
-async def memory_context(client: str, topic: str | None = None) -> dict[str, Any]:
-    raise NotImplementedError("Phase 1: openspec/changes/add-read-tools")
+def _client(handle: str | None) -> str:
+    if not handle:
+        raise Refused(Refusal(rule="handle_required", message="This tool needs the handle memory_context returned.",
+                              allowed=("memory_context",),
+                              instruction="Call memory_context with this client's name, then pass its handle. "
+                                          "Do not reuse a handle from another session or client."))
+    return recall.by_client(memory(), handle)
 
 
-@mcp.tool(name="memory_recall", description=_desc("memory_recall"), annotations=_ann("memory_recall"))
-async def memory_recall(
-    query: str,
-    mode: str = "current",
-    as_of: str | None = None,
-    types: list[str] | None = None,
-    budget_tokens: int | None = None,
-    handle: str | None = None,
-) -> dict[str, Any]:
-    raise NotImplementedError("Phase 1: openspec/changes/add-read-tools")
+def _refusable(call: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return call()
+    except Refused as e:
+        return e.refusal.to_dict()
 
 
-@mcp.tool(name="memory_remember", description=_desc("memory_remember"), annotations=_ann("memory_remember"))
-async def memory_remember(
-    client: str, client_ref: str, claims: list[dict[str, Any]], handle: str | None = None
-) -> dict[str, Any]:
+@_tool("memory_context")
+async def memory_context(client: str, topic: str | None = None, budget_tokens: int | None = None) -> dict[str, Any]:
+    return _refusable(lambda: recall.context(memory(), client=client, topic=topic,
+                                             budget_tokens=budget_tokens).to_dict())
+
+
+@_tool("memory_recall")
+async def memory_recall(query: str, mode: str = "current", as_of: str | None = None, types: list[str] | None = None,
+                        budget_tokens: int | None = None, handle: str | None = None) -> dict[str, Any]:
+    return _refusable(lambda: recall.recall(
+        memory(), query, client=_client(handle), mode=mode, as_of=date.fromisoformat(as_of) if as_of else None,
+        types=types, budget_tokens=budget_tokens).to_dict())
+
+
+@_tool("memory_search")
+async def memory_search(query: str, types: list[str] | None = None, handle: str | None = None) -> dict[str, Any]:
+    return _refusable(lambda: recall.search(memory(), query, client=_client(handle), types=types).to_dict())
+
+
+@_tool("memory_get")
+async def memory_get(id: str, include: list[str] | None = None, handle: str | None = None) -> dict[str, Any]:
+    return _refusable(lambda: recall.get(memory(), id, client=_client(handle), include=include or ()))
+
+
+@_tool("memory_why")
+async def memory_why(id: str | None = None, handle: str | None = None) -> dict[str, Any]:
+    def call() -> dict[str, Any]:
+        client = _client(handle)
+        if id is None:
+            return recall.session_changes(memory(), str(handle))
+        return recall.why(memory(), id, client=client)
+    return _refusable(call)
+
+
+@_tool("memory_review")
+async def memory_review(kinds: list[str] | None = None, limit: int = 1, handle: str | None = None) -> dict[str, Any]:
+    return _refusable(lambda: recall.review(memory(), client=_client(handle), kinds=kinds, limit=limit))
+
+
+# Write tools: registered with their v1 inputs now, refused until their phase.
+@_tool("memory_remember")
+async def memory_remember(client: str, client_ref: str, claims: list[dict[str, Any]],
+                          handle: str | None = None) -> dict[str, Any]:
     return phase_not_enabled("memory_remember", 2).to_dict()
 
 
-# Remaining v1 tools (memory_get, memory_why, memory_review in Phase 1; memory_log_episode,
-# memory_feedback, memory_supersede, memory_forget, memory_checkpoint, memory_verdict in
-# Phase 2 or 3) follow the same pattern. The contract test checks all twelve are registered
-# once Phase 1 completes.
+@_tool("memory_log_episode")
+async def memory_log_episode(handle: str, summary: str, client_ref: str | None = None, topic: str | None = None,
+                             quotes: list[Any] | None = None, decisions: list[Any] | None = None,
+                             conditions: list[Any] | None = None, corrections: list[Any] | None = None,
+                             claim_ids: list[str] | None = None, retention: str | None = None,
+                             attachments: list[str] | None = None) -> dict[str, Any]:
+    return phase_not_enabled("memory_log_episode", 2).to_dict()
+
+
+@_tool("memory_feedback")
+async def memory_feedback(ids: list[str], signal: str, note: str | None = None) -> dict[str, Any]:
+    return phase_not_enabled("memory_feedback", 2).to_dict()
+
+
+@_tool("memory_supersede")
+async def memory_supersede(old_id: str, value: str | float | bool, user_quote: str, valid_from: str | None = None,
+                           reason: str | None = None, handle: str | None = None) -> dict[str, Any]:
+    return phase_not_enabled("memory_supersede", 2).to_dict()
+
+
+@_tool("memory_forget")
+async def memory_forget(target: str, mode: str, suppress_for: list[str] | None = None,
+                        confirm_token: str | None = None) -> dict[str, Any]:
+    return phase_not_enabled("memory_forget", 3).to_dict()
+
+
+@_tool("memory_checkpoint")
+async def memory_checkpoint(handle: str, action: str, task: str | None = None,
+                            state: str | None = None) -> dict[str, Any]:
+    return phase_not_enabled("memory_checkpoint", 2).to_dict()
+
+
+@_tool("memory_verdict")
+async def memory_verdict(id: str, rev: str, verdict: str, change: str | None = None,
+                         note: str | None = None) -> dict[str, Any]:
+    return phase_not_enabled("memory_verdict", 2).to_dict()
 
 
 def main() -> None:
+    memory()  # open the stores and update the index at startup, so a bad store fails before serving
     mcp.run(
         transport="streamable-http",
         host=os.environ.get("PV_MEMORY_HOST", "0.0.0.0"),

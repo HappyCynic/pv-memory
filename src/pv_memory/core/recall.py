@@ -412,10 +412,13 @@ def _unknown(reason: str) -> dict[str, str]:
     return {"unknown": reason}
 
 
-def why(memory: Memory, record_id: str) -> dict[str, Any]:
+def why(memory: Memory, record_id: str, *, client: str | None = None) -> dict[str, Any]:
     """Lineage of a claim: its evidence episodes, the user's quote, the client and the changeset. Each link is
-    present or explicitly marked unknown, with the reason."""
+    present or explicitly marked unknown, with the reason. With a client, a record that client may not read
+    answers like a missing one."""
     row = memory.index.get(memory.store, record_id)
+    if row is not None and client is not None and not get(memory, record_id, client=client)["found"]:
+        return {"id": record_id, "found": False, "message": NOT_FOUND}
     if row is None:
         return {"id": record_id, "found": False,
                 "message": f"No record {record_id} is in memory; it may have been deleted or never stored."}
@@ -534,4 +537,11 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
             pending.append((order[0], order[1], rid, {k: v for k, v in item.items() if v not in (None, "")}))
     pending.sort(key=lambda p: p[:3])
     return {"items": [p[3] for p in pending[:limit]], "remaining": max(len(pending) - limit, 0)}
+
+
+def session_changes(memory: Memory, handle: str) -> dict[str, Any]:
+    """Everything one session changed, by its handle. Nothing yet: changesets arrive with the write path."""
+    by_client(memory, handle)
+    return {"handle": handle, "changes": [],
+            "message": "This session changed nothing: writes and their changesets arrive in Phase 2."}
 

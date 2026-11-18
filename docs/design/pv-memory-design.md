@@ -532,7 +532,7 @@ A storage backend and a domain master are different roles, even when they are th
 
 ## pv-memory MCP server
 
-pv-memory is a Python MCP server in one Docker image. It exposes twelve tools and relies on no sessions, sampling or elicitation, so every client and both current MCP revisions can use it.
+pv-memory is a Python MCP server in one Docker image. It exposes thirteen tools and relies on no sessions, sampling or elicitation, so every client and both current MCP revisions can use it.
 
 | Component | Responsibility | Implementation |
 | --- | --- | --- |
@@ -554,8 +554,9 @@ Every component is a thin front end over pv-memory-core, the library that owns e
 | Tool | Purpose | Kind | Key arguments |
 | --- | --- | --- | --- |
 | memory_context | Bootstrap: pinned items and hot claims for a topic within a hard token budget, open handoffs, authority summary, pending reviews; returns a handle | Read-only | topic, client (any name configured in scopes), budget_tokens |
-| memory_recall | Ranked, validity-filtered recall with abstention and authority hints | Read-only | query, mode (current, historical, as_of), types, budget_tokens |
-| memory_get | One record with its evidence, history, lineage and attachments | Read-only | id |
+| memory_recall | Ranked, validity-filtered recall with abstention, authority hints and an overflow hint | Read-only | query, mode (current, historical, as_of), types, budget_tokens, handle |
+| memory_search | Every current match with no token budget, for when recall's overflow_hint reports items left out; can be slow (ADR-017) | Read-only | query, types, handle |
+| memory_get | One record with its evidence, history, lineage and attachments | Read-only | id, include, handle |
 | memory_remember | Propose claims; the server chooses type and trust | Write, idempotent by client_ref | statement, subject, predicate, value, valid_from, user_quote, source_kind, pin_request, attachments (ids) |
 | memory_log_episode | Append an immutable episode | Write, idempotent | handle, summary, quotes, decisions, claim_ids, attachments (ids) |
 | memory_feedback | Mark recalled ids as used, confirmed, contradicted or wrong | Write, idempotent | ids, signal |
@@ -563,14 +564,14 @@ Every component is a thin front end over pv-memory-core, the library that owns e
 | memory_forget | Suppress, forget or hard-purge, with a two-step confirm token | Destructive | target, mode, confirm_token |
 | memory_checkpoint | Save or read handoff state, 72-hour TTL | Write | handle, task, state |
 | memory_why | The lineage behind a record (claim, episodes, the user's quote, client, changeset and, on Git backends, commit), or everything one session changed | Read-only | id or handle |
-| memory_review | Pending items one at a time, each with its revision and the verdicts it allows | Read-only | kinds, limit |
+| memory_review | Pending items one at a time, each with its revision and the verdicts it allows | Read-only | kinds, limit, handle |
 | memory_verdict | Approve, change, skip or ratify a pending item | Write; refused if the item changed since it was shown | id, rev, verdict, note |
 
 **A small wake-up.** memory_context returns pinned items first (L0), then hot claims for the topic in activation order (L1), until a hard budget runs out: `recall.bootstrap_budget_tokens`, 200 tokens by default, or the call's `budget_tokens` (50 to 1,000). Items that do not fit are counted, not returned, and everything else stays on demand through memory_recall. The handle, handoffs, authority summary and review count sit outside the budget. The layered wake-up is credited to [MemPalace](https://github.com/milla-jovovich/mempalace)'s L0 and L1 layers; its code budgets about 600 to 900 tokens for them, and pv-memory caps lower because pinned items also reach each client through its generated instructions.
 
 Eight protocol choices make the tools portable:
 
-- **Handles, not sessions.** The 2026-07-28 revision removed protocol sessions, and servers now pass server-minted handles as ordinary tool arguments. memory_context returns that handle.
+- **Handles, not sessions.** The 2026-07-28 revision removed protocol sessions, and servers now pass server-minted handles as ordinary tool arguments. memory_context returns that handle. Until Phase 2 ties clients to credentials, the handle is also how the server knows the client, so the scoped read tools refuse without one.
 - **Confirmation without elicitation.** memory_forget first returns a preview and a confirm token, and a second call with the token executes. This works on clients that never render elicitation.
 - **Annotations are hints only.** Clients treat tool annotations as untrusted, so pv-memory enforces every permission itself. ChatGPT may still ask the user before write actions.
 - **The protocol lives in four places.** It sits in the server instructions, is repeated in each tool description, ships as an Agent Skill, and is generated per client as account-level instructions, because not every client surfaces server instructions.

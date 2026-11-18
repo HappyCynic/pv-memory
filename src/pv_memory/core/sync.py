@@ -1,15 +1,20 @@
 """Server-copy sync: bring a store up to date and measure how late each revision arrived."""
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from pv_memory.core import indexing
+from pv_memory.core.preflight import open_checked
+from pv_memory.core.recall import Memory
+from pv_memory.storage import journal
 from pv_memory.storage.backends import open_store
 from pv_memory.storage.embedders import open_embedder
 from pv_memory.storage.index import Index, default_location
+from pv_memory.storage.journal import Journal
 from pv_memory.storage.port import Store
 
 
@@ -48,3 +53,21 @@ class Watch:
     def update_index(self) -> list[tuple[str, indexing.Run]]:
         """Bring each store's part of the index up to date from its change feed."""
         return [(location, indexing.update(self.index, Path(location).name, store)) for location, store in self.stores]
+
+
+CORE_STORE = "/data/stores/mem-core"
+
+
+def serving(kind: str | None = None) -> Memory:
+    """What the MCP server reads: the core store named by PV_MEMORY_CORE_STORE, the episodes store named by
+    PV_MEMORY_EPISODES_STORE when set, and the index and journal in PV_MEMORY_DATA_DIR that the scheduler's
+    watcher keeps current. The core store's part of the index is brought up to date once here, in case the
+    watcher has not run yet. A store that fails its opening checks is refused."""
+    location = os.environ.get("PV_MEMORY_CORE_STORE", CORE_STORE)
+    store, name = open_checked(kind, location), Path(location).name
+    index = Index(default_location(), open_embedder())
+    indexing.update(index, name, store)
+    episodes = os.environ.get("PV_MEMORY_EPISODES_STORE")
+    return Memory(index, Journal(journal.default_location()), store=name,
+                  episodes=open_store(kind, episodes) if episodes else None)
+

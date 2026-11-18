@@ -1,13 +1,15 @@
+import asyncio
 import json
 from pathlib import Path
 
+from pv_memory.adapters.mcp_server import mcp
 from pv_memory.core.contract import load_contract
 
 EXPECTED = {
-    "memory_context", "memory_recall", "memory_get", "memory_remember", "memory_log_episode", "memory_feedback",
+    "memory_context", "memory_recall", "memory_search", "memory_get", "memory_remember", "memory_log_episode", "memory_feedback",
     "memory_supersede", "memory_forget", "memory_checkpoint", "memory_why", "memory_review", "memory_verdict",
 }
-READ_ONLY = {"memory_context", "memory_recall", "memory_get", "memory_why", "memory_review"}
+READ_ONLY = {"memory_context", "memory_recall", "memory_search", "memory_get", "memory_why", "memory_review"}
 
 
 def test_tool_contract__complete_v1__contract_shape():
@@ -17,6 +19,13 @@ def test_tool_contract__complete_v1__contract_shape():
         assert t["annotations"]["readOnlyHint"] is (name in READ_ONLY)
         assert t["description"] and t["inputSchema"]["type"] == "object"
     assert tools["memory_forget"]["annotations"]["destructiveHint"] is True
+    served = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    assert set(served) == EXPECTED  # the server registers exactly the contract's tools, with the same inputs
+    for name, t in tools.items():
+        schema = t["inputSchema"]
+        assert set(served[name].input_schema["properties"]) == set(schema["properties"]), name
+        assert set(served[name].input_schema.get("required", [])) == set(schema.get("required", [])), name
+        assert served[name].description == t["description"], name
 
 
 def test_tool_contract__additive_only__required_field_added_fails():
@@ -34,3 +43,29 @@ def test_tool_contract__additive_only__required_field_added_fails():
 def test_tool_contract__server_instructions__instructions_present():
     instructions = load_contract("v1")["instructions"]
     assert "system of record" in instructions and "user_quote" in instructions
+
+
+def _tools() -> dict:
+    return {t["name"]: t for t in load_contract("v1")["tools"]}
+
+
+def test_tool_contract__handle_for_scoped_reads__review_takes_a_handle():
+    tools = _tools()
+    for name in ("memory_get", "memory_review"):
+        assert "handle" in tools[name]["inputSchema"]["properties"]
+        assert "handle" not in tools[name]["inputSchema"].get("required", [])
+
+
+def test_tool_contract__exhaustive_search__search_tool_described():
+    search = _tools()["memory_search"]
+    assert search["annotations"]["readOnlyHint"] is True
+    assert set(search["inputSchema"]["properties"]) == {"query", "types", "handle"}
+    assert "slow" in search["description"] and "overflow_hint" in search["description"]
+
+
+def test_tool_contract__recall_results__descriptions_explain_fields():
+    tools = _tools()
+    recall_desc, context_desc = tools["memory_recall"]["description"], tools["memory_context"]["description"]
+    assert "overflow_hint" in recall_desc and "memory_search" in recall_desc
+    assert "approval: lapsed" in recall_desc and "approval: lapsed" in context_desc
+
