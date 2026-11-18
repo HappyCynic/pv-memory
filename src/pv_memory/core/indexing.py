@@ -13,7 +13,7 @@ from typing import Any
 
 from pv_memory.core import records
 from pv_memory.storage.index import Index, IndexItem
-from pv_memory.storage.port import ConfigMissing, CursorExpired, Store, record_type_of
+from pv_memory.storage.port import ConfigMissing, CursorExpired, Store, record_id_of, record_type_of
 
 # Text fields searched, in order; the body comes last.
 _TEXT_FIELDS = ("statement", "value", "name", "description", "body")
@@ -46,7 +46,7 @@ def _date(value: Any) -> str | None:
 
 def index_item(record: Mapping[str, Any], revision: str) -> IndexItem | None:
     """The index's form of a canonical record, or None for an item that is not a record (a note, a README)."""
-    record_id, record_type = record.get("id"), record_type_of(record)
+    record_id, record_type = record_id_of(record), record_type_of(record)
     if not isinstance(record_id, str) or record_type not in records.RECORD_DEFS:
         return None
     edges = []
@@ -66,7 +66,7 @@ def keys_of(record: Mapping[str, Any]) -> str:
 
 
 def _refusal(store: str, record: Mapping[str, Any]) -> Skipped | None:
-    record_id = str(record.get("id"))
+    record_id = str(record_id_of(record))
     if missing := records.missing_fields(record):
         return Skipped(store, record_id, "missing_fields", ", ".join(missing))
     if kinds := records.secret_kinds(record):

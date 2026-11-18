@@ -10,6 +10,8 @@ from pv_memory.core import recall
 from pv_memory.core.recall import Refused
 
 NOW = datetime(2026, 11, 13, 12, tzinfo=UTC)
+BOAT_STEPS = "1. Check the bilge pump.\n2. Pack life jackets for everyone aboard.\n"
+BOAT_QUERY = "How to prepare the sailboat?"
 OLD_ID, NEW_ID = "clm-01JB000000AAA", "clm-01JB000000BBB"
 
 
@@ -38,6 +40,37 @@ def _quarantined(vault: Path, record_id: str, statement: str) -> None:
     (vault / "50-quarantine" / f"{record_id}.md").write_text(note_text({
         "id": record_id, "type": "quarantine", "statement": statement, "source_kind": "email",
         "expires_at": "2026-11-27", "review": "pending", "sensitivity": "general"}), encoding="utf-8")
+
+
+def _approved(record: dict) -> dict:
+    """A skill whose approval matches its content, as the review flow would record it."""
+    from pv_memory.core.approvals import approvable_text, content_rev
+
+    return {**record, "metadata": {**record["metadata"], "approved_rev": content_rev(approvable_text(record))}}
+
+
+def _skill(vault: Path, record: dict, body: str) -> Path:
+    """Write a skill into the vault's procedural folder as Agent Skills frontmatter and body."""
+    import yaml
+
+    path = vault / "20-procedural" / record["name"] / "SKILL.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\n{yaml.safe_dump(record, sort_keys=False)}---\n{body}", encoding="utf-8")
+    return path
+
+
+def _vault_skill(vault: Path, status: str = "approved", body: str = BOAT_STEPS) -> Path:
+    """The boat checklist as a vault skill, approved for `body` when the status is approved."""
+    from pv_memory.storage.backends.obsidian.codec import decode
+
+    record = {"name": "boat-checklist", "description": "How to prepare the sailboat before Jane takes it out",
+              "metadata": {"pv_type": "procedural", "version": "1.0", "status": status}}
+    path = _skill(vault, record, body)
+    if status == "approved":
+        decoded = decode(path.read_text(encoding="utf-8"))
+        _skill(vault, {**record, "metadata": {**record["metadata"], "approved_at": "2026-11-01",
+                                              "approved_rev": _approved(decoded)["metadata"]["approved_rev"]}}, body)
+    return path
 
 
 def _ids(result) -> list[str]:
@@ -188,9 +221,10 @@ def test_recall__volume_based_forgetting__cold_procedure_returned(vault):
 
     _strict_taus(vault)
     memory = memory_for(vault)
-    skill = {"id": "boat-checklist", "name": "boat-checklist",
-             "description": "How to prepare the sailboat before Jane takes it out sailing",
-             "metadata": {"pv_type": "procedural", "status": "approved", "approved_at": "2023-01-05"}}
+    skill = _approved({"name": "boat-checklist",
+                       "description": "How to prepare the sailboat before Jane takes it out sailing",
+                       "metadata": {"pv_type": "procedural", "version": "1.0", "status": "approved",
+                                    "approved_at": "2023-01-05"}})
     assert indexing.index_record(memory.index, memory.store, skill, "rev1", "user") is None
     result = recall.recall(memory, "How to prepare the sailboat?", client="claude", now=NOW)
     assert _ids(result) == ["boat-checklist"]
@@ -345,3 +379,28 @@ def test_recall__relevance__possessives_match_the_name():
     assert text.words("When is Carlos's birthday?") == ["carlo", "birthday"] == text.words("Carlos birthday")
     assert text.words("Jane\u2019s employer") == text.words("Jane's employer") == ["jane", "employer"]
     assert text.words("don't") == ["dont"]
+
+
+def test_recall__approved_procedures__approved_skill_recalled(vault):
+    _vault_skill(vault)
+    result = recall.recall(memory_for(vault), BOAT_QUERY, client="claude", now=NOW)
+    assert _ids(result) == ["boat-checklist"]
+    assert result.items[0]["statement"].startswith("boat-checklist: How to prepare the sailboat")
+
+
+def test_recall__approved_procedures__proposed_skill_withheld(vault):
+    _vault_skill(vault, status="proposed")
+    memory = memory_for(vault)
+    assert memory.index.get(memory.store, "boat-checklist") is not None  # indexed, but not recallable
+    assert recall.recall(memory, BOAT_QUERY, client="claude", now=NOW).abstained
+    _vault_skill(vault, status="retired")
+    assert recall.recall(memory_for(vault), BOAT_QUERY, client="claude", now=NOW).abstained
+
+
+def test_recall__approved_procedures__edited_skill_withheld(vault):
+    path = _vault_skill(vault)
+    approved = path.read_text(encoding="utf-8")
+    path.write_text(approved.replace("life jackets", "snacks"), encoding="utf-8")
+    assert recall.recall(memory_for(vault), BOAT_QUERY, client="claude", now=NOW).abstained
+    path.write_text(approved, encoding="utf-8")  # reverting to the approved text restores the approval
+    assert _ids(recall.recall(memory_for(vault), BOAT_QUERY, client="claude", now=NOW)) == ["boat-checklist"]

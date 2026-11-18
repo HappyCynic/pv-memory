@@ -154,3 +154,21 @@ WHEN `memory_why` is called with a claim id, THE SYSTEM SHALL return the chain f
 - **WHEN** a client asks why for a seeded claim
 - **THEN** each link in the chain is present or explicitly marked unknown
 - Proof: `test_recall__lineage__chain_for_seeded_claim`
+
+### Requirement: Approved procedures only
+WHEN recall considers a procedural record, THE SYSTEM SHALL return it only while its status is approved and its `approved_rev` matches the hash of its current content, checked in the read gate as `approval_current`, so proposed, retired and edited skills are never recalled; reverting a skill to the approved text SHALL restore its approval.
+
+#### Scenario: Approved skill recalled
+- **WHEN** a vault holds an approved skill whose `approved_rev` matches its content, and a question matches its description
+- **THEN** recall returns it, keyed by its `name`
+- Proof: `test_recall__approved_procedures__approved_skill_recalled`
+
+#### Scenario: Proposed skill withheld
+- **WHEN** the same skill is proposed, and then retired
+- **THEN** it is indexed, but recall abstains both times
+- Proof: `test_recall__approved_procedures__proposed_skill_withheld`
+
+#### Scenario: Edited skill withheld
+- **WHEN** an approved skill's body is edited after approval, and then reverted to the approved text
+- **THEN** recall abstains after the edit and returns the skill again after the revert
+- Proof: `test_recall__approved_procedures__edited_skill_withheld`

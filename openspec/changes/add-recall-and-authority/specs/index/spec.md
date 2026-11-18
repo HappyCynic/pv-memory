@@ -34,3 +34,11 @@ WHEN the configured embedder's name or dimension differs from the one that built
 - **WHEN** the index is opened with a different model and the next indexing pass runs
 - **THEN** every record's vector comes from the new model and the index records the new model's name and dimension
 - Proof: `test_index__embedder_consistency__model_change_re_embeds`
+
+### Requirement: Skills keyed by name
+THE SYSTEM SHALL key a procedural record by its Agent Skills `name` in the index, the change feed and the port's `get`, since skills carry no `id` and the name matches the skill's folder; every other record SHALL stay keyed by its `id`.
+
+#### Scenario: Skill added and deleted
+- **WHEN** a skill is added to a vault in each sync mode, and later deleted
+- **THEN** the change feed indexes it under its name, the port returns it by that name, and the deletion removes it from the index
+- Proof: `test_index__skills_keyed_by_name__added_and_deleted`

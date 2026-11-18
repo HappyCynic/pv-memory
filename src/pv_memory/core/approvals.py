@@ -6,7 +6,13 @@ reverting to the approved text restores it, because approvals follow content.
 from __future__ import annotations
 
 import hashlib
+import json
+from collections.abc import Mapping
 from enum import StrEnum
+from typing import Any
+
+# Fields that record an approval rather than the approved content; editing them never lapses it.
+APPROVAL_FIELDS = frozenset({"status", "approved_at", "approved_by", "approved_rev"})
 
 
 class ApprovalState(StrEnum):
@@ -30,3 +36,22 @@ def approval_state(text: str, approved_rev: str | None) -> ApprovalState:
 def verdict_allowed(current_text: str, rev_shown: str) -> bool:
     """A verdict counts only for the revision the user actually saw."""
     return content_rev(current_text) == rev_shown
+
+
+def approvable_text(record: Mapping[str, Any]) -> str:
+    """The text an approval pins: the canonical record without its approval fields (at the top level and in a
+    skill's `metadata`), then its body. Built from canonical fields, so a backend's reformatting never lapses it."""
+    fields = {k: v for k, v in record.items() if k != "body" and k not in APPROVAL_FIELDS}
+    if isinstance(meta := fields.get("metadata"), Mapping):
+        fields["metadata"] = {k: v for k, v in meta.items() if k not in APPROVAL_FIELDS}
+    return json.dumps(fields, sort_keys=True, ensure_ascii=False, default=str) + "\n" + str(record.get("body") or "")
+
+
+def record_approval(record: Mapping[str, Any]) -> ApprovalState:
+    """A record's approval: a skill's lives in its `metadata`, any other record's at the top level."""
+    meta = record.get("metadata")
+    holder = meta if isinstance(meta, Mapping) else record
+    if holder.get("status", "approved") != "approved":
+        return ApprovalState.UNAPPROVED
+    rev = holder.get("approved_rev")
+    return approval_state(approvable_text(record), rev if isinstance(rev, str) else None)

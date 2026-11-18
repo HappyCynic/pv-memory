@@ -99,7 +99,8 @@ class RulesEngine:
 # Read-side checks. Each reads a recall context:
 #   window: (valid_from, valid_to) as dates after currency resolution; at: the date the mode reads at, or None
 #   in historical mode; quarantined: bool; label: the record's sensitivity; read_labels: the client's scope;
-#   record_id and suppressed: the user's suppressions; predicate and blocked_predicates: the authority registry.
+#   record_id and suppressed: the user's suppressions; predicate and blocked_predicates: the authority registry;
+#   approval: a procedure's approval state (approved, lapsed or unapproved), or None for a type without one.
 
 def _valid_now(ctx: Mapping[str, Any]) -> Result:
     at = ctx.get("at")
@@ -139,12 +140,22 @@ def _not_mastered(ctx: Mapping[str, Any]) -> Result:
     return Result(Check.NOT_MASTERED, Outcome.PASS)
 
 
+def _approval_current(ctx: Mapping[str, Any]) -> Result:
+    approval = ctx.get("approval")
+    if approval is None or approval == "approved":
+        return Result(Check.APPROVAL_CURRENT, Outcome.PASS)
+    if approval == "lapsed":
+        return Result(Check.APPROVAL_CURRENT, Outcome.BLOCK, "edited since the user approved it")
+    return Result(Check.APPROVAL_CURRENT, Outcome.BLOCK, "not approved by the user")
+
+
 READ_CHECKS: Mapping[Check, CheckFn] = {
     Check.VALID_NOW: _valid_now,
     Check.NOT_QUARANTINED: _not_quarantined,
     Check.IN_READ_SCOPE: _in_read_scope,
     Check.NOT_SUPPRESSED: _not_suppressed,
     Check.NOT_MASTERED: _not_mastered,
+    Check.APPROVAL_CURRENT: _approval_current,
 }
 
 
@@ -153,7 +164,7 @@ def read_engine() -> tuple[RulesEngine, Gate]:
     leaving `at` unset, so one gate serves all modes."""
     engine = RulesEngine(READ_CHECKS)
     return engine, engine.gate("recall", ["valid_now", "not_quarantined", "in_read_scope", "not_suppressed",
-                                          "not_mastered"])
+                                          "not_mastered", "approval_current"])
 
 
 @dataclass(frozen=True)

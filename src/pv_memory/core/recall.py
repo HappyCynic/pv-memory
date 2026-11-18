@@ -6,8 +6,9 @@ signals that feed activation. Everything here reads the index and the journal; n
 1. Domains the query falls in add authority hints.
 2. Candidates: full-text (BM25) and, with an embedder, vector search, expanded one hop along entity links.
 3. Filters: the read gate in the rules engine (validity window, quarantine, scope, suppression, mastered
-   predicates). Validity windows come from the deterministic currency resolver, so a newer claim closes an older
-   one even before the reconciler writes its valid_to.
+   predicates, and a current approval for procedures, so proposed, retired and edited skills are never recalled).
+   Validity windows come from the deterministic currency resolver, so a newer claim closes an older one even
+   before the reconciler writes its valid_to.
 4. Score: ACT-R activation, with relevance to the query as the similarity term.
 5. Thresholds and budget: the answer threshold, then the token budget, protected claims first and then highest
    activation first. Current semantic and procedural records are forgotten only by volume, when they do not fit
@@ -27,6 +28,7 @@ from typing import Any
 
 from pv_memory.core import indexing, records, supersession, text
 from pv_memory.core.activation import activation, base_level
+from pv_memory.core.approvals import record_approval
 from pv_memory.core.authority import Registry
 from pv_memory.core.rules import Refusal, read_engine
 from pv_memory.core.types import MemoryType, RecallMode, Review, Signal
@@ -223,7 +225,8 @@ def _readable(memory: Memory, snapshot: _Snapshot, ids: Iterable[str], *, read_l
         ctx = {"record_id": rid, "window": snapshot.windows.get(rid), "at": at,
                "quarantined": kind is MemoryType.QUARANTINE, "label": records.sensitivity_of(row.item.record).value,
                "read_labels": read_labels, "suppressed": memory.suppressed,
-               "predicate": row.item.record.get("predicate"), "blocked_predicates": blocked}
+               "predicate": row.item.record.get("predicate"), "blocked_predicates": blocked,
+               "approval": record_approval(row.item.record).value if kind is MemoryType.PROCEDURAL else None}
         if engine.evaluate(gate, ctx).allowed:
             out.append((row, kind))
     return out

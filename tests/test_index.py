@@ -94,3 +94,28 @@ def test_index__rebuildable__old_schema_dropped(tmp_path):
     old.close()
     reopened = Index(path)
     assert reopened.cursor("mem-core") is None  # no cursor, so the next pass rebuilds the store in full
+
+
+SKILL = "20-procedural/boat-checklist/SKILL.md"
+SKILL_TEXT = ("---\nname: boat-checklist\ndescription: How to prepare the sailboat\nmetadata:\n  pv_type: procedural\n"
+              "  version: '1.0'\n  status: proposed\n---\n1. Check the bilge pump.\n")
+
+
+@pytest.mark.parametrize("sync", SYNC_MODES)
+def test_index__skills_keyed_by_name__added_and_deleted(sync, synced_vault):
+    vault = synced_vault(sync, {OLD: claim_text()})
+    watch = Watch(None, [vault.root], Index())
+    watcher.poll(watch)
+    assert watch.index.get("server", "boat-checklist") is None
+
+    vault.write(SKILL, SKILL_TEXT)
+    vault.push()
+    watcher.poll(watch)
+    row = watch.index.get("server", "boat-checklist")
+    assert row is not None and row.item.record_type == "procedural" and "bilge pump" in row.item.text
+    assert vault.store().get("boat-checklist")[0]["name"] == "boat-checklist"
+
+    vault.delete(SKILL)
+    vault.push()
+    watcher.poll(watch)
+    assert watch.index.get("server", "boat-checklist") is None

@@ -25,6 +25,7 @@ from pv_memory.storage.port import (
     CursorExpired,
     Entry,
     RecordNotFound,
+    record_id_of,
     record_type_of,
 )
 
@@ -89,7 +90,7 @@ class ObsidianStore:
 
     def get(self, record_id: str) -> tuple[dict[str, Any], str]:
         for entry in self.entries():
-            if entry.record is not None and entry.record.get("id") == record_id and entry.revision:
+            if entry.record is not None and record_id_of(entry.record) == record_id and entry.revision:
                 return entry.record, entry.revision
         raise RecordNotFound(record_id)
 
@@ -114,8 +115,8 @@ class ObsidianStore:
         for status, location, old in diff:
             if status == "D":
                 entry = _entry(location, old or b"")
-                if entry.record is not None and isinstance(entry.record.get("id"), str):
-                    changes.append(Change(entry.record["id"], None, None))
+                if entry.record is not None and (record_id := record_id_of(entry.record)):
+                    changes.append(Change(record_id, None, None))
                 continue
             entry = _entry(location, (self.vault.root / location).read_bytes())
             _collect(entry, changes, problems, configs)
@@ -141,8 +142,7 @@ class ObsidianStore:
                 now[location] = previous
                 continue
             entry = _entry(location, path.read_bytes())
-            record_id = entry.record.get("id") if entry.record is not None else None
-            now[location] = [mtime, record_id if isinstance(record_id, str) else None]
+            now[location] = [mtime, record_id_of(entry.record) if entry.record is not None else None]
             if since is not None:
                 _collect(entry, changes, problems, configs)
         for location, (_, record_id) in before.items():
@@ -177,5 +177,5 @@ def _collect(entry: Entry, changes: list[Change], problems: list[Entry], configs
         problems.append(entry)
     elif entry.record.get("type") == "system-config" and isinstance(entry.record.get("config"), str):
         configs.append(entry.record["config"])
-    elif isinstance(entry.record.get("id"), str) and entry.revision:
-        changes.append(Change(entry.record["id"], entry.record, entry.revision))
+    elif (record_id := record_id_of(entry.record)) and entry.revision:
+        changes.append(Change(record_id, entry.record, entry.revision))
