@@ -172,3 +172,11 @@ WHEN recall considers a procedural record, THE SYSTEM SHALL return it only while
 - **WHEN** an approved skill's body is edited after approval, and then reverted to the approved text
 - **THEN** recall abstains after the edit and returns the skill again after the revert
 - Proof: `test_recall__approved_procedures__edited_skill_withheld`
+
+### Requirement: Lapsed pins flagged
+WHEN a pinned item's `approved_rev` no longer matches its content, THE SYSTEM SHALL still return it in context bootstrap and recall, with `approval: lapsed` on the item, until the user can re-approve it (memory_verdict, Phase 2); a pin whose approval matches SHALL carry no approval field.
+
+#### Scenario: Lapsed pin flagged
+- **WHEN** a pin the user approved is edited in the vault
+- **THEN** context bootstrap and recall both return it with the edited text and `approval: lapsed`, where before the edit it carried no approval field
+- Proof: `test_recall__pinned_approvals__lapsed_pin_flagged`

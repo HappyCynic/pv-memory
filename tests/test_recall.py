@@ -29,11 +29,17 @@ def _jobs(vault: Path) -> None:
 
 
 def _pinned(vault: Path, record_id: str, statement: str, sensitivity: str = "general",
-            pinned_at: str = "2026-01-01T09:00:00Z") -> None:
-    (vault / "00-pinned" / f"{record_id}.md").write_text(note_text({
-        "id": record_id, "type": "pinned", "statement": statement, "user_quote": statement,
-        "pinned_at": pinned_at, "approved_by": "user", "approved_rev": "0123456789abcdef",
-        "sensitivity": sensitivity}), encoding="utf-8")
+            pinned_at: str = "2026-01-01T09:00:00Z") -> Path:
+    """A pin the user approved as written."""
+    from pv_memory.core.approvals import approvable_text, content_rev
+    from pv_memory.storage.backends.obsidian.codec import decode
+
+    fields = {"id": record_id, "type": "pinned", "statement": statement, "user_quote": statement,
+              "pinned_at": pinned_at, "approved_by": "user", "approved_rev": "0" * 16, "sensitivity": sensitivity}
+    path = vault / "00-pinned" / f"{record_id}.md"
+    rev = content_rev(approvable_text(decode(note_text(fields))))
+    path.write_text(note_text({**fields, "approved_rev": rev}), encoding="utf-8")
+    return path
 
 
 def _quarantined(vault: Path, record_id: str, statement: str) -> None:
@@ -404,3 +410,16 @@ def test_recall__approved_procedures__edited_skill_withheld(vault):
     assert recall.recall(memory_for(vault), BOAT_QUERY, client="claude", now=NOW).abstained
     path.write_text(approved, encoding="utf-8")  # reverting to the approved text restores the approval
     assert _ids(recall.recall(memory_for(vault), BOAT_QUERY, client="claude", now=NOW)) == ["boat-checklist"]
+
+
+def test_recall__pinned_approvals__lapsed_pin_flagged(vault):
+    path = _pinned(vault, "pin-01JB00000001", "Never book flights before 9 am")
+    (pin,) = recall.context(memory_for(vault), client="claude", now=NOW).pinned
+    assert "approval" not in pin
+
+    path.write_text(path.read_text(encoding="utf-8").replace("9 am", "10 am"), encoding="utf-8")
+    memory = memory_for(vault)
+    (pin,) = recall.context(memory, client="claude", now=NOW).pinned
+    assert pin["approval"] == "lapsed" and "10 am" in pin["statement"]
+    (item,) = recall.recall(memory, "When can flights be booked?", client="claude", now=NOW).items
+    assert item["id"] == "pin-01JB00000001" and item["approval"] == "lapsed"

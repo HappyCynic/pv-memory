@@ -28,7 +28,7 @@ from typing import Any
 
 from pv_memory.core import indexing, records, supersession, text
 from pv_memory.core.activation import activation, base_level
-from pv_memory.core.approvals import record_approval
+from pv_memory.core.approvals import ApprovalState, record_approval
 from pv_memory.core.authority import Registry
 from pv_memory.core.rules import Refusal, read_engine
 from pv_memory.core.types import MemoryType, RecallMode, Review, Signal
@@ -46,6 +46,9 @@ DEFAULTS: Mapping[str, Any] = {
 FORGET_BY_VOLUME = frozenset({MemoryType.SEMANTIC, MemoryType.PROCEDURAL})
 OVERFLOW_HINT = ("{n} more matching items did not fit the token budget. Ask a narrower question, or call "
                  "memory_search for every match.")
+# Types recalled only with the user's approval. A lapsed procedure is withheld; a lapsed pin is returned with
+# `approval: lapsed`, so the user's own edit never hides it while no tool can re-approve it (until Phase 2).
+APPROVED_TYPES = frozenset({MemoryType.PROCEDURAL, MemoryType.PINNED})
 # Signals and events that count as a use of an item, and those that add distrust.
 USE_KINDS = (Signal.USED.value, Signal.CONFIRMED.value, "cited")
 DISTRUST_KINDS = (Signal.CONTRADICTED.value, Signal.WRONG.value)
@@ -226,7 +229,8 @@ def _readable(memory: Memory, snapshot: _Snapshot, ids: Iterable[str], *, read_l
                "quarantined": kind is MemoryType.QUARANTINE, "label": records.sensitivity_of(row.item.record).value,
                "read_labels": read_labels, "suppressed": memory.suppressed,
                "predicate": row.item.record.get("predicate"), "blocked_predicates": blocked,
-               "approval": record_approval(row.item.record).value if kind is MemoryType.PROCEDURAL else None}
+               "approval": record_approval(row.item.record).value if kind in APPROVED_TYPES else None,
+               "lapse_flagged": kind is MemoryType.PINNED}
         if engine.evaluate(gate, ctx).allowed:
             out.append((row, kind))
     return out
@@ -238,6 +242,8 @@ def compact(row: Indexed, kind: MemoryType, window: tuple[date | None, date | No
     item = {"id": row.item.record_id, "type": kind.value, "statement": records.statement_of(record),
             "attribution": record.get("attribution"), "valid_from": window[0], "valid_to": window[1],
             "trust": record.get("trust"), "evidence": record.get("evidence"), "attachments": record.get("attachments")}
+    if kind is MemoryType.PINNED and record_approval(record) is ApprovalState.LAPSED:
+        item["approval"] = ApprovalState.LAPSED.value
     return {k: (v.isoformat() if isinstance(v, date) else v) for k, v in item.items() if v not in (None, [], "")}
 
 

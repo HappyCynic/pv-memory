@@ -100,7 +100,8 @@ class RulesEngine:
 #   window: (valid_from, valid_to) as dates after currency resolution; at: the date the mode reads at, or None
 #   in historical mode; quarantined: bool; label: the record's sensitivity; read_labels: the client's scope;
 #   record_id and suppressed: the user's suppressions; predicate and blocked_predicates: the authority registry;
-#   approval: a procedure's approval state (approved, lapsed or unapproved), or None for a type without one.
+#   approval: the approval state (approved, lapsed or unapproved) of a procedure or pin, or None for a type
+#   without one; lapse_flagged: a lapsed approval is returned with a flag rather than withheld (pins).
 
 def _valid_now(ctx: Mapping[str, Any]) -> Result:
     at = ctx.get("at")
@@ -144,6 +145,8 @@ def _approval_current(ctx: Mapping[str, Any]) -> Result:
     approval = ctx.get("approval")
     if approval is None or approval == "approved":
         return Result(Check.APPROVAL_CURRENT, Outcome.PASS)
+    if approval == "lapsed" and ctx.get("lapse_flagged"):
+        return Result(Check.APPROVAL_CURRENT, Outcome.WARN, "edited since the user approved it; returned flagged")
     if approval == "lapsed":
         return Result(Check.APPROVAL_CURRENT, Outcome.BLOCK, "edited since the user approved it")
     return Result(Check.APPROVAL_CURRENT, Outcome.BLOCK, "not approved by the user")
