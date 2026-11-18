@@ -36,6 +36,19 @@ THE SYSTEM SHALL return core's results unchanged from `memory_recall` and `memor
 - **THEN** the `memory_recall` description names `overflow_hint` and `memory_search`, and both it and the `memory_context` description name `approval: lapsed`
 - Proof: `test_tool_contract__recall_results__descriptions_explain_fields`
 
+### Requirement: Handle for scoped reads
+WHEN `memory_recall`, `memory_search`, `memory_get`, `memory_why` or `memory_review` is called without a handle that `memory_context` issued, THE SYSTEM SHALL refuse with an agent-readable refusal that names `memory_context`, since the handle is how a Phase 1 server knows the client's read scope.
+
+#### Scenario: Recall without handle refused
+- **WHEN** a client calls `memory_recall` with no handle, and then with a handle this server never issued
+- **THEN** both are refused with rules `handle_required` and `unknown_handle`, each naming `memory_context`, and a call with a handle from `memory_context` succeeds
+- Proof: `test_tool_contract__handle_for_scoped_reads__recall_without_handle_refused`
+
+#### Scenario: Review takes a handle
+- **WHEN** the contract file is loaded
+- **THEN** `memory_get` and `memory_review` accept an optional `handle`, like the other scoped read tools
+- Proof: `test_tool_contract__handle_for_scoped_reads__review_takes_a_handle`
+
 ### Requirement: Additive-only evolution
 Within v1, THE SYSTEM SHALL only add optional fields; removing or renaming a field, or making one required, fails the contract test.
 
