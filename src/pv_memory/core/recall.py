@@ -475,8 +475,8 @@ def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] =
         now: datetime | None = None) -> dict[str, Any]:
     """One record by id, through the read gate in historical mode, so superseded records stay reachable while
     quarantined, out-of-scope, unapproved and suppressed ones do not. A withheld id answers exactly like a missing
-    one. `include` adds evidence, history (every version of the claim's subject and predicate, oldest first) and
-    lineage."""
+    one. `include` adds evidence, history (every version of the claim's subject and predicate, oldest first),
+    lineage and attachment metadata."""
     now = now or datetime.now(UTC)
     registry, snapshot = memory.registry(), _Snapshot(memory)
     labels = memory.read_labels(client)
@@ -504,8 +504,23 @@ def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] =
         versions = readable(same)
         versions.sort(key=lambda v: (str(v[0].item.record.get("valid_from") or ""), v[0].item.record_id))
         out["history"] = [compact(r, k, snapshot.windows.get(r.item.record_id, (None, None))) for r, k in versions]
+    if "attachments" in include:
+        out["attachments"] = [_attachment(memory, aid, labels) for aid in row.item.record.get("attachments") or []]
     memory.journal.record(memory.store, [record_id], RETRIEVED, now.timestamp(), client)
     return out
+
+
+# What a client sees of an attachment: never its bytes, extracted text, upload target or a download URL.
+ATTACHMENT_FIELDS = ("id", "name", "mime_type", "size", "digest", "extraction")
+
+
+def _attachment(memory: Memory, attachment_id: str, labels: frozenset[str]) -> dict[str, Any]:
+    """An attachment's metadata, or only its id when it is missing or outside the client's read labels."""
+    row = memory.index.get(memory.store, attachment_id)
+    if row is None or records.sensitivity_of(row.item.record).value not in labels:
+        return {"id": attachment_id, "found": False}
+    record = row.item.record
+    return {k: record[k] for k in ATTACHMENT_FIELDS if record.get(k) is not None}
 
 
 def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, limit: int = 1) -> dict[str, Any]:
