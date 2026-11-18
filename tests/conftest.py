@@ -30,6 +30,16 @@ def claim_text(body: str = "Jane works at Acme Corp.\n", **fields: str | None) -
 
 
 @pytest.fixture(autouse=True)
+def _git_config_isolated(monkeypatch, tmp_path_factory):
+    """Tests never read the developer's git config, so a signing setup (commit.gpgsign with a key agent that
+    prompts) cannot stall the commits the sync-mode tests make."""
+    empty = tmp_path_factory.getbasetemp() / "gitconfig"
+    empty.touch()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+@pytest.fixture(autouse=True)
 def _index_in_memory(monkeypatch):
     """Tests never write an index or journal to a deployment's data directory."""
     monkeypatch.delenv("PV_MEMORY_INDEX", raising=False)
