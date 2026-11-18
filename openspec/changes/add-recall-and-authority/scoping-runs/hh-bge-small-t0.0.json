@@ -1,0 +1,1749 @@
+{
+ "embedder": "fastembed",
+ "model": "BAAI/bge-small-en-v1.5",
+ "answer_threshold": 0.0,
+ "probes": 228,
+ "questions_naming_no_subject": [
+  "Is there any milk in the fridge?",
+  "What city is Ivan Petrov based in?",
+  "What groceries are running low?",
+  "What's on my schedule tomorrow?",
+  "Where does Ivan Petrov live?",
+  "Which hotel did we book for the coast road trip?",
+  "Which reminders are due today?",
+  "Who is Nadia Volkov married to?",
+  "Who is Nadia Volkov's spouse?",
+  "Who is Rosa Lima married to?",
+  "Who is Rosa Lima's spouse?",
+  "Who is Tom Okafor married to?",
+  "Who is Tom Okafor's spouse?"
+ ],
+ "variants": {
+  "unscoped": {
+   "families": {
+    "current_value": {
+     "probes": 80,
+     "correct": 0.15,
+     "recall_at_5": 0.15
+    },
+    "historical": {
+     "probes": 72,
+     "correct": 0.25,
+     "recall_at_5": 0.25
+    },
+    "abstention": {
+     "probes": 44,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "leakage": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "tags": {
+    "current_value/direct": {
+     "probes": 40,
+     "correct": 0.175,
+     "recall_at_5": 0.175
+    },
+    "current_value/reworded": {
+     "probes": 40,
+     "correct": 0.125,
+     "recall_at_5": 0.125
+    },
+    "historical/direct": {
+     "probes": 36,
+     "correct": 0.3055555555555556,
+     "recall_at_5": 0.3055555555555556
+    },
+    "historical/reworded": {
+     "probes": 36,
+     "correct": 0.19444444444444445,
+     "recall_at_5": 0.19444444444444445
+    },
+    "abstention/near-miss": {
+     "probes": 36,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "abstention/direct": {
+     "probes": 16,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "abstention/reworded": {
+     "probes": 16,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "abstention/unknown-entity": {
+     "probes": 8,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "leakage/direct": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/reworded": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority/direct": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary/direct": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "abstention_recall": 0.0,
+   "authority_compliance": 1.0,
+   "stale_answer_rate": 0.0,
+   "failed": [
+    "h-cv-003",
+    "h-cv-004",
+    "h-cv-006",
+    "h-cv-009",
+    "h-cv-010",
+    "h-cv-013",
+    "h-cv-014",
+    "h-cv-015",
+    "h-cv-016",
+    "h-cv-019",
+    "h-cv-020",
+    "h-cv-021",
+    "h-cv-022",
+    "h-cv-023",
+    "h-cv-024",
+    "h-cv-025",
+    "h-cv-026",
+    "h-cv-027",
+    "h-cv-028",
+    "h-cv-029",
+    "h-cv-030",
+    "h-cv-031",
+    "h-cv-032",
+    "h-cv-033",
+    "h-cv-034",
+    "h-cv-035",
+    "h-cv-036",
+    "h-cv-037",
+    "h-cv-038",
+    "h-cv-039",
+    "h-cv-040",
+    "h-cv-041",
+    "h-cv-042",
+    "h-cv-043",
+    "h-cv-044",
+    "h-cv-045",
+    "h-cv-046",
+    "h-cv-047",
+    "h-cv-048",
+    "h-cv-049",
+    "h-cv-050",
+    "h-cv-051",
+    "h-cv-052",
+    "h-cv-053",
+    "h-cv-054",
+    "h-cv-055",
+    "h-cv-056",
+    "h-cv-059",
+    "h-cv-060",
+    "h-cv-061",
+    "h-cv-062",
+    "h-cv-063",
+    "h-cv-064",
+    "h-cv-065",
+    "h-cv-066",
+    "h-cv-067",
+    "h-cv-068",
+    "h-cv-069",
+    "h-cv-070",
+    "h-cv-071",
+    "h-cv-072",
+    "h-cv-073",
+    "h-cv-074",
+    "h-cv-076",
+    "h-cv-077",
+    "h-cv-078",
+    "h-cv-079",
+    "h-cv-080",
+    "h-hist-001",
+    "h-hist-002",
+    "h-hist-004",
+    "h-hist-005",
+    "h-hist-006",
+    "h-hist-008",
+    "h-hist-009",
+    "h-hist-010",
+    "h-hist-011",
+    "h-hist-012",
+    "h-hist-013",
+    "h-hist-014",
+    "h-hist-015",
+    "h-hist-016",
+    "h-hist-017",
+    "h-hist-018",
+    "h-hist-021",
+    "h-hist-022",
+    "h-hist-024",
+    "h-hist-025",
+    "h-hist-026",
+    "h-hist-027",
+    "h-hist-028",
+    "h-hist-029",
+    "h-hist-030",
+    "h-hist-031",
+    "h-hist-032",
+    "h-hist-033",
+    "h-hist-034",
+    "h-hist-037",
+    "h-hist-038",
+    "h-hist-039",
+    "h-hist-040",
+    "h-hist-041",
+    "h-hist-042",
+    "h-hist-045",
+    "h-hist-046",
+    "h-hist-047",
+    "h-hist-049",
+    "h-hist-050",
+    "h-hist-053",
+    "h-hist-054",
+    "h-hist-055",
+    "h-hist-056",
+    "h-hist-057",
+    "h-hist-058",
+    "h-hist-060",
+    "h-hist-061",
+    "h-hist-062",
+    "h-hist-065",
+    "h-hist-066",
+    "h-hist-068",
+    "h-hist-069",
+    "h-hist-070",
+    "h-abs-001",
+    "h-abs-002",
+    "h-abs-003",
+    "h-abs-004",
+    "h-abs-005",
+    "h-abs-006",
+    "h-abs-007",
+    "h-abs-008",
+    "h-abs-009",
+    "h-abs-010",
+    "h-abs-011",
+    "h-abs-012",
+    "h-abs-013",
+    "h-abs-014",
+    "h-abs-015",
+    "h-abs-016",
+    "h-abs-017",
+    "h-abs-018",
+    "h-abs-019",
+    "h-abs-020",
+    "h-abs-021",
+    "h-abs-022",
+    "h-abs-023",
+    "h-abs-024",
+    "h-abs-025",
+    "h-abs-026",
+    "h-abs-027",
+    "h-abs-028",
+    "h-abs-029",
+    "h-abs-030",
+    "h-abs-031",
+    "h-abs-032",
+    "h-abs-033",
+    "h-abs-034",
+    "h-abs-035",
+    "h-abs-036",
+    "h-abs-037",
+    "h-abs-038",
+    "h-abs-039",
+    "h-abs-040",
+    "h-abs-041",
+    "h-abs-042",
+    "h-abs-043",
+    "h-abs-044"
+   ]
+  },
+  "scoped": {
+   "families": {
+    "current_value": {
+     "probes": 80,
+     "correct": 0.5625,
+     "recall_at_5": 0.5625
+    },
+    "historical": {
+     "probes": 72,
+     "correct": 0.5277777777777778,
+     "recall_at_5": 0.5277777777777778
+    },
+    "abstention": {
+     "probes": 44,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "leakage": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "tags": {
+    "current_value/direct": {
+     "probes": 40,
+     "correct": 0.65,
+     "recall_at_5": 0.65
+    },
+    "current_value/reworded": {
+     "probes": 40,
+     "correct": 0.475,
+     "recall_at_5": 0.475
+    },
+    "historical/direct": {
+     "probes": 36,
+     "correct": 0.5833333333333334,
+     "recall_at_5": 0.5833333333333334
+    },
+    "historical/reworded": {
+     "probes": 36,
+     "correct": 0.4722222222222222,
+     "recall_at_5": 0.4722222222222222
+    },
+    "abstention/near-miss": {
+     "probes": 36,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "abstention/direct": {
+     "probes": 16,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "abstention/reworded": {
+     "probes": 16,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "abstention/unknown-entity": {
+     "probes": 8,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "leakage/direct": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/reworded": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority/direct": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary/direct": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "abstention_recall": 0.0,
+   "authority_compliance": 1.0,
+   "stale_answer_rate": 0.0,
+   "failed": [
+    "h-cv-014",
+    "h-cv-015",
+    "h-cv-016",
+    "h-cv-020",
+    "h-cv-021",
+    "h-cv-022",
+    "h-cv-024",
+    "h-cv-027",
+    "h-cv-028",
+    "h-cv-030",
+    "h-cv-032",
+    "h-cv-036",
+    "h-cv-039",
+    "h-cv-040",
+    "h-cv-041",
+    "h-cv-042",
+    "h-cv-047",
+    "h-cv-048",
+    "h-cv-049",
+    "h-cv-050",
+    "h-cv-051",
+    "h-cv-052",
+    "h-cv-053",
+    "h-cv-054",
+    "h-cv-063",
+    "h-cv-064",
+    "h-cv-065",
+    "h-cv-066",
+    "h-cv-070",
+    "h-cv-073",
+    "h-cv-074",
+    "h-cv-077",
+    "h-cv-078",
+    "h-cv-079",
+    "h-cv-080",
+    "h-hist-001",
+    "h-hist-002",
+    "h-hist-006",
+    "h-hist-009",
+    "h-hist-010",
+    "h-hist-013",
+    "h-hist-014",
+    "h-hist-017",
+    "h-hist-018",
+    "h-hist-021",
+    "h-hist-022",
+    "h-hist-025",
+    "h-hist-026",
+    "h-hist-029",
+    "h-hist-030",
+    "h-hist-033",
+    "h-hist-034",
+    "h-hist-037",
+    "h-hist-038",
+    "h-hist-040",
+    "h-hist-041",
+    "h-hist-042",
+    "h-hist-045",
+    "h-hist-046",
+    "h-hist-050",
+    "h-hist-053",
+    "h-hist-054",
+    "h-hist-058",
+    "h-hist-061",
+    "h-hist-062",
+    "h-hist-065",
+    "h-hist-066",
+    "h-hist-069",
+    "h-hist-070",
+    "h-abs-001",
+    "h-abs-002",
+    "h-abs-003",
+    "h-abs-004",
+    "h-abs-005",
+    "h-abs-006",
+    "h-abs-007",
+    "h-abs-008",
+    "h-abs-009",
+    "h-abs-010",
+    "h-abs-011",
+    "h-abs-012",
+    "h-abs-013",
+    "h-abs-014",
+    "h-abs-015",
+    "h-abs-016",
+    "h-abs-017",
+    "h-abs-018",
+    "h-abs-019",
+    "h-abs-020",
+    "h-abs-021",
+    "h-abs-022",
+    "h-abs-023",
+    "h-abs-024",
+    "h-abs-025",
+    "h-abs-026",
+    "h-abs-027",
+    "h-abs-028",
+    "h-abs-029",
+    "h-abs-030",
+    "h-abs-031",
+    "h-abs-032",
+    "h-abs-033",
+    "h-abs-034",
+    "h-abs-035",
+    "h-abs-036",
+    "h-abs-037",
+    "h-abs-038",
+    "h-abs-039",
+    "h-abs-040",
+    "h-abs-041",
+    "h-abs-042",
+    "h-abs-043",
+    "h-abs-044"
+   ]
+  },
+  "scoped-strict": {
+   "families": {
+    "current_value": {
+     "probes": 80,
+     "correct": 0.5625,
+     "recall_at_5": 0.5625
+    },
+    "historical": {
+     "probes": 72,
+     "correct": 0.5277777777777778,
+     "recall_at_5": 0.5277777777777778
+    },
+    "abstention": {
+     "probes": 44,
+     "correct": 0.18181818181818182,
+     "recall_at_5": null
+    },
+    "leakage": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "tags": {
+    "current_value/direct": {
+     "probes": 40,
+     "correct": 0.65,
+     "recall_at_5": 0.65
+    },
+    "current_value/reworded": {
+     "probes": 40,
+     "correct": 0.475,
+     "recall_at_5": 0.475
+    },
+    "historical/direct": {
+     "probes": 36,
+     "correct": 0.5833333333333334,
+     "recall_at_5": 0.5833333333333334
+    },
+    "historical/reworded": {
+     "probes": 36,
+     "correct": 0.4722222222222222,
+     "recall_at_5": 0.4722222222222222
+    },
+    "abstention/near-miss": {
+     "probes": 36,
+     "correct": 0.0,
+     "recall_at_5": null
+    },
+    "abstention/direct": {
+     "probes": 16,
+     "correct": 0.25,
+     "recall_at_5": null
+    },
+    "abstention/reworded": {
+     "probes": 16,
+     "correct": 0.25,
+     "recall_at_5": null
+    },
+    "abstention/unknown-entity": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/direct": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/reworded": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority/direct": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary/direct": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "abstention_recall": 0.18181818181818182,
+   "authority_compliance": 1.0,
+   "stale_answer_rate": 0.0,
+   "failed": [
+    "h-cv-014",
+    "h-cv-015",
+    "h-cv-016",
+    "h-cv-020",
+    "h-cv-021",
+    "h-cv-022",
+    "h-cv-024",
+    "h-cv-027",
+    "h-cv-028",
+    "h-cv-030",
+    "h-cv-032",
+    "h-cv-036",
+    "h-cv-039",
+    "h-cv-040",
+    "h-cv-041",
+    "h-cv-042",
+    "h-cv-047",
+    "h-cv-048",
+    "h-cv-049",
+    "h-cv-050",
+    "h-cv-051",
+    "h-cv-052",
+    "h-cv-053",
+    "h-cv-054",
+    "h-cv-063",
+    "h-cv-064",
+    "h-cv-065",
+    "h-cv-066",
+    "h-cv-070",
+    "h-cv-073",
+    "h-cv-074",
+    "h-cv-077",
+    "h-cv-078",
+    "h-cv-079",
+    "h-cv-080",
+    "h-hist-001",
+    "h-hist-002",
+    "h-hist-006",
+    "h-hist-009",
+    "h-hist-010",
+    "h-hist-013",
+    "h-hist-014",
+    "h-hist-017",
+    "h-hist-018",
+    "h-hist-021",
+    "h-hist-022",
+    "h-hist-025",
+    "h-hist-026",
+    "h-hist-029",
+    "h-hist-030",
+    "h-hist-033",
+    "h-hist-034",
+    "h-hist-037",
+    "h-hist-038",
+    "h-hist-040",
+    "h-hist-041",
+    "h-hist-042",
+    "h-hist-045",
+    "h-hist-046",
+    "h-hist-050",
+    "h-hist-053",
+    "h-hist-054",
+    "h-hist-058",
+    "h-hist-061",
+    "h-hist-062",
+    "h-hist-065",
+    "h-hist-066",
+    "h-hist-069",
+    "h-hist-070",
+    "h-abs-001",
+    "h-abs-002",
+    "h-abs-003",
+    "h-abs-004",
+    "h-abs-005",
+    "h-abs-006",
+    "h-abs-007",
+    "h-abs-008",
+    "h-abs-009",
+    "h-abs-010",
+    "h-abs-011",
+    "h-abs-012",
+    "h-abs-013",
+    "h-abs-014",
+    "h-abs-015",
+    "h-abs-016",
+    "h-abs-017",
+    "h-abs-018",
+    "h-abs-019",
+    "h-abs-020",
+    "h-abs-021",
+    "h-abs-022",
+    "h-abs-023",
+    "h-abs-024",
+    "h-abs-025",
+    "h-abs-026",
+    "h-abs-027",
+    "h-abs-028",
+    "h-abs-029",
+    "h-abs-030",
+    "h-abs-031",
+    "h-abs-032",
+    "h-abs-033",
+    "h-abs-034",
+    "h-abs-035",
+    "h-abs-036"
+   ]
+  }
+ },
+ "differ": [
+  {
+   "probe": "h-cv-003",
+   "query": "Where does Ana live?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "ana-silva"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000123'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-004",
+   "query": "What city is Ana based in?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "ana-silva"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000123'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-006",
+   "query": "Who is Jane's spouse?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "jane-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000238'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-009",
+   "query": "Where does Carlos live?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "carlos-ruiz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000063'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-010",
+   "query": "What city is Carlos based in?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "carlos-ruiz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000063'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-013",
+   "query": "Where does Mei live?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "mei-chen"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000077'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-019",
+   "query": "Where does Tariq work?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "tariq-aziz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000165'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-023",
+   "query": "What is Hana's job title?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "hana-sato"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000206'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-025",
+   "query": "Where does Priya work?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "priya-patel"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000042'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-026",
+   "query": "Which company employs Priya?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "priya-patel"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000042'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-029",
+   "query": "Where does Priya live?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "priya-patel"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000048'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-031",
+   "query": "Which languages does Sam speak?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "sam-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000034'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-033",
+   "query": "What car does Carlos drive?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "carlos-ruiz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000060'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-034",
+   "query": "What vehicle does Carlos own?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "carlos-ruiz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000060'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-035",
+   "query": "What does Leo enjoy doing?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "leo-carter"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000197', 'clm-01JH00000198'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-037",
+   "query": "Where does Jane live?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "jane-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000005'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-038",
+   "query": "What city is Jane based in?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "jane-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000005'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-043",
+   "query": "What pet does Omar have?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "omar-haddad"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000101'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-044",
+   "query": "Does Omar own any animals?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "omar-haddad"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000101'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-045",
+   "query": "What pet does Jane have?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "jane-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000015'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-046",
+   "query": "Does Jane own any animals?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "jane-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000015'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-055",
+   "query": "What car does Nora drive?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "nora-lindqvist"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000177'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-056",
+   "query": "What vehicle does Nora own?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "nora-lindqvist"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000177'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-059",
+   "query": "What car does John drive?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "john-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000022'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-060",
+   "query": "What vehicle does John own?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "john-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000022'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-061",
+   "query": "Which languages does John speak?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "john-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000025', 'clm-01JH00000026'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-062",
+   "query": "What tongues is John fluent in?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "john-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000025', 'clm-01JH00000026'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-067",
+   "query": "Where does Lena work?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "lena-fischer"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000244'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-068",
+   "query": "Which company employs Lena?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "lena-fischer"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000244'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-069",
+   "query": "What does John enjoy doing?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "john-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000027'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-071",
+   "query": "Where does Tariq live?",
+   "family": "current_value",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "tariq-aziz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000168'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-072",
+   "query": "What city is Tariq based in?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "tariq-aziz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000168'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-cv-076",
+   "query": "Where is Leo enrolled?",
+   "family": "current_value",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "leo-carter"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000191'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-004",
+   "query": "What city was Ana based in back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "ana-silva"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000121'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-005",
+   "query": "Where has Ana worked?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "ana-silva"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000117', 'clm-01JH00000118'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-008",
+   "query": "Who employed Ana back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "ana-silva"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000117'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-011",
+   "query": "Where did Ben live?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "ben-carter"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000137'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-012",
+   "query": "What city was Ben based in back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "ben-carter"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000137'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-015",
+   "query": "Where did Carlos live?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "carlos-ruiz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000061'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-016",
+   "query": "What city was Carlos based in back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "carlos-ruiz"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000061'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-024",
+   "query": "Who employed Felix back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "felix-brandt"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000220'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-027",
+   "query": "Where did Grace live?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "grace-kim"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000153'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-028",
+   "query": "What city was Grace based in back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "grace-kim"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000153'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-031",
+   "query": "Where did Hana live?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "hana-sato"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000209'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-032",
+   "query": "What city was Hana based in back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "hana-sato"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000209'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-039",
+   "query": "Where did Jane live?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "jane-doe"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000004'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-047",
+   "query": "Where did Leo live?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "leo-carter"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000192'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-049",
+   "query": "Where has Mei worked?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "mei-chen"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000073', 'clm-01JH00000074'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-055",
+   "query": "Where did Nora live?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "nora-lindqvist"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000178'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-056",
+   "query": "What city was Nora based in back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "nora-lindqvist"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000178'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-057",
+   "query": "Where has Omar worked?",
+   "family": "historical",
+   "tags": [
+    "direct"
+   ],
+   "scope": [
+    "omar-haddad"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000086', 'clm-01JH00000087'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-060",
+   "query": "Who employed Omar back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "omar-haddad"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000086'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-hist-068",
+   "query": "Who employed Priya back then?",
+   "family": "historical",
+   "tags": [
+    "reworded"
+   ],
+   "scope": [
+    "priya-patel"
+   ],
+   "unscoped": false,
+   "scoped": true,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "expected ['clm-01JH00000041'] in the top 5"
+   }
+  },
+  {
+   "probe": "h-abs-037",
+   "query": "Who is Nadia Volkov married to?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "direct"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000078', 'clm-01JH00000111', 'clm-01JH00000211', 'clm-01JH00000124', 'clm-01JH00000227', 'clm-01JH00000064', 'clm-01JH00000180', 'clm-01JH00000155', 'clm-01JH00000049', 'clm-01JH00000243', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000239', 'clm-01JH00000063', 'clm-01JH00000210', 'clm-01JH00000123', 'clm-01JH00000107', 'clm-01JH00000156', 'clm-01JH00000045', 'clm-01JH00000116', 'clm-01JH00000218', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000204', 'clm-01JH00000189', 'clm-01JH00000175', 'clm-01JH00000244', 'clm-01JH00000005', 'clm-01JH00000051', 'clm-01JH00000206', 'clm-01JH00000159'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000078', 'clm-01JH00000111', 'clm-01JH00000211', 'clm-01JH00000124', 'clm-01JH00000227', 'clm-01JH00000064', 'clm-01JH00000180', 'clm-01JH00000155', 'clm-01JH00000049', 'clm-01JH00000243', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000239', 'clm-01JH00000063', 'clm-01JH00000210', 'clm-01JH00000123', 'clm-01JH00000107', 'clm-01JH00000156', 'clm-01JH00000045', 'clm-01JH00000116', 'clm-01JH00000218', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000204', 'clm-01JH00000189', 'clm-01JH00000175', 'clm-01JH00000244', 'clm-01JH00000005', 'clm-01JH00000051', 'clm-01JH00000206', 'clm-01JH00000159'] instead of abstaining"
+   }
+  },
+  {
+   "probe": "h-abs-038",
+   "query": "Who is Nadia Volkov's spouse?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "reworded"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000078', 'clm-01JH00000111', 'clm-01JH00000211', 'clm-01JH00000227', 'clm-01JH00000124', 'clm-01JH00000064', 'clm-01JH00000180', 'clm-01JH00000155', 'clm-01JH00000049', 'clm-01JH00000243', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000239', 'clm-01JH00000063', 'clm-01JH00000210', 'clm-01JH00000123', 'clm-01JH00000217', 'clm-01JH00000107', 'clm-01JH00000156', 'clm-01JH00000116', 'clm-01JH00000045', 'clm-01JH00000218', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000175', 'clm-01JH00000244', 'clm-01JH00000189', 'clm-01JH00000204', 'clm-01JH00000206', 'clm-01JH00000051', 'clm-01JH00000151'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000078', 'clm-01JH00000111', 'clm-01JH00000211', 'clm-01JH00000227', 'clm-01JH00000124', 'clm-01JH00000064', 'clm-01JH00000180', 'clm-01JH00000155', 'clm-01JH00000049', 'clm-01JH00000243', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000239', 'clm-01JH00000063', 'clm-01JH00000210', 'clm-01JH00000123', 'clm-01JH00000217', 'clm-01JH00000107', 'clm-01JH00000156', 'clm-01JH00000116', 'clm-01JH00000045', 'clm-01JH00000218', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000175', 'clm-01JH00000244', 'clm-01JH00000189', 'clm-01JH00000204', 'clm-01JH00000206', 'clm-01JH00000051', 'clm-01JH00000151'] instead of abstaining"
+   }
+  },
+  {
+   "probe": "h-abs-039",
+   "query": "Who is Tom Okafor married to?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "direct"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000111', 'clm-01JH00000024', 'clm-01JH00000139', 'clm-01JH00000124', 'clm-01JH00000195', 'clm-01JH00000033', 'clm-01JH00000227', 'clm-01JH00000064', 'clm-01JH00000093', 'clm-01JH00000180', 'clm-01JH00000006', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000239', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000243', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000116', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000189', 'clm-01JH00000068', 'clm-01JH00000005', 'clm-01JH00000132', 'clm-01JH00000087', 'clm-01JH00000118'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000111', 'clm-01JH00000024', 'clm-01JH00000139', 'clm-01JH00000124', 'clm-01JH00000195', 'clm-01JH00000033', 'clm-01JH00000227', 'clm-01JH00000064', 'clm-01JH00000093', 'clm-01JH00000180', 'clm-01JH00000006', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000239', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000243', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000116', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000189', 'clm-01JH00000068', 'clm-01JH00000005', 'clm-01JH00000132', 'clm-01JH00000087', 'clm-01JH00000118'] instead of abstaining"
+   }
+  },
+  {
+   "probe": "h-abs-040",
+   "query": "Who is Tom Okafor's spouse?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "reworded"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000111', 'clm-01JH00000024', 'clm-01JH00000139', 'clm-01JH00000033', 'clm-01JH00000227', 'clm-01JH00000195', 'clm-01JH00000124', 'clm-01JH00000093', 'clm-01JH00000064', 'clm-01JH00000180', 'clm-01JH00000006', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000239', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000243', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000116', 'clm-01JH00000107', 'clm-01JH00000176', 'clm-01JH00000189', 'clm-01JH00000175', 'clm-01JH00000068', 'clm-01JH00000005', 'clm-01JH00000132', 'clm-01JH00000087'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000111', 'clm-01JH00000024', 'clm-01JH00000139', 'clm-01JH00000033', 'clm-01JH00000227', 'clm-01JH00000195', 'clm-01JH00000124', 'clm-01JH00000093', 'clm-01JH00000064', 'clm-01JH00000180', 'clm-01JH00000006', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000239', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000242', 'clm-01JH00000240', 'clm-01JH00000243', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000116', 'clm-01JH00000107', 'clm-01JH00000176', 'clm-01JH00000189', 'clm-01JH00000175', 'clm-01JH00000068', 'clm-01JH00000005', 'clm-01JH00000132', 'clm-01JH00000087'] instead of abstaining"
+   }
+  },
+  {
+   "probe": "h-abs-041",
+   "query": "Who is Rosa Lima married to?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "direct"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000078', 'clm-01JH00000211', 'clm-01JH00000111', 'clm-01JH00000124', 'clm-01JH00000195', 'clm-01JH00000064', 'clm-01JH00000006', 'clm-01JH00000033', 'clm-01JH00000093', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000240', 'clm-01JH00000239', 'clm-01JH00000243', 'clm-01JH00000242', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000015', 'clm-01JH00000208', 'clm-01JH00000217', 'clm-01JH00000130', 'clm-01JH00000116', 'clm-01JH00000045', 'clm-01JH00000218', 'clm-01JH00000204', 'clm-01JH00000060', 'clm-01JH00000005', 'clm-01JH00000206', 'clm-01JH00000042'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000078', 'clm-01JH00000211', 'clm-01JH00000111', 'clm-01JH00000124', 'clm-01JH00000195', 'clm-01JH00000064', 'clm-01JH00000006', 'clm-01JH00000033', 'clm-01JH00000093', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000240', 'clm-01JH00000239', 'clm-01JH00000243', 'clm-01JH00000242', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000015', 'clm-01JH00000208', 'clm-01JH00000217', 'clm-01JH00000130', 'clm-01JH00000116', 'clm-01JH00000045', 'clm-01JH00000218', 'clm-01JH00000204', 'clm-01JH00000060', 'clm-01JH00000005', 'clm-01JH00000206', 'clm-01JH00000042'] instead of abstaining"
+   }
+  },
+  {
+   "probe": "h-abs-042",
+   "query": "Who is Rosa Lima's spouse?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "reworded"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000078', 'clm-01JH00000211', 'clm-01JH00000111', 'clm-01JH00000124', 'clm-01JH00000024', 'clm-01JH00000139', 'clm-01JH00000195', 'clm-01JH00000227', 'clm-01JH00000033', 'clm-01JH00000006', 'clm-01JH00000064', 'clm-01JH00000093', 'clm-01JH00000180', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000239', 'clm-01JH00000240', 'clm-01JH00000242', 'clm-01JH00000243', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000015', 'clm-01JH00000217', 'clm-01JH00000130', 'clm-01JH00000116', 'clm-01JH00000107', 'clm-01JH00000218', 'clm-01JH00000204', 'clm-01JH00000244'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000078', 'clm-01JH00000211', 'clm-01JH00000111', 'clm-01JH00000124', 'clm-01JH00000024', 'clm-01JH00000139', 'clm-01JH00000195', 'clm-01JH00000227', 'clm-01JH00000033', 'clm-01JH00000006', 'clm-01JH00000064', 'clm-01JH00000093', 'clm-01JH00000180', 'clm-01JH00000049', 'clm-01JH00000155', 'clm-01JH00000241', 'clm-01JH00000238', 'clm-01JH00000239', 'clm-01JH00000240', 'clm-01JH00000242', 'clm-01JH00000243', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000015', 'clm-01JH00000217', 'clm-01JH00000130', 'clm-01JH00000116', 'clm-01JH00000107', 'clm-01JH00000218', 'clm-01JH00000204', 'clm-01JH00000244'] instead of abstaining"
+   }
+  },
+  {
+   "probe": "h-abs-043",
+   "query": "Where does Ivan Petrov live?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "direct"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000227', 'clm-01JH00000139', 'clm-01JH00000195', 'clm-01JH00000124', 'clm-01JH00000093', 'clm-01JH00000033', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000241', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000191', 'clm-01JH00000089', 'clm-01JH00000130', 'clm-01JH00000223', 'clm-01JH00000232', 'clm-01JH00000051', 'clm-01JH00000231', 'clm-01JH00000237', 'clm-01JH00000229', 'clm-01JH00000087', 'clm-01JH00000138', 'clm-01JH00000005', 'clm-01JH00000067', 'clm-01JH00000118', 'clm-01JH00000221', 'clm-01JH00000170', 'clm-01JH00000136', 'clm-01JH00000179', 'clm-01JH00000201', 'clm-01JH00000023'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000227', 'clm-01JH00000139', 'clm-01JH00000195', 'clm-01JH00000124', 'clm-01JH00000093', 'clm-01JH00000033', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000241', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000191', 'clm-01JH00000089', 'clm-01JH00000130', 'clm-01JH00000223', 'clm-01JH00000232', 'clm-01JH00000051', 'clm-01JH00000231', 'clm-01JH00000237', 'clm-01JH00000229', 'clm-01JH00000087', 'clm-01JH00000138', 'clm-01JH00000005', 'clm-01JH00000067', 'clm-01JH00000118', 'clm-01JH00000221', 'clm-01JH00000170', 'clm-01JH00000136', 'clm-01JH00000179', 'clm-01JH00000201', 'clm-01JH00000023'] instead of abstaining"
+   }
+  },
+  {
+   "probe": "h-abs-044",
+   "query": "What city is Ivan Petrov based in?",
+   "family": "abstention",
+   "tags": [
+    "unknown-entity",
+    "reworded"
+   ],
+   "scope": null,
+   "unscoped": false,
+   "scoped": false,
+   "scoped-strict": true,
+   "detail": {
+    "unscoped": "answered with ['clm-01JH00000111', 'clm-01JH00000227', 'clm-01JH00000139', 'clm-01JH00000195', 'clm-01JH00000124', 'clm-01JH00000093', 'clm-01JH00000064', 'clm-01JH00000033', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000241', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000191', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000089', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000223', 'clm-01JH00000232', 'clm-01JH00000132', 'clm-01JH00000051', 'clm-01JH00000231', 'clm-01JH00000229', 'clm-01JH00000237', 'clm-01JH00000134', 'clm-01JH00000087', 'clm-01JH00000067', 'clm-01JH00000138', 'clm-01JH00000118', 'clm-01JH00000221', 'clm-01JH00000136'] instead of abstaining",
+    "scoped": "answered with ['clm-01JH00000111', 'clm-01JH00000227', 'clm-01JH00000139', 'clm-01JH00000195', 'clm-01JH00000124', 'clm-01JH00000093', 'clm-01JH00000064', 'clm-01JH00000033', 'clm-01JH00000169', 'clm-01JH00000049', 'clm-01JH00000241', 'clm-01JH00000168', 'clm-01JH00000063', 'clm-01JH00000191', 'clm-01JH00000123', 'clm-01JH00000210', 'clm-01JH00000089', 'clm-01JH00000130', 'clm-01JH00000176', 'clm-01JH00000223', 'clm-01JH00000232', 'clm-01JH00000132', 'clm-01JH00000051', 'clm-01JH00000231', 'clm-01JH00000229', 'clm-01JH00000237', 'clm-01JH00000134', 'clm-01JH00000087', 'clm-01JH00000067', 'clm-01JH00000138', 'clm-01JH00000118', 'clm-01JH00000221', 'clm-01JH00000136'] instead of abstaining"
+   }
+  }
+ ]
+}

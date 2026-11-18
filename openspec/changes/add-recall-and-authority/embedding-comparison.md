@@ -166,3 +166,4 @@ The user chose 0.70 (ADR-018, 2026-11-17); the template and the code default now
 - ADR-004: local models, opt-in, `BAAI/bge-small-en-v1.5` the default model.
 - ADR-017: τ no longer filters current recall of semantic claims; the budget forgets by volume, with protected classes and an exhaustive search tool.
 - ADR-018: one answer threshold for every embedder, set to 0.70 after the task 12 rerun.
+- ADR-016: recall stays unscoped; entity scoping showed no gain at 0.70 (task 13, `scoping-comparison.md`).

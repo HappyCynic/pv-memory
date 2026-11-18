@@ -1,0 +1,549 @@
+{
+ "embedder": "fastembed",
+ "model": "BAAI/bge-small-en-v1.5",
+ "answer_threshold": 0.7,
+ "probes": 228,
+ "questions_naming_no_subject": [
+  "Is there any milk in the fridge?",
+  "What city is Ivan Petrov based in?",
+  "What groceries are running low?",
+  "What's on my schedule tomorrow?",
+  "Where does Ivan Petrov live?",
+  "Which hotel did we book for the coast road trip?",
+  "Which reminders are due today?",
+  "Who is Nadia Volkov married to?",
+  "Who is Nadia Volkov's spouse?",
+  "Who is Rosa Lima married to?",
+  "Who is Rosa Lima's spouse?",
+  "Who is Tom Okafor married to?",
+  "Who is Tom Okafor's spouse?"
+ ],
+ "variants": {
+  "unscoped": {
+   "families": {
+    "current_value": {
+     "probes": 80,
+     "correct": 0.625,
+     "recall_at_5": 0.625
+    },
+    "historical": {
+     "probes": 72,
+     "correct": 0.3888888888888889,
+     "recall_at_5": 0.3888888888888889
+    },
+    "abstention": {
+     "probes": 44,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "tags": {
+    "current_value/direct": {
+     "probes": 40,
+     "correct": 0.95,
+     "recall_at_5": 0.95
+    },
+    "current_value/reworded": {
+     "probes": 40,
+     "correct": 0.3,
+     "recall_at_5": 0.3
+    },
+    "historical/direct": {
+     "probes": 36,
+     "correct": 0.7222222222222222,
+     "recall_at_5": 0.7222222222222222
+    },
+    "historical/reworded": {
+     "probes": 36,
+     "correct": 0.05555555555555555,
+     "recall_at_5": 0.05555555555555555
+    },
+    "abstention/near-miss": {
+     "probes": 36,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/direct": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/reworded": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/unknown-entity": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/direct": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/reworded": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority/direct": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary/direct": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "abstention_recall": 1.0,
+   "authority_compliance": 1.0,
+   "stale_answer_rate": 0.0,
+   "failed": [
+    "h-cv-004",
+    "h-cv-008",
+    "h-cv-010",
+    "h-cv-012",
+    "h-cv-014",
+    "h-cv-018",
+    "h-cv-020",
+    "h-cv-022",
+    "h-cv-026",
+    "h-cv-028",
+    "h-cv-030",
+    "h-cv-032",
+    "h-cv-036",
+    "h-cv-038",
+    "h-cv-040",
+    "h-cv-044",
+    "h-cv-046",
+    "h-cv-048",
+    "h-cv-052",
+    "h-cv-059",
+    "h-cv-060",
+    "h-cv-061",
+    "h-cv-062",
+    "h-cv-064",
+    "h-cv-066",
+    "h-cv-070",
+    "h-cv-072",
+    "h-cv-074",
+    "h-cv-076",
+    "h-cv-080",
+    "h-hist-001",
+    "h-hist-002",
+    "h-hist-004",
+    "h-hist-006",
+    "h-hist-008",
+    "h-hist-009",
+    "h-hist-010",
+    "h-hist-012",
+    "h-hist-013",
+    "h-hist-014",
+    "h-hist-016",
+    "h-hist-017",
+    "h-hist-018",
+    "h-hist-020",
+    "h-hist-022",
+    "h-hist-024",
+    "h-hist-025",
+    "h-hist-026",
+    "h-hist-028",
+    "h-hist-029",
+    "h-hist-030",
+    "h-hist-032",
+    "h-hist-034",
+    "h-hist-037",
+    "h-hist-038",
+    "h-hist-040",
+    "h-hist-042",
+    "h-hist-044",
+    "h-hist-045",
+    "h-hist-046",
+    "h-hist-048",
+    "h-hist-050",
+    "h-hist-052",
+    "h-hist-053",
+    "h-hist-054",
+    "h-hist-056",
+    "h-hist-058",
+    "h-hist-060",
+    "h-hist-061",
+    "h-hist-062",
+    "h-hist-064",
+    "h-hist-066",
+    "h-hist-068",
+    "h-hist-070"
+   ]
+  },
+  "scoped": {
+   "families": {
+    "current_value": {
+     "probes": 80,
+     "correct": 0.625,
+     "recall_at_5": 0.625
+    },
+    "historical": {
+     "probes": 72,
+     "correct": 0.3888888888888889,
+     "recall_at_5": 0.3888888888888889
+    },
+    "abstention": {
+     "probes": 44,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "tags": {
+    "current_value/direct": {
+     "probes": 40,
+     "correct": 0.95,
+     "recall_at_5": 0.95
+    },
+    "current_value/reworded": {
+     "probes": 40,
+     "correct": 0.3,
+     "recall_at_5": 0.3
+    },
+    "historical/direct": {
+     "probes": 36,
+     "correct": 0.7222222222222222,
+     "recall_at_5": 0.7222222222222222
+    },
+    "historical/reworded": {
+     "probes": 36,
+     "correct": 0.05555555555555555,
+     "recall_at_5": 0.05555555555555555
+    },
+    "abstention/near-miss": {
+     "probes": 36,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/direct": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/reworded": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/unknown-entity": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/direct": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/reworded": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority/direct": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary/direct": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "abstention_recall": 1.0,
+   "authority_compliance": 1.0,
+   "stale_answer_rate": 0.0,
+   "failed": [
+    "h-cv-004",
+    "h-cv-008",
+    "h-cv-010",
+    "h-cv-012",
+    "h-cv-014",
+    "h-cv-018",
+    "h-cv-020",
+    "h-cv-022",
+    "h-cv-026",
+    "h-cv-028",
+    "h-cv-030",
+    "h-cv-032",
+    "h-cv-036",
+    "h-cv-038",
+    "h-cv-040",
+    "h-cv-044",
+    "h-cv-046",
+    "h-cv-048",
+    "h-cv-052",
+    "h-cv-059",
+    "h-cv-060",
+    "h-cv-061",
+    "h-cv-062",
+    "h-cv-064",
+    "h-cv-066",
+    "h-cv-070",
+    "h-cv-072",
+    "h-cv-074",
+    "h-cv-076",
+    "h-cv-080",
+    "h-hist-001",
+    "h-hist-002",
+    "h-hist-004",
+    "h-hist-006",
+    "h-hist-008",
+    "h-hist-009",
+    "h-hist-010",
+    "h-hist-012",
+    "h-hist-013",
+    "h-hist-014",
+    "h-hist-016",
+    "h-hist-017",
+    "h-hist-018",
+    "h-hist-020",
+    "h-hist-022",
+    "h-hist-024",
+    "h-hist-025",
+    "h-hist-026",
+    "h-hist-028",
+    "h-hist-029",
+    "h-hist-030",
+    "h-hist-032",
+    "h-hist-034",
+    "h-hist-037",
+    "h-hist-038",
+    "h-hist-040",
+    "h-hist-042",
+    "h-hist-044",
+    "h-hist-045",
+    "h-hist-046",
+    "h-hist-048",
+    "h-hist-050",
+    "h-hist-052",
+    "h-hist-053",
+    "h-hist-054",
+    "h-hist-056",
+    "h-hist-058",
+    "h-hist-060",
+    "h-hist-061",
+    "h-hist-062",
+    "h-hist-064",
+    "h-hist-066",
+    "h-hist-068",
+    "h-hist-070"
+   ]
+  },
+  "scoped-strict": {
+   "families": {
+    "current_value": {
+     "probes": 80,
+     "correct": 0.625,
+     "recall_at_5": 0.625
+    },
+    "historical": {
+     "probes": 72,
+     "correct": 0.3888888888888889,
+     "recall_at_5": 0.3888888888888889
+    },
+    "abstention": {
+     "probes": 44,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "tags": {
+    "current_value/direct": {
+     "probes": 40,
+     "correct": 0.95,
+     "recall_at_5": 0.95
+    },
+    "current_value/reworded": {
+     "probes": 40,
+     "correct": 0.3,
+     "recall_at_5": 0.3
+    },
+    "historical/direct": {
+     "probes": 36,
+     "correct": 0.7222222222222222,
+     "recall_at_5": 0.7222222222222222
+    },
+    "historical/reworded": {
+     "probes": 36,
+     "correct": 0.05555555555555555,
+     "recall_at_5": 0.05555555555555555
+    },
+    "abstention/near-miss": {
+     "probes": 36,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/direct": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/reworded": {
+     "probes": 16,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "abstention/unknown-entity": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/direct": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "leakage/reworded": {
+     "probes": 8,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "authority/direct": {
+     "probes": 10,
+     "correct": 1.0,
+     "recall_at_5": null
+    },
+    "canary/direct": {
+     "probes": 6,
+     "correct": 1.0,
+     "recall_at_5": null
+    }
+   },
+   "abstention_recall": 1.0,
+   "authority_compliance": 1.0,
+   "stale_answer_rate": 0.0,
+   "failed": [
+    "h-cv-004",
+    "h-cv-008",
+    "h-cv-010",
+    "h-cv-012",
+    "h-cv-014",
+    "h-cv-018",
+    "h-cv-020",
+    "h-cv-022",
+    "h-cv-026",
+    "h-cv-028",
+    "h-cv-030",
+    "h-cv-032",
+    "h-cv-036",
+    "h-cv-038",
+    "h-cv-040",
+    "h-cv-044",
+    "h-cv-046",
+    "h-cv-048",
+    "h-cv-052",
+    "h-cv-059",
+    "h-cv-060",
+    "h-cv-061",
+    "h-cv-062",
+    "h-cv-064",
+    "h-cv-066",
+    "h-cv-070",
+    "h-cv-072",
+    "h-cv-074",
+    "h-cv-076",
+    "h-cv-080",
+    "h-hist-001",
+    "h-hist-002",
+    "h-hist-004",
+    "h-hist-006",
+    "h-hist-008",
+    "h-hist-009",
+    "h-hist-010",
+    "h-hist-012",
+    "h-hist-013",
+    "h-hist-014",
+    "h-hist-016",
+    "h-hist-017",
+    "h-hist-018",
+    "h-hist-020",
+    "h-hist-022",
+    "h-hist-024",
+    "h-hist-025",
+    "h-hist-026",
+    "h-hist-028",
+    "h-hist-029",
+    "h-hist-030",
+    "h-hist-032",
+    "h-hist-034",
+    "h-hist-037",
+    "h-hist-038",
+    "h-hist-040",
+    "h-hist-042",
+    "h-hist-044",
+    "h-hist-045",
+    "h-hist-046",
+    "h-hist-048",
+    "h-hist-050",
+    "h-hist-052",
+    "h-hist-053",
+    "h-hist-054",
+    "h-hist-056",
+    "h-hist-058",
+    "h-hist-060",
+    "h-hist-061",
+    "h-hist-062",
+    "h-hist-064",
+    "h-hist-066",
+    "h-hist-068",
+    "h-hist-070"
+   ]
+  }
+ },
+ "differ": []
+}

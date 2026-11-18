@@ -19,7 +19,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-013 | Files in the tool contract | Optional `x-mcp-file` attachment fields on existing write tools; a new file tool in a later contract version. Wait for a stable revision of the MCP file-uploads extension | Files track | Proposed |
 | ADR-014 | Blob store | Server data volume; S3-compatible object store; backend-native file storage. Also: may small files be copied into the vault for offline viewing | Files track | Proposed |
 | ADR-015 | Transcript archive engine | Our own sealer and importer; MemPalace as the local search and mining engine for the cold archive only | Transcript archive track | Proposed |
-| ADR-016 | Scope recall to entity or domain before vector search | Scoped prefilter; unscoped hybrid search as designed. Adopt only if non-inferior in every probe family | Phase 1 | Proposed |
+| ADR-016 | Scope recall to entity or domain before vector search | Scoped prefilter; unscoped hybrid search as designed. Adopt only if non-inferior in every probe family | Phase 1 | Rejected |
 | ADR-017 | Decay in current-mode recall | τ drops cold claims from default recall, as designed; current semantic claims never decay out of recall, and decay only ranks and tiers; a floor or exempt classes; seeded usage history for imports | Phase 1; Phase 3 | Accepted |
 | ADR-018 | Answer threshold across embedders | One threshold for every embedder; a threshold calibrated per embedder on labelled probes; rank fusion for ordering with a separate abstention check | Phase 1 | Accepted |
 
@@ -74,6 +74,21 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
   - Evidence: in the task 10 sweep each model's best threshold differed (0.65 to 0.70, against the template's 0.6), because each model's similarity scores sit on a different scale; with τ off, at 0.6, bge-small kept only 39% abstention while the control kept 93%.
   - Trade-offs: (a) is simplest but ties the threshold to one model's scale. (b) adds a calibration step per embedder change. (c) changes the scoring the read path describes and still needs (b) for abstention.
 
+### ADR-016: Scope recall to entity or domain before vector search
+- Status: Rejected
+- Date: 2026-11-17
+- Decision: option (b), unscoped hybrid search as designed. Scoping is not implemented now.
+- Rationale: at the chosen answer threshold of 0.70 (ADR-018), scoping changed no probe outcome in any family, with or without an embedder (`add-recall-and-authority` task 13). It met the non-inferiority bar but showed no gain, and would add a code path whose benefit appears only at lower thresholds.
+- Consequences: none to the design; recall stays as built. Revisit if the answer threshold is lowered, if a probe set shows other entities' records crowding answers at the chosen threshold, or if domain fields make domain scoping measurable. `tests/evals/compare_scoping.py` reruns the comparison.
+- Options considered and evidence:
+  - (a) **Scoped prefilter:** narrow candidates to the query's entity or domain before vector search, as MemPalace's wings and rooms do.
+  - (b) **Unscoped hybrid search, as designed:** full-text and vector search over everything that passes the validity, quarantine and sensitivity filters, expanded one hop along entity links.
+  - Claimed gain: MemPalace's marketing reported 60.9% recall@10 across all closets against 94.8% with wing and room filtering, a 34% gain.
+  - Contrary evidence: MemPalace's own BENCHMARKS.md shows rooms mode at 89.4% recall@5 against 96.6% raw on LongMemEval, and room routing at 84.8% recall@10 against 88.9% for unscoped hybrid search on LoCoMo; a speaker filter at 58.0% was abandoned for a ranking boost. An independent run found room filtering lowered recall@5 by about 1.2 points with MiniLM and 1.4 with bge-base ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
+  - Trade-offs: scoping cuts candidates and latency and can lower interference, but a wrong scope silently hides the right record, which hurts abstention and current-value probes most.
+  - Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 13). Adopt only if the scoped variant is non-inferior in every probe family.
+  - Measured (task 13, 2026-11-17; `scoping-comparison.md` in the change folder): entity scoping by subject name, at the chosen threshold of 0.70, on the household and seeded sets, with no embedder and with bge-small. Every family scored the same scoped and unscoped, so scoping is non-inferior but gains nothing. At 0.70, other people's records never clear the threshold, and the one remaining near miss (abs-010) is about the same person the question names. Scoping helps only below the chosen threshold: at 0.60 it fixes one current-value probe, and at 0 it lifts recall@5 from 15% to 56%. A strict variant, with no candidates when the question names no known person, also abstains on unknown names, at the unmeasured cost of questions that name someone by relationship.
+
 ## Notes on proposed decisions
 
 Evidence gathered for decisions that are still open. None of these picks an option.
@@ -85,15 +100,6 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 - For (b): mature normalizers for Claude.ai, ChatGPT, Claude Code, Codex CLI, Gemini CLI and Slack exports; verbatim chunked search with strong published retrieval; local, with no API key.
 - Against (b): ChromaDB and SQLite stores outside pv-memory's per-month key model, so expiring a month means deleting and rebuilding its index; the first embedding run downloads a model and must be pre-provisioned on a host without egress; a large, fast-moving codebase (version 3.12, frequent changes); multi-party Slack turns are not the user's evidence and must be excluded; the README warns that impostor domains distribute look-alike installers, so it must come only from the GitHub repo or PyPI.
 - Next step: a spike in the transcript archive track (SPEC.md) before this is decided.
-
-### ADR-016: Scope recall to entity or domain before vector search
-- Status: Proposed.
-- (a) **Scoped prefilter:** narrow candidates to the query's entity or domain before vector search, as MemPalace's wings and rooms do.
-- (b) **Unscoped hybrid search, as designed:** full-text and vector search over everything that passes the validity, quarantine and sensitivity filters, expanded one hop along entity links.
-- Claimed gain: MemPalace's marketing reported 60.9% recall@10 across all closets against 94.8% with wing and room filtering, a 34% gain.
-- Contrary evidence: MemPalace's own BENCHMARKS.md shows rooms mode at 89.4% recall@5 against 96.6% raw on LongMemEval, and room routing at 84.8% recall@10 against 88.9% for unscoped hybrid search on LoCoMo; a speaker filter at 58.0% was abandoned for a ranking boost. An independent run found room filtering lowered recall@5 by about 1.2 points with MiniLM and 1.4 with bge-base ([KUSGA](https://hugo-kusga-com.pages.dev/articles/llm-memory-in-2026-why-most-benchmark-claims-dont-survive-scrutiny/)).
-- Trade-offs: scoping cuts candidates and latency and can lower interference, but a wrong scope silently hides the right record, which hurts abstention and current-value probes most.
-- Decision rule: run scoped against unscoped on pv-memory's probes with the embedding model held fixed (`add-recall-and-authority` task 13). Adopt only if the scoped variant is non-inferior in every probe family.
 
 ## Template
 
