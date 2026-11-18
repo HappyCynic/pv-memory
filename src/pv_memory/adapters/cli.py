@@ -68,7 +68,8 @@ def main(argv: list[str] | None = None) -> int:
         print(result.text)
         print(
             f"rev {result.rev} · {len(result.text)}/{result.max_chars} chars · "
-            f"{result.pins_included} pins included, {result.pins_dropped} dropped",
+            f"{result.pins_included} pins included, {result.pins_dropped} dropped"
+            + (f", {result.pins_lapsed} edited since approval" if result.pins_lapsed else ""),
             file=sys.stderr,
         )
         return 0 if result.fits else 1

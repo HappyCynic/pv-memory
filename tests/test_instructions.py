@@ -47,6 +47,20 @@ def test_instructions__pins_from_memory__filtered_by_read_labels():
     assert "Unlabeled pin" in render("reader", SCOPES, AUTHORITIES, pins).text
 
 
+def test_instructions__pins_from_memory__lapsed_pin_marked():
+    from pv_memory.core.approvals import approvable_text, content_rev
+
+    pin = {"id": "pin-01JB00000001", "type": "pinned", "statement": "Never book flights before 9 am",
+           "sensitivity": "general", "approved_by": "user"}
+    approved = {**pin, "approved_rev": content_rev(approvable_text(pin))}
+    edited = {**approved, "statement": "Never book flights before 10 am"}
+    result = render("writer", SCOPES, AUTHORITIES, [approved])
+    assert "- Never book flights before 9 am\n" in result.text + "\n" and result.pins_lapsed == 0
+    result = render("writer", SCOPES, AUTHORITIES, [edited])
+    assert "- Never book flights before 10 am (edited since the user approved it)" in result.text
+    assert result.pins_included == 1 and result.pins_lapsed == 1
+
+
 def test_instructions__pins_from_memory__dropped_when_over_budget():
     pins = [{"statement": f"Constraint number {i} " + "x" * 80, "sensitivity": "general"} for i in range(20)]
     result = render("tight", SCOPES, AUTHORITIES, pins)

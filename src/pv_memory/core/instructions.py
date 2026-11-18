@@ -12,11 +12,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from pv_memory.core.approvals import ApprovalState, record_approval
 from pv_memory.core.preflight import open_checked, usable_records
 from pv_memory.storage.port import Store
 
 DEFAULT_MAX_CHARS = 1500
 PIN_DEFAULT_SENSITIVITY = "personal"
+LAPSED_MARK = " (edited since the user approved it)"
 WRITE_MODES = ("direct", "proposal", "quarantine")
 
 
@@ -27,6 +29,7 @@ class Instructions:
     max_chars: int
     pins_included: int
     pins_dropped: int
+    pins_lapsed: int = 0  # included pins edited since the user approved them, marked in the text
 
     @property
     def rev(self) -> str:
@@ -96,7 +99,8 @@ def render(
     connector: str = "pv-memory",
 ) -> Instructions:
     """Compose a client's instructions. Pins the client may not read are never included;
-    pins that do not fit the budget are dropped and counted."""
+    pins that do not fit the budget are dropped and counted. A pin edited since the user approved it is
+    included and marked, as recall marks it, until memory_verdict can re-approve it (Phase 2)."""
     clients = scopes.get("clients") or {}
     if client not in clients:
         raise KeyError(f"no scope for client {client!r} in scopes config; known clients: {', '.join(clients)}")
@@ -108,19 +112,21 @@ def render(
     text = "\n".join(lines)
 
     readable = [p for p in pins if p.get("sensitivity", PIN_DEFAULT_SENSITIVITY) in labels and p.get("statement")]
-    included = 0
+    included = lapsed = 0
     if readable:
         header = "\nStanding constraints from pinned memory:"
         candidate = text + header
         for pin in readable:
-            line = f"\n- {pin['statement']}"
+            stale = record_approval(pin) is ApprovalState.LAPSED
+            line = f"\n- {pin['statement']}" + (LAPSED_MARK if stale else "")
             if len(candidate) + len(line) > max_chars:
                 break
             candidate += line
             included += 1
+            lapsed += stale
         if included:
             text = candidate
-    return Instructions(client, text, max_chars, included, len(readable) - included)
+    return Instructions(client, text, max_chars, included, len(readable) - included, lapsed)
 
 
 def for_store(store: Store, client: str, connector: str = "pv-memory") -> Instructions:
