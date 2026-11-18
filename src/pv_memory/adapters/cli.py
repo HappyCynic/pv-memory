@@ -21,7 +21,21 @@ def main(argv: list[str] | None = None) -> int:
     instr.add_argument("--client", required=True, help="Client name from the scopes config")
     instr.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
     instr.add_argument("--connector", default="pv-memory", help="The connector name clients know the server by")
+    probes = sub.add_parser("probes", help="Run the eval probe set through recall and score each family")
+    probes.add_argument("probes", help="A probes.yaml file, or a system store holding evals/probes.yaml")
+    probes.add_argument("--core", required=True, help="Location of the core store (its configs, or with --live its records)")
+    probes.add_argument("--live", action="store_true", help="Recall over the core store's records instead of the seeds")
+    probes.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
+    probes.add_argument("--embedder", default=None, help="Embedder (default: PV_MEMORY_EMBEDDER, else none)")
+    probes.add_argument("--model", default=None, help="Embedding model (default: PV_MEMORY_EMBED_MODEL, else the "
+                                                      "embedder's default)")
     args = parser.parse_args(argv)
+    if args.cmd == "probes":
+        from pv_memory.core.probes import run_paths
+
+        report = run_paths(args.probes, args.core, args.backend, args.live, args.embedder, args.model)
+        print(report.to_text())
+        return 0 if all(o.correct for o in report.outcomes) else 1
     if args.cmd == "serve":
         from pv_memory.adapters.mcp_server import main as serve
 
@@ -54,7 +68,8 @@ def main(argv: list[str] | None = None) -> int:
         print(result.text)
         print(
             f"rev {result.rev} · {len(result.text)}/{result.max_chars} chars · "
-            f"{result.pins_included} pins included, {result.pins_dropped} dropped",
+            f"{result.pins_included} pins included, {result.pins_dropped} dropped"
+            + (f", {result.pins_lapsed} edited since approval" if result.pins_lapsed else ""),
             file=sys.stderr,
         )
         return 0 if result.fits else 1

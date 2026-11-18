@@ -35,17 +35,20 @@ def test_core_architecture__thin_front_ends__detector_catches_violation(tmp_path
 
 
 def _backend_imports(path: Path) -> list[str]:
-    """Imports that would tie core to one backend: a backend package or a native-format parser."""
+    """Imports that would tie core to one backend or embedder runtime: a backend package, an embedder module or a
+    native-format parser."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     mods = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
     mods += [n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
-    return [m for m in mods if m.startswith("pv_memory.storage.backends.") or m.split(".")[0] in FORBIDDEN_IMPORTS]
+    return [m for m in mods if m.startswith(("pv_memory.storage.backends.", "pv_memory.storage.embedders."))
+            or m.split(".")[0] in FORBIDDEN_IMPORTS]
 
 
 def test_storage_port__backend_neutral_core__detector_catches_yaml(tmp_path):
     bad = tmp_path / "bad.py"
-    bad.write_text("import yaml\nfrom pv_memory.storage.backends.obsidian import codec\n")
-    assert _backend_imports(bad) == ["yaml", "pv_memory.storage.backends.obsidian"]
+    bad.write_text("import yaml\nfrom pv_memory.storage.backends.obsidian import codec\n"
+                   "from pv_memory.storage.embedders.fastembed import FastembedEmbedder\n")
+    assert _backend_imports(bad) == ["yaml", "pv_memory.storage.backends.obsidian", "pv_memory.storage.embedders.fastembed"]
 
 
 def test_storage_port__backend_neutral_core__core_imports_no_backend_package():

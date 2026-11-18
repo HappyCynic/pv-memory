@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pv_memory.core import indexing
 from pv_memory.storage.backends import open_store
+from pv_memory.storage.embedders import open_embedder
 from pv_memory.storage.index import Index, default_location
 from pv_memory.storage.port import Store
 
@@ -39,7 +40,7 @@ class Watch:
     def __init__(self, kind: str | None, locations: Sequence[str | Path], index: Index | None = None):
         self.stores = [(str(location), open_store(kind, location)) for location in locations]
         self.index_location = default_location() if index is None else "(given)"
-        self.index = index if index is not None else Index(self.index_location)
+        self.index = index if index is not None else Index(self.index_location, open_embedder())
 
     def poll(self, now: float | None = None) -> list[tuple[str, Lag]]:
         return [(location, lag) for location, store in self.stores for lag in sync_once(store, now)]

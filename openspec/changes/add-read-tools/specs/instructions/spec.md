@@ -31,7 +31,7 @@ THE SYSTEM SHALL generate each client's account-level instructions from that cli
 - Proof: `test_instructions__generated_from_config__template_vault_fits_every_client`
 
 ### Requirement: Pins from memory
-THE SYSTEM SHALL add pinned records as standing constraints only when the client's read labels allow their sensitivity, treating an unlabeled pin as personal, and SHALL drop and count pins that do not fit the client's character budget.
+THE SYSTEM SHALL add pinned records as standing constraints only when the client's read labels allow their sensitivity, treating an unlabeled pin as personal, and SHALL drop and count pins that do not fit the client's character budget. WHEN a pin's `approved_rev` no longer matches its content, THE SYSTEM SHALL include it marked as edited since the user approved it, and count it, as recall flags it.
 
 #### Scenario: Filtered by read labels
 - **GIVEN** pins labelled general and health, and one unlabeled pin
@@ -43,6 +43,11 @@ THE SYSTEM SHALL add pinned records as standing constraints only when the client
 - **WHEN** twenty readable pins exceed the budget
 - **THEN** the text still fits, and included plus dropped equals twenty
 - Proof: `test_instructions__pins_from_memory__dropped_when_over_budget`
+
+#### Scenario: Lapsed pin marked
+- **WHEN** instructions are generated with an approved pin, and again after its statement is edited
+- **THEN** the first shows the pin unmarked, and the second shows the edited statement marked "(edited since the user approved it)" and counts one lapsed pin
+- Proof: `test_instructions__pins_from_memory__lapsed_pin_marked`
 
 ### Requirement: Revision and surfaces
 THE SYSTEM SHALL label generated instructions with a content revision, and serve the same text and revision from the CLI and the `memory://instructions/{client}` resource.

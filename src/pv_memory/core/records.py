@@ -7,7 +7,9 @@ project ships and are called only by the test suite.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
+from datetime import UTC, date, datetime
 from functools import cache
 from typing import Any
 
@@ -15,6 +17,7 @@ from jsonschema import Draft202012Validator
 
 from pv_memory.core.contract import schemas_dir
 from pv_memory.core.scrubber import find_secrets
+from pv_memory.core.types import DEFAULT_SENSITIVITY, MEMORY_TYPE_OF_RECORD, MemoryType, Sensitivity
 from pv_memory.storage.port import record_type_of
 
 SUPPORTED_SCHEMAS = frozenset({1})
@@ -93,6 +96,77 @@ def link_fields(record_type: str) -> frozenset[str]:
     return frozenset(name for name, spec in props.items() if is_id(spec) or name in _ID_FIELDS)
 
 
+# Per-type rules for the seven memory types (design: Typed memory model).
+
+def memory_type_of(record: Mapping[str, Any]) -> MemoryType | None:
+    """The memory type a stored record belongs to, or None for items that are not memory (notes, config,
+    attachments). Working memory is never stored, so no record maps to it."""
+    return MEMORY_TYPE_OF_RECORD.get(record_type_of(record) or "")
+
+
+def sensitivity_of(record: Mapping[str, Any]) -> Sensitivity:
+    value = record.get("sensitivity")
+    return Sensitivity(value) if isinstance(value, str) and value in Sensitivity.__members__.values() \
+        else DEFAULT_SENSITIVITY
+
+
+def as_date(value: Any) -> date | None:
+    """A date field as a date, whether the codec gave a date, a datetime or an ISO string."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def as_datetime(value: Any) -> datetime | None:
+    """A timestamp field as an aware datetime (UTC when it carries no zone); a bare date is its midnight."""
+    if isinstance(value, datetime):
+        moment = value
+    elif isinstance(value, date):
+        moment = datetime(value.year, value.month, value.day)
+    elif isinstance(value, str) and value:
+        try:
+            moment = datetime.fromisoformat(value.replace(" ", "T", 1) if len(value) > 10 else value)
+        except ValueError:
+            return None
+    else:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def created_at(record: Mapping[str, Any]) -> datetime | None:
+    """When a record came into memory: the first use in its activation history."""
+    meta = record.get("metadata")
+    candidates = [record.get("recorded_at"), record.get("pinned_at"), record.get("date"),
+                  meta.get("approved_at") if isinstance(meta, Mapping) else None, record.get("gist_fetched_at")]
+    return next((moment for c in candidates if (moment := as_datetime(c)) is not None), None)
+
+
+def statement_of(record: Mapping[str, Any]) -> str:
+    """The one line recall shows for a record."""
+    kind = memory_type_of(record)
+    if kind is MemoryType.REFERENCE:
+        label, gist = record.get("label") or "", record.get("gist") or ""
+        return f"{label}: {gist}" if gist else str(label)
+    if kind is MemoryType.PROCEDURAL:
+        return f"{record.get('name')}: {record.get('description')}"
+    return str(record.get("statement") or "")
+
+
+def type_policy(policies: Mapping[str, Any], kind: MemoryType) -> tuple[float | None, float | None]:
+    """(decay d, threshold tau) for a memory type from the policies config. None means the type does not decay
+    (pinned, reference) or has no threshold."""
+    entry = (policies.get("types") or {}).get(kind.value) or {}
+    d, tau = entry.get("decay_d"), entry.get("tau")
+    return (float(d) if d is not None else None, float(tau) if tau is not None else None)
+
+
 # Conformance rules: called by the test suite over templates, fixtures and skills/, never at runtime.
 
 def schema_errors(record: Mapping[str, Any]) -> list[str]:
@@ -110,12 +184,17 @@ def nested_keys(record: Mapping[str, Any], record_type: str) -> list[str]:
     return [k for k, v in record.items() if isinstance(v, dict) and k not in allowed]
 
 
+# Agent Skills names: groups of lowercase letters and digits joined by single hyphens (agentskills.io/specification).
+_SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
 def skill_problems(record: Mapping[str, Any], folder: str) -> list[str]:
     """Agent Skills format: a name matching its folder, a description, and the memory type in metadata."""
     problems = []
     name = record.get("name")
-    if not isinstance(name, str) or not name or len(name) > 64 or not all(c.islower() or c.isdigit() or c == "-" for c in name):
-        problems.append("name must be 1-64 lowercase letters, digits and hyphens")
+    if not isinstance(name, str) or len(name) > 64 or not _SKILL_NAME.fullmatch(name):
+        problems.append("name must be 1-64 lowercase letters and digits joined by single hyphens, with no hyphen "
+                        "at either end")
     elif name != folder:
         problems.append(f"name {name!r} does not match its folder {folder!r}")
     if not record.get("description"):

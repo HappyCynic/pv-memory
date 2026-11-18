@@ -30,8 +30,18 @@ def claim_text(body: str = "Jane works at Acme Corp.\n", **fields: str | None) -
 
 
 @pytest.fixture(autouse=True)
+def _git_config_isolated(monkeypatch, tmp_path_factory):
+    """Tests never read the developer's git config, so a signing setup (commit.gpgsign with a key agent that
+    prompts) cannot stall the commits the sync-mode tests make."""
+    empty = tmp_path_factory.getbasetemp() / "gitconfig"
+    empty.touch()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+@pytest.fixture(autouse=True)
 def _index_in_memory(monkeypatch):
-    """Tests never write an index to a deployment's data directory."""
+    """Tests never write an index or journal to a deployment's data directory."""
     monkeypatch.delenv("PV_MEMORY_INDEX", raising=False)
     monkeypatch.delenv("PV_MEMORY_DATA_DIR", raising=False)
 
@@ -137,3 +147,21 @@ def synced_vault(tmp_path: Path, monkeypatch):
         return SyncedVault(tmp_path, mode, monkeypatch, notes or {})
 
     return make
+
+
+def note_text(fields: dict, body: str = "") -> str:
+    """Any record as an Obsidian note with flat frontmatter."""
+    return "---\n" + "\n".join(f"{k}: {v}" for k, v in fields.items() if v is not None) + "\n---\n" + body
+
+
+def memory_for(root: Path, episodes: Path | None = None):
+    """Core's view of a files-mode vault: indexed in memory, with a fresh journal."""
+    from pv_memory.core import indexing
+    from pv_memory.core.recall import Memory
+    from pv_memory.storage.backends import open_store
+    from pv_memory.storage.index import Index
+    from pv_memory.storage.journal import Journal
+
+    index = Index()
+    indexing.rebuild(index, root.name, open_store(None, root))
+    return Memory(index, Journal(), store=root.name, episodes=open_store(None, episodes) if episodes else None)

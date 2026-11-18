@@ -1,0 +1,129 @@
+{
+ "embedder": "fastembed",
+ "model": "BAAI/bge-base-en-v1.5",
+ "semantic_tau": -99.0,
+ "questions": 500,
+ "sessions": 19195,
+ "skipped": {
+  "secret": 44
+ },
+ "embed_seconds": 2246.9,
+ "retrieval": {
+  "vector": {
+   "questions": 470,
+   "recall_any_at_5": 0.951,
+   "recall_all_at_5": 0.845
+  },
+  "fulltext": {
+   "questions": 470,
+   "recall_any_at_5": 0.974,
+   "recall_all_at_5": 0.86
+  }
+ },
+ "pipeline": {
+  "0.0": {
+   "evidence_in_top_5": 0.613,
+   "answered": 1.0,
+   "abstention_recall": 0.0,
+   "by_type": {
+    "knowledge-update": 0.75,
+    "multi-session": 0.479,
+    "single-session-assistant": 0.286,
+    "single-session-preference": 0.3,
+    "single-session-user": 0.516,
+    "temporal-reasoning": 0.929
+   }
+  },
+  "0.5": {
+   "evidence_in_top_5": 0.906,
+   "answered": 0.955,
+   "abstention_recall": 0.3,
+   "by_type": {
+    "knowledge-update": 0.972,
+    "multi-session": 0.95,
+    "single-session-assistant": 0.875,
+    "single-session-preference": 0.867,
+    "single-session-user": 0.938,
+    "temporal-reasoning": 0.835
+   }
+  },
+  "0.55": {
+   "evidence_in_top_5": 0.86,
+   "answered": 0.902,
+   "abstention_recall": 0.5,
+   "by_type": {
+    "knowledge-update": 0.944,
+    "multi-session": 0.893,
+    "single-session-assistant": 1.0,
+    "single-session-preference": 0.633,
+    "single-session-user": 0.906,
+    "temporal-reasoning": 0.748
+   }
+  },
+  "0.6": {
+   "evidence_in_top_5": 0.791,
+   "answered": 0.826,
+   "abstention_recall": 0.533,
+   "by_type": {
+    "knowledge-update": 0.917,
+    "multi-session": 0.785,
+    "single-session-assistant": 0.982,
+    "single-session-preference": 0.5,
+    "single-session-user": 0.875,
+    "temporal-reasoning": 0.669
+   }
+  },
+  "0.65": {
+   "evidence_in_top_5": 0.713,
+   "answered": 0.749,
+   "abstention_recall": 0.6,
+   "by_type": {
+    "knowledge-update": 0.889,
+    "multi-session": 0.678,
+    "single-session-assistant": 0.982,
+    "single-session-preference": 0.333,
+    "single-session-user": 0.828,
+    "temporal-reasoning": 0.559
+   }
+  },
+  "0.7": {
+   "evidence_in_top_5": 0.626,
+   "answered": 0.668,
+   "abstention_recall": 0.633,
+   "by_type": {
+    "knowledge-update": 0.847,
+    "multi-session": 0.545,
+    "single-session-assistant": 0.857,
+    "single-session-preference": 0.267,
+    "single-session-user": 0.828,
+    "temporal-reasoning": 0.457
+   }
+  },
+  "0.75": {
+   "evidence_in_top_5": 0.526,
+   "answered": 0.562,
+   "abstention_recall": 0.667,
+   "by_type": {
+    "knowledge-update": 0.819,
+    "multi-session": 0.446,
+    "single-session-assistant": 0.518,
+    "single-session-preference": 0.167,
+    "single-session-user": 0.828,
+    "temporal-reasoning": 0.37
+   }
+  },
+  "0.8": {
+   "evidence_in_top_5": 0.406,
+   "answered": 0.43,
+   "abstention_recall": 0.7,
+   "by_type": {
+    "knowledge-update": 0.778,
+    "multi-session": 0.298,
+    "single-session-assistant": 0.232,
+    "single-session-preference": 0.167,
+    "single-session-user": 0.672,
+    "temporal-reasoning": 0.299
+   }
+  }
+ }
+}

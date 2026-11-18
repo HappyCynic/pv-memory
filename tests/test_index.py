@@ -83,3 +83,39 @@ def test_index__secrets_never_indexed__key_in_a_user_edit(sync, synced_vault, ca
     assert watch.index.match("server", "deploy") == []
     (warning,) = [r.getMessage() for r in caplog.records if "left" in r.getMessage()]
     assert CLAIM_ID in warning and "secret" in warning and key not in warning
+
+
+def test_index__rebuildable__old_schema_dropped(tmp_path):
+    path = tmp_path / "index.sqlite"
+    old = Index(path)
+    old.set_cursor("mem-core", "abc123")
+    old.db.execute("PRAGMA user_version = 1")
+    old.db.commit()
+    old.close()
+    reopened = Index(path)
+    assert reopened.cursor("mem-core") is None  # no cursor, so the next pass rebuilds the store in full
+
+
+SKILL = "20-procedural/boat-checklist/SKILL.md"
+SKILL_TEXT = ("---\nname: boat-checklist\ndescription: How to prepare the sailboat\nmetadata:\n  pv_type: procedural\n"
+              "  version: '1.0'\n  status: proposed\n---\n1. Check the bilge pump.\n")
+
+
+@pytest.mark.parametrize("sync", SYNC_MODES)
+def test_index__skills_keyed_by_name__added_and_deleted(sync, synced_vault):
+    vault = synced_vault(sync, {OLD: claim_text()})
+    watch = Watch(None, [vault.root], Index())
+    watcher.poll(watch)
+    assert watch.index.get("server", "boat-checklist") is None
+
+    vault.write(SKILL, SKILL_TEXT)
+    vault.push()
+    watcher.poll(watch)
+    row = watch.index.get("server", "boat-checklist")
+    assert row is not None and row.item.record_type == "procedural" and "bilge pump" in row.item.text
+    assert vault.store().get("boat-checklist")[0]["name"] == "boat-checklist"
+
+    vault.delete(SKILL)
+    vault.push()
+    watcher.poll(watch)
+    assert watch.index.get("server", "boat-checklist") is None

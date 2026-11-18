@@ -54,6 +54,13 @@
               },
               "notes": {
                 "type": "string"
+              },
+              "keywords": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Words that put a recall query in this domain, besides the domain's own name."
               }
             }
           }
@@ -176,6 +183,24 @@
             },
             "dormant_after_days": {
               "type": "integer"
+            },
+            "answer_threshold": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Least relevance an item needs for recall to answer; when none clears it, recall abstains."
+            },
+            "candidate_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Most candidates recall scores per query, after one-hop entity expansion."
+            },
+            "stable_predicates": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Predicates whose current claims recall keeps before others when the token budget overflows (ADR-017)."
             }
           }
         },

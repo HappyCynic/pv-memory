@@ -25,6 +25,7 @@ from pv_memory.storage.port import (
     CursorExpired,
     Entry,
     RecordNotFound,
+    record_id_of,
     record_type_of,
 )
 
@@ -89,7 +90,7 @@ class ObsidianStore:
 
     def get(self, record_id: str) -> tuple[dict[str, Any], str]:
         for entry in self.entries():
-            if entry.record is not None and entry.record.get("id") == record_id and entry.revision:
+            if entry.record is not None and record_id_of(entry.record) == record_id and entry.revision:
                 return entry.record, entry.revision
         raise RecordNotFound(record_id)
 
@@ -110,15 +111,16 @@ class ObsidianStore:
             raise CursorExpired(f"commit {since} is not in the clone; read the store in full") from e
         changes: list[Change] = []
         problems: list[Entry] = []
+        configs: list[str] = []
         for status, location, old in diff:
             if status == "D":
                 entry = _entry(location, old or b"")
-                if entry.record is not None and isinstance(entry.record.get("id"), str):
-                    changes.append(Change(entry.record["id"], None, None))
+                if entry.record is not None and (record_id := record_id_of(entry.record)):
+                    changes.append(Change(record_id, None, None))
                 continue
             entry = _entry(location, (self.vault.root / location).read_bytes())
-            _collect(entry, changes, problems)
-        return Changes(changes, head or since, problems)
+            _collect(entry, changes, problems, configs)
+        return Changes(changes, head or since, problems, configs)
 
     def _file_changes(self, since: str | None) -> Changes:
         """Files mode: the cursor is a snapshot of each note's modification time and record id."""
@@ -131,6 +133,7 @@ class ObsidianStore:
         now: dict[str, list[Any]] = {}
         changes: list[Change] = []
         problems: list[Entry] = []
+        configs: list[str] = []
         for path in self.vault.markdown_files():
             location = path.relative_to(self.vault.root).as_posix()
             mtime = path.stat().st_mtime_ns
@@ -139,14 +142,13 @@ class ObsidianStore:
                 now[location] = previous
                 continue
             entry = _entry(location, path.read_bytes())
-            record_id = entry.record.get("id") if entry.record is not None else None
-            now[location] = [mtime, record_id if isinstance(record_id, str) else None]
+            now[location] = [mtime, record_id_of(entry.record) if entry.record is not None else None]
             if since is not None:
-                _collect(entry, changes, problems)
+                _collect(entry, changes, problems, configs)
         for location, (_, record_id) in before.items():
             if location not in now and record_id:
                 changes.append(Change(record_id, None, None))
-        return Changes(changes, json.dumps(now, sort_keys=True, separators=(",", ":")), problems)
+        return Changes(changes, json.dumps(now, sort_keys=True, separators=(",", ":")), problems, configs)
 
     def records(self, record_type: str) -> Iterator[dict[str, Any]]:
         for entry in self.entries():
@@ -170,8 +172,10 @@ def _entry(location: str, data: bytes) -> Entry:
         return Entry(location, None, f"frontmatter could not be read: {type(e).__name__}", revision)
 
 
-def _collect(entry: Entry, changes: list[Change], problems: list[Entry]) -> None:
+def _collect(entry: Entry, changes: list[Change], problems: list[Entry], configs: list[str]) -> None:
     if entry.record is None:
         problems.append(entry)
-    elif isinstance(entry.record.get("id"), str) and entry.revision:
-        changes.append(Change(entry.record["id"], entry.record, entry.revision))
+    elif entry.record.get("type") == "system-config" and isinstance(entry.record.get("config"), str):
+        configs.append(entry.record["config"])
+    elif (record_id := record_id_of(entry.record)) and entry.revision:
+        changes.append(Change(record_id, entry.record, entry.revision))

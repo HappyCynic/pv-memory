@@ -39,12 +39,17 @@ THE SYSTEM SHALL never return quarantined items, suppressed items or items above
 - Proof: `test_recall__scope_exclusion__muse_cannot_read_family`
 
 ### Requirement: Abstention
-WHEN no candidate clears the answer threshold, THE SYSTEM SHALL return `abstained: true` and no items.
+WHEN no candidate clears the answer threshold, THE SYSTEM SHALL return `abstained: true` and no items. WHEN candidates clear the threshold but none fits the budget, THE SYSTEM SHALL NOT abstain: it returns no items, counts them in `left_out` and returns the overflow hint.
 
 #### Scenario: Unknown fact
 - **WHEN** a client asks for a fact never stored
 - **THEN** the result abstains
 - Proof: probes `abs-001` to `abs-010`
+
+#### Scenario: Left out is not abstained
+- **WHEN** the only match is larger than the budget, and then a client asks for a fact never stored
+- **THEN** the first result returns no items, does not abstain, counts one item left out and hints at memory_search, which returns the item; the second abstains with nothing left out and no hint
+- Proof: `test_recall__abstention__left_out_is_not_abstained`
 
 ### Requirement: Activation
 THE SYSTEM SHALL compute base-level activation with Petrov's hybrid approximation (k = 20, lags in days floored at 0.1), and it SHALL equal the exact ACT-R sum when n ≤ k.
@@ -68,12 +73,68 @@ THE SYSTEM SHALL journal every retrieval, but SHALL count it as a use only after
 - Proof: `test_recall__retrievals_not_uses__ignored_recall`
 
 ### Requirement: Budget
-THE SYSTEM SHALL keep recall output within the client's token budget (default 1,500) and report `budget_used_tokens`.
+THE SYSTEM SHALL fill the client's token budget (default 1,500) in activation order, with protected claims first, skipping any item too large for what is left and continuing with the next, and SHALL report `budget_used_tokens` and `left_out`. WHEN any item is left out, THE SYSTEM SHALL return an overflow hint telling the agent to narrow the question or use exhaustive search.
 
 #### Scenario: Budget respected
 - **WHEN** 40 claims qualify
 - **THEN** the returned items fit the budget, highest activation first
 - Proof: `test_recall__budget__budget_respected`
+
+#### Scenario: Overflow hinted
+- **WHEN** more items qualify than fit the budget
+- **THEN** the result reports how many were left out and carries an overflow hint naming both remedies
+- **AND WHEN** everything fits, no overflow hint is returned
+- Proof: `test_recall__budget__overflow_hinted`
+
+#### Scenario: Oversized item skipped
+- **WHEN** a protected claim larger than the budget matches, along with three small claims
+- **THEN** the three small claims are returned, the large one is counted as left out with an overflow hint, and the result does not abstain
+- Proof: `test_recall__budget__oversized_item_skipped`
+
+### Requirement: Volume-based forgetting
+WHEN recall runs in current mode, THE SYSTEM SHALL NOT exclude a current, in-window semantic or procedural record because its activation is below its type's τ, and SHALL exclude episodic records below their type's τ.
+
+#### Scenario: Cold fact returned
+- **GIVEN** a current semantic claim with no uses in years, whose activation is below the semantic τ
+- **WHEN** a client recalls it with a matching query in current mode
+- **THEN** it is returned
+- Proof: `test_recall__volume_based_forgetting__cold_fact_returned`
+
+#### Scenario: Cold procedure returned
+- **GIVEN** a procedural record whose activation is below the procedural τ
+- **WHEN** a client recalls it with a matching query in current mode
+- **THEN** it is returned
+- Proof: `test_recall__volume_based_forgetting__cold_procedure_returned`
+
+#### Scenario: Cold episode excluded
+- **GIVEN** an episode whose activation is below the episodic τ
+- **WHEN** a client recalls it with a matching query in current mode
+- **THEN** it is not returned, and historical mode still returns it
+- Proof: `test_recall__volume_based_forgetting__cold_episode_excluded`
+
+### Requirement: Protected classes
+THE SYSTEM SHALL place claims whose predicate is in the policies list `recall.stable_predicates`, and claims marked `core: true`, in the budget before all other items.
+
+#### Scenario: Kept on overflow
+- **GIVEN** a cold claim with a stable predicate, a cold claim marked core, and enough hotter matching claims to overflow the budget
+- **WHEN** a client recalls in current mode
+- **THEN** both protected claims are returned and hotter unprotected claims are the ones left out
+- Proof: `test_recall__protected_classes__kept_on_overflow`
+
+### Requirement: Exhaustive search
+WHEN exhaustive search is called, THE SYSTEM SHALL return every current, in-window match that clears the answer threshold, ordered by activation, with no token budget, no candidate limit and no τ filter, and SHALL still apply the validity, quarantine, scope and suppression filters.
+
+#### Scenario: Finds what recall left out
+- **GIVEN** a query whose matches overflow the recall budget
+- **WHEN** exhaustive search runs the same query
+- **THEN** it returns every match, including those recall left out
+- Proof: `test_recall__exhaustive_search__finds_left_out`
+
+#### Scenario: Filters still apply
+- **GIVEN** a superseded, a quarantined and an out-of-scope claim that match the query
+- **WHEN** exhaustive search runs in current mode
+- **THEN** none of them is returned
+- Proof: `test_recall__exhaustive_search__filters_still_apply`
 
 ### Requirement: Context bootstrap
 WHEN `memory_context` is called, THE SYSTEM SHALL return pinned items, hot claims for the topic, open handoffs, an authority summary, the pending review count and a server-minted handle.
@@ -103,3 +164,29 @@ WHEN `memory_why` is called with a claim id, THE SYSTEM SHALL return the chain f
 - **WHEN** a client asks why for a seeded claim
 - **THEN** each link in the chain is present or explicitly marked unknown
 - Proof: `test_recall__lineage__chain_for_seeded_claim`
+
+### Requirement: Approved procedures only
+WHEN recall considers a procedural record, THE SYSTEM SHALL return it only while its status is approved and its `approved_rev` matches the hash of its current content, checked in the read gate as `approval_current`, so proposed, retired and edited skills are never recalled; reverting a skill to the approved text SHALL restore its approval.
+
+#### Scenario: Approved skill recalled
+- **WHEN** a vault holds an approved skill whose `approved_rev` matches its content, and a question matches its description
+- **THEN** recall returns it, keyed by its `name`
+- Proof: `test_recall__approved_procedures__approved_skill_recalled`
+
+#### Scenario: Proposed skill withheld
+- **WHEN** the same skill is proposed, and then retired
+- **THEN** it is indexed, but recall abstains both times
+- Proof: `test_recall__approved_procedures__proposed_skill_withheld`
+
+#### Scenario: Edited skill withheld
+- **WHEN** an approved skill's body is edited after approval, and then reverted to the approved text
+- **THEN** recall abstains after the edit and returns the skill again after the revert
+- Proof: `test_recall__approved_procedures__edited_skill_withheld`
+
+### Requirement: Lapsed pins flagged
+WHEN a pinned item's `approved_rev` no longer matches its content, THE SYSTEM SHALL still return it in context bootstrap and recall, with `approval: lapsed` on the item, until the user can re-approve it (memory_verdict, Phase 2); a pin whose approval matches SHALL carry no approval field.
+
+#### Scenario: Lapsed pin flagged
+- **WHEN** a pin the user approved is edited in the vault
+- **THEN** context bootstrap and recall both return it with the edited text and `approval: lapsed`, where before the edit it carried no approval field
+- Proof: `test_recall__pinned_approvals__lapsed_pin_flagged`

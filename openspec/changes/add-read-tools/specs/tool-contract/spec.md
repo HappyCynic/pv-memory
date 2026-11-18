@@ -3,12 +3,38 @@
 ## ADDED Requirements
 
 ### Requirement: Complete v1 contract
-THE SYSTEM SHALL publish twelve tools in `schemas/tools.v1.json`, each with an input schema, a description that carries its usage rule, and annotations.
+THE SYSTEM SHALL publish thirteen tools in `schemas/tools.v1.json`, each with an input schema, a description that carries its usage rule, and annotations.
 
 #### Scenario: Contract shape
 - **WHEN** the contract file is loaded
-- **THEN** it lists exactly the twelve `memory_*` tools, read tools have `readOnlyHint: true`, and `memory_forget` has `destructiveHint: true`
+- **THEN** it lists exactly the thirteen `memory_*` tools, read tools have `readOnlyHint: true`, and `memory_forget` has `destructiveHint: true`
 - Proof: `test_tool_contract__complete_v1__contract_shape`
+
+### Requirement: Exhaustive search tool
+THE SYSTEM SHALL publish `memory_search`, a read-only tool over core's exhaustive search (ADR-017) that returns every current match over the answer threshold, with no token budget, candidate limit or decay, under the same read filters as `memory_recall`; its description SHALL warn that it can be slow and say when to use it.
+
+#### Scenario: Search tool described
+- **WHEN** the contract file is loaded
+- **THEN** `memory_search` has `readOnlyHint: true`, takes `query`, `types` and `handle` but not `budget_tokens`, and its description says it can be slow and names `overflow_hint`
+- Proof: `test_tool_contract__exhaustive_search__search_tool_described`
+
+#### Scenario: Finds what recall left out
+- **WHEN** a client calls `memory_recall` with a budget too small for every match, then `memory_search` with the same query
+- **THEN** `memory_search` returns every item `memory_recall` returned and as many more as it counted in `left_out`
+- Proof: `test_tool_contract__exhaustive_search__finds_what_recall_left_out`
+
+### Requirement: Recall result fields
+THE SYSTEM SHALL return core's results unchanged from `memory_recall` and `memory_context`, including the optional `overflow_hint` and a pin's `approval: "lapsed"`, with `abstained` true only when nothing clears the answer threshold, and both tools' descriptions SHALL say what those optional fields mean.
+
+#### Scenario: Optional fields pass through
+- **WHEN** a client calls `memory_recall` over a store whose only match is larger than the budget, and `memory_context` over a store with a pin edited since approval
+- **THEN** the first result has no items, `abstained: false`, `left_out: 1` and an `overflow_hint` (present only because something was left out); the second's pin carries `approval: "lapsed"`
+- Proof: `test_tool_contract__recall_results__optional_fields_pass_through`
+
+#### Scenario: Descriptions explain them
+- **WHEN** the contract file is loaded
+- **THEN** the `memory_recall` description names `overflow_hint` and `memory_search`, and both it and the `memory_context` description name `approval: lapsed`
+- Proof: `test_tool_contract__recall_results__descriptions_explain_fields`
 
 ### Requirement: Additive-only evolution
 Within v1, THE SYSTEM SHALL only add optional fields; removing or renaming a field, or making one required, fails the contract test.

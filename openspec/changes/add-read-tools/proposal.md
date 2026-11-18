@@ -6,7 +6,9 @@ Clients reach memory only through the MCP tool surface, and the contract freezes
 
 ## What Changes
 
-- Read tools `memory_context`, `memory_recall`, `memory_get`, `memory_why`, `memory_review` as thin calls into core; write tools return an agent-readable refusal until Phase 2
+- Read tools `memory_context`, `memory_recall`, `memory_search`, `memory_get`, `memory_why`, `memory_review` as thin calls into core; write tools return an agent-readable refusal until Phase 2
+- `memory_search`, the exhaustive search adopted in ADR-017: every current match, no budget, a description that warns it can be slow
+- Recall results as decided in `add-recall-and-authority`: an optional `overflow_hint` when items are left out, `abstained` only when nothing clears the answer threshold, and `approval: "lapsed"` on pins edited since approval, each explained in the tool descriptions
 - `memory_get` returns attachment metadata, never bytes, upload targets or URLs
 - The complete tools v1 contract in `schemas/tools.v1.json`, frozen at the end of this slice
 - Server instructions from the contract, and generated client instructions served by the `memory://instructions/{client}` resource as well as the CLI
@@ -27,11 +29,13 @@ Clients reach memory only through the MCP tool surface, and the contract freezes
 ## Dependencies
 
 - `add-recall-and-authority` archived first
-- Freezing the contract is an "ask before" step in CLAUDE.md: confirm with the user before task 4
+- Freezing the contract is an "ask before" step in CLAUDE.md: confirm with the user before task 5
+- The `memory_search` tool and the optional result fields were approved by the user with ADR-017 and the recall decisions of 2026-11-17; they enter the contract before it freezes
 
 ## Impact
 
 - Code: `adapters/mcp_server.py`, `core/instructions.py`, `schemas/tools.v1.json`, `tests/snapshots/`, `deploy/*`
+- Docs: the design doc's tool table and its tool count (twelve becomes thirteen)
 
 ## Gate
 

@@ -35,6 +35,13 @@ def record_type_of(record: Mapping[str, Any]) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def record_id_of(record: Mapping[str, Any]) -> str | None:
+    """A canonical record's key in its store. Agent Skills carry no `id`, so a procedural record is keyed by its
+    `name`, which the format requires to match its folder; every other record carries `id`."""
+    value = record.get("name") if record_type_of(record) == "procedural" else record.get("id")
+    return value if isinstance(value, str) and value else None
+
+
 class ConfigMissing(LookupError):
     """A named config the store must hold is absent. `location` is the backend's own description of where."""
 
@@ -82,11 +89,12 @@ class Change:
 @dataclass(frozen=True)
 class Changes:
     """What changed since a cursor, and the cursor to read from next. Items the backend could not
-    decode are reported in `problems`, not as changes."""
+    decode are reported in `problems`, not as changes; edited configs are named in `configs`."""
 
     changes: list[Change]
     cursor: str
     problems: list[Entry] = field(default_factory=list)
+    configs: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

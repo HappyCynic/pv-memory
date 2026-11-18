@@ -132,6 +132,10 @@
         "legal_hold": {
           "type": "boolean"
         },
+        "core": {
+          "type": "boolean",
+          "description": "Set by the user: recall keeps this claim before others when the token budget overflows (ADR-017)."
+        },
         "body": {
           "$ref": "#/$defs/body"
         },
@@ -453,10 +457,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "pattern": "^[a-z0-9-]{1,64}$"
+          "description": "Agent Skills name: lowercase letters and digits in groups joined by single hyphens, so no leading, trailing or consecutive hyphen; it must also match the skill's folder, which the conformance tests check.",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
         },
         "description": {
           "type": "string",
+          "minLength": 1,
           "maxLength": 1024
         },
         "metadata": {

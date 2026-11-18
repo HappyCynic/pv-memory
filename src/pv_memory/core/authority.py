@@ -1,0 +1,84 @@
+"""Authority hints: which domains another server masters, and what to tell a client that asks about one.
+
+The registry is the `authorities` config in the core store. Core reads it from the index, where the watcher
+caches it whenever the change feed reports an edit, so a new domain takes effect without a restart.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from pv_memory.core import text
+
+
+@dataclass(frozen=True)
+class Domain:
+    name: str
+    master: str
+    read_tools: tuple[str, ...]
+    memory_may_store: tuple[str, ...]
+    blocked_predicates: frozenset[str]
+    keywords: tuple[str, ...]
+    notes: str | None
+
+    def words(self) -> frozenset[str]:
+        """Stemmed words that put a query in this domain: its name and its keywords."""
+        return frozenset(w for phrase in (self.name, *self.keywords) for w in text.words(phrase))
+
+
+@dataclass(frozen=True)
+class Hint:
+    domain: str
+    server: str
+    reason: str
+    action: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"domain": self.domain, "server": self.server, "reason": self.reason, "action": self.action}
+
+
+class Registry:
+    def __init__(self, domains: Sequence[Domain]):
+        self.domains = tuple(domains)
+
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any] | None) -> Registry:
+        domains = []
+        for name, entry in sorted(((config or {}).get("domains") or {}).items()):
+            domains.append(Domain(
+                name=name,
+                master=str(entry["master"]),
+                read_tools=tuple(entry.get("read_tools") or ()),
+                memory_may_store=tuple(entry.get("memory_may_store") or ()),
+                blocked_predicates=frozenset(entry.get("blocked_predicates") or ()),
+                keywords=tuple(entry.get("keywords") or ()),
+                notes=entry.get("notes"),
+            ))
+        return cls(domains)
+
+    @property
+    def blocked_predicates(self) -> frozenset[str]:
+        return frozenset(p for d in self.domains for p in d.blocked_predicates)
+
+    def classify(self, query: str) -> list[Domain]:
+        """Domains the query falls in, by its words."""
+        asked = set(text.words(query))
+        return [d for d in self.domains if asked & d.words()]
+
+    def hints(self, query: str) -> list[Hint]:
+        return [hint(d) for d in self.classify(query)]
+
+    def summary(self) -> list[dict[str, Any]]:
+        """Each mastered domain and where to ask, for the context bootstrap."""
+        return [{"domain": d.name, "server": d.master, "read_tools": list(d.read_tools)} for d in self.domains]
+
+
+def hint(domain: Domain) -> Hint:
+    stored = ", ".join(domain.memory_may_store) or "nothing"
+    if domain.read_tools:
+        action = (f"Call {domain.master} ({', '.join(domain.read_tools)}) before answering; "
+                  f"memory holds {stored} only")
+    else:
+        action = domain.notes or f"{domain.master} has no MCP server; use the client's own integration"
+    return Hint(domain.name, domain.master, f"{domain.name} is mastered by {domain.master}", action)

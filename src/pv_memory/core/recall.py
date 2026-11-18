@@ -1,0 +1,463 @@
+"""Recall over the index: candidates, filters, scoring, thresholds, budget and abstention (design: Read path).
+
+Also the context bootstrap and lineage, as core functions the read tools wrap (add-read-tools), and the use
+signals that feed activation. Everything here reads the index and the journal; nothing writes a store.
+
+1. Domains the query falls in add authority hints.
+2. Candidates: full-text (BM25) and, with an embedder, vector search, expanded one hop along entity links.
+3. Filters: the read gate in the rules engine (validity window, quarantine, scope, suppression, mastered
+   predicates, and a current approval for procedures, so proposed, retired and edited skills are never recalled).
+   Validity windows come from the deterministic currency resolver, so a newer claim closes an older one even
+   before the reconciler writes its valid_to.
+4. Score: ACT-R activation, with relevance to the query as the similarity term.
+5. Thresholds and budget: the answer threshold, then the token budget, protected claims first and then highest
+   activation first; an item too large for what is left is skipped and the fill goes on. Current semantic and
+   procedural records are forgotten only by volume, when they do not fit (ADR-017); an episode below its type's tau
+   drops out in current mode and stays reachable by historical and as_of recall. Anything left out is counted and
+   hinted. Nothing over the answer threshold means an explicit abstention; matches left out only for size are not
+   one.
+6. Journal: every retrieval is logged; it counts as a use only after feedback or a citation.
+"""
+from __future__ import annotations
+
+import json
+import math
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Any
+
+from pv_memory.core import indexing, records, supersession, text
+from pv_memory.core.activation import activation, base_level
+from pv_memory.core.approvals import ApprovalState, record_approval
+from pv_memory.core.authority import Registry
+from pv_memory.core.rules import Refusal, read_engine
+from pv_memory.core.types import MemoryType, RecallMode, Review, Signal
+from pv_memory.storage.index import Index, Indexed
+from pv_memory.storage.journal import Journal
+from pv_memory.storage.port import Store
+
+# Starting values when the policies config leaves a recall setting out (design: Read path).
+DEFAULTS: Mapping[str, Any] = {
+    "budget_tokens": 1500, "bootstrap_budget_tokens": 200, "answer_threshold": 0.7, "candidate_limit": 100,
+    "beta_rel": 1.0, "beta_range": 0.3, "tau_range_days": 30.0, "beta_sal": 0.5, "s_max": 0.8, "beta_trust": 2.0,
+    "lag_floor_days": 0.1, "hybrid_k": 20, "hot_margin": 1.0, "stable_predicates": (),
+}
+# Types whose current records stay eligible however cold: only the budget forgets them (ADR-017).
+FORGET_BY_VOLUME = frozenset({MemoryType.SEMANTIC, MemoryType.PROCEDURAL})
+OVERFLOW_HINT = ("{n} more matching items did not fit the token budget. Ask a narrower question, or call "
+                 "memory_search for every match.")
+# Types recalled only with the user's approval. A lapsed procedure is withheld; a lapsed pin is returned with
+# `approval: lapsed`, so the user's own edit never hides it while no tool can re-approve it (until Phase 2).
+APPROVED_TYPES = frozenset({MemoryType.PROCEDURAL, MemoryType.PINNED})
+# Signals and events that count as a use of an item, and those that add distrust.
+USE_KINDS = (Signal.USED.value, Signal.CONFIRMED.value, "cited")
+DISTRUST_KINDS = (Signal.CONTRADICTED.value, Signal.WRONG.value)
+RETRIEVED = "retrieved"
+DAY = 86400.0
+
+
+class Refused(PermissionError):
+    """A request core will not serve, with a refusal written for the agent."""
+
+    def __init__(self, refusal: Refusal):
+        super().__init__(refusal.message)
+        self.refusal = refusal
+
+
+@dataclass
+class Memory:
+    """What recall reads: the index (records and the configs cached with them), the journal, and the episodes
+    store for lineage. `store` names the core store's part of the index."""
+
+    index: Index
+    journal: Journal
+    store: str = "mem-core"
+    episodes: Store | None = None
+    suppressed: frozenset[str] = frozenset()
+
+    def config(self, name: str) -> dict[str, Any]:
+        return self.index.config(self.store, name) or {}
+
+    def settings(self) -> dict[str, Any]:
+        return {**DEFAULTS, **(self.config("policies").get("recall") or {})}
+
+    def registry(self) -> Registry:
+        return Registry.from_config(self.config("authorities"))
+
+    def read_labels(self, client: str) -> frozenset[str]:
+        clients = self.config("scopes").get("clients") or {}
+        if client not in clients:
+            raise Refused(Refusal(
+                rule="unknown_client",
+                message=f"{client!r} is not a client in this deployment's scopes config.",
+                allowed=tuple(sorted(clients)),
+                instruction="Tell the user this client is not configured. Do not retry under another client's name.",
+            ))
+        return frozenset(clients[client].get("read_labels") or ())
+
+
+@dataclass(frozen=True)
+class Scored:
+    row: Indexed
+    kind: MemoryType
+    relevance: float
+    activation: float
+    window: tuple[date | None, date | None]
+    protected: bool = False
+
+
+@dataclass
+class RecallResult:
+    abstained: bool
+    items: list[dict[str, Any]]
+    authority_hints: list[dict[str, str]]
+    budget_used_tokens: int
+    left_out: int = 0
+    overflow_hint: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out = {"abstained": self.abstained, "items": self.items, "authority_hints": self.authority_hints,
+               "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
+        if self.overflow_hint is not None:
+            out["overflow_hint"] = self.overflow_hint
+        return out
+
+
+def tokens(item: Mapping[str, Any]) -> int:
+    """A token estimate for one returned item: about four characters per token."""
+    return math.ceil(len(json.dumps(item, ensure_ascii=False, default=str)) / 4)
+
+
+class _Snapshot:
+    """The core store as the index holds it now, with each claim's validity window after currency resolution."""
+
+    def __init__(self, memory: Memory):
+        self.rows = {row.item.record_id: row for row in memory.index.rows(memory.store)}
+        self.windows = _windows(self.rows.values())
+        self.words = {rid: set(text.words(f"{row.item.text} {indexing.keys_of(row.item.record)}"))
+                      for rid, row in self.rows.items()}
+        self.df: Counter[str] = Counter(w for ws in self.words.values() for w in ws)
+
+    def idf(self, word: str) -> float:
+        n, df = len(self.rows), self.df.get(word, 0)
+        return math.log(1 + (n - df + 0.5) / (df + 0.5))
+
+    def relevance(self, record_id: str, query_words: Sequence[str]) -> float:
+        """IDF-weighted share of the query's content words the item contains: 1 when it has them all, near 0
+        when it shares only a common word such as a person's name."""
+        if not query_words:
+            return 0.0
+        weights = {w: self.idf(w) for w in set(query_words)}
+        total = sum(weights.values())
+        have = sum(weight for w, weight in weights.items() if w in self.words[record_id])
+        return have / total if total else 0.0
+
+
+def _windows(rows: Iterable[Indexed]) -> dict[str, tuple[date | None, date | None]]:
+    windows: dict[str, tuple[date | None, date | None]] = {}
+    versions = []
+    for row in rows:
+        record = row.item.record
+        start, end = records.as_date(record.get("valid_from")), records.as_date(record.get("valid_to"))
+        windows[row.item.record_id] = (start, end)
+        recorded = records.as_datetime(record.get("recorded_at"))
+        if records.memory_type_of(record) is MemoryType.SEMANTIC and start and recorded and record.get("subject"):
+            versions.append(supersession.ClaimVersion(row.item.record_id, str(record["subject"]),
+                                                      str(record.get("predicate")), str(record.get("cardinality")),
+                                                      start, recorded))
+    for record_id, resolution in supersession.resolve(versions).items():
+        start, end = windows[record_id]
+        if resolution.valid_to is not None and (end is None or resolution.valid_to < end):
+            windows[record_id] = (start, resolution.valid_to)
+    return windows
+
+
+def _candidates(memory: Memory, snapshot: _Snapshot, query: str, limit: int) -> dict[str, float]:
+    """Candidate ids with their vector similarity (0 without an embedder): BM25 and vector hits, then one hop
+    along entity links."""
+    found: dict[str, float] = {}
+    if fts := text.fts_query(query):
+        found.update(dict.fromkeys(memory.index.match(memory.store, fts, limit), 0.0))
+    for record_id, similarity in memory.index.nearest_scored(memory.store, query, limit):
+        found[record_id] = max(found.get(record_id, 0.0), similarity)
+    hits = list(found)
+    linked = {target for rid in hits if rid in snapshot.rows for _, target in snapshot.rows[rid].item.edges}
+    linked |= set(hits)
+    for rid, row in snapshot.rows.items():
+        if len(found) >= limit:
+            break
+        if rid not in found and any(target in linked for _, target in row.item.edges):
+            found[rid] = 0.0
+    return {rid: sim for rid, sim in found.items() if rid in snapshot.rows}
+
+
+def _activation(memory: Memory, row: Indexed, kind: MemoryType, relevance: float, settings: Mapping[str, Any],
+                now: datetime) -> float:
+    d, _ = records.type_policy(memory.config("policies"), kind)
+    record = row.item.record
+    uses = memory.journal.times(memory.store, row.item.record_id, USE_KINDS)
+    created = records.created_at(record)
+    if created is not None:
+        uses.append(created.timestamp())
+    base, range_days = 0.0, 0.0
+    if d is not None and uses:
+        lags = [max((now.timestamp() - at) / DAY, 0.0) for at in uses]
+        base = base_level(lags, lifetime_days=max(lags), n_uses=len(lags), d=d, k=int(settings["hybrid_k"]),
+                          floor=float(settings["lag_floor_days"]))
+        range_days = (max(uses) - min(uses)) / DAY
+    distrust = min(1.0, 0.5 * len(memory.journal.times(memory.store, row.item.record_id, DISTRUST_KINDS)))
+    raw = record.get("salience")
+    salience = float(raw) if isinstance(raw, int | float) else 0.0
+    return activation(base, range_days=range_days, salience=salience, similarity=relevance, distrust=distrust,
+                      beta_range=settings["beta_range"], tau_range_days=settings["tau_range_days"],
+                      beta_sal=settings["beta_sal"], s_max=settings["s_max"], beta_rel=settings["beta_rel"],
+                      beta_trust=settings["beta_trust"])
+
+
+def _readable(memory: Memory, snapshot: _Snapshot, ids: Iterable[str], *, read_labels: frozenset[str],
+              blocked: frozenset[str], at: date | None, types: Iterable[str] | None) -> list[tuple[Indexed, MemoryType]]:
+    """Items that pass the read gate, of the requested memory types."""
+    engine, gate = read_engine()
+    wanted = set(types) if types else None
+    out = []
+    for rid in ids:
+        row = snapshot.rows[rid]
+        kind = records.memory_type_of(row.item.record)
+        if kind is None or (wanted is not None and kind.value not in wanted):
+            continue
+        ctx = {"record_id": rid, "window": snapshot.windows.get(rid), "at": at,
+               "quarantined": kind is MemoryType.QUARANTINE, "label": records.sensitivity_of(row.item.record).value,
+               "read_labels": read_labels, "suppressed": memory.suppressed,
+               "predicate": row.item.record.get("predicate"), "blocked_predicates": blocked,
+               "approval": record_approval(row.item.record).value if kind in APPROVED_TYPES else None,
+               "lapse_flagged": kind is MemoryType.PINNED}
+        if engine.evaluate(gate, ctx).allowed:
+            out.append((row, kind))
+    return out
+
+
+def compact(row: Indexed, kind: MemoryType, window: tuple[date | None, date | None]) -> dict[str, Any]:
+    """The form recall returns: dated evidence with its attribution, never file bytes."""
+    record = row.item.record
+    item = {"id": row.item.record_id, "type": kind.value, "statement": records.statement_of(record),
+            "attribution": record.get("attribution"), "valid_from": window[0], "valid_to": window[1],
+            "trust": record.get("trust"), "evidence": record.get("evidence"), "attachments": record.get("attachments")}
+    if kind is MemoryType.PINNED and record_approval(record) is ApprovalState.LAPSED:
+        item["approval"] = ApprovalState.LAPSED.value
+    return {k: (v.isoformat() if isinstance(v, date) else v) for k, v in item.items() if v not in (None, [], "")}
+
+
+def _fill(scored: Sequence[Scored], budget: int) -> tuple[list[dict[str, Any]], int, int]:
+    """Items in order, each one that fits the budget left: (items, tokens used, number left out). An item too large
+    for what is left is skipped, not a stop, so one oversized note cannot empty the result."""
+    items: list[dict[str, Any]] = []
+    used = left_out = 0
+    for s in scored:
+        item = compact(s.row, s.kind, s.window)
+        cost = tokens(item)
+        if used + cost > budget:
+            left_out += 1
+            continue
+        items.append(item)
+        used += cost
+    return items, used, left_out
+
+
+def _at(mode: RecallMode, as_of: date | None, now: datetime) -> date | None:
+    if mode is RecallMode.HISTORICAL:
+        return None
+    if mode is RecallMode.AS_OF:
+        if as_of is None:
+            raise ValueError("as_of mode needs an as_of date")
+        return as_of
+    return now.date()
+
+
+def _protected(record: Mapping[str, Any], kind: MemoryType, stable: frozenset[str]) -> bool:
+    """A claim the budget keeps first: its predicate is on the stable list, or the user marked it core."""
+    return kind is MemoryType.SEMANTIC and (record.get("core") is True or record.get("predicate") in stable)
+
+
+def _matches(memory: Memory, query: str, *, client: str, recall_mode: RecallMode, as_of: date | None,
+             types: Sequence[str] | None, now: datetime, exhaustive: bool) -> tuple[list[Scored], list[dict[str, str]]]:
+    """Readable items over the answer threshold, protected claims first, then by activation, with the query's
+    authority hints. Exhaustive matching lifts the candidate limit and tau."""
+    settings, registry = memory.settings(), memory.registry()
+    read_labels = memory.read_labels(client)
+    hints = [h.to_dict() for h in registry.hints(query)]
+    snapshot = _Snapshot(memory)
+    query_words = text.words(query)
+    limit = max(len(snapshot.rows), 1) if exhaustive else int(settings["candidate_limit"])
+    candidates = _candidates(memory, snapshot, query, limit)
+    readable = _readable(memory, snapshot, candidates, read_labels=read_labels, blocked=registry.blocked_predicates,
+                         at=_at(recall_mode, as_of, now), types=types)
+    policies, stable = memory.config("policies"), frozenset(settings["stable_predicates"] or ())
+    scored = []
+    for row, kind in readable:
+        rid = row.item.record_id
+        relevance = max(snapshot.relevance(rid, query_words), candidates[rid])
+        if relevance < settings["answer_threshold"]:
+            continue
+        score = _activation(memory, row, kind, relevance, settings, now)
+        _, tau = records.type_policy(policies, kind)
+        if (not exhaustive and recall_mode is RecallMode.CURRENT and kind not in FORGET_BY_VOLUME
+                and tau is not None and score < tau):
+            continue
+        scored.append(Scored(row, kind, relevance, score, snapshot.windows.get(rid, (None, None)),
+                             _protected(row.item.record, kind, stable)))
+    scored.sort(key=lambda s: (not s.protected, -s.activation, s.row.item.record_id))
+    return scored, hints
+
+
+def recall(memory: Memory, query: str, *, client: str, mode: str = "current", as_of: date | None = None,
+           types: Sequence[str] | None = None, budget_tokens: int | None = None,
+           now: datetime | None = None) -> RecallResult:
+    now = now or datetime.now(UTC)
+    scored, hints = _matches(memory, query, client=client, recall_mode=RecallMode(mode), as_of=as_of, types=types,
+                             now=now, exhaustive=False)
+    items, used, left_out = _fill(scored, budget_tokens or int(memory.settings()["budget_tokens"]))
+    memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
+    # Abstaining means nothing matched; matches left out for size are hinted instead.
+    return RecallResult(not scored, items, hints, used, left_out,
+                        OVERFLOW_HINT.format(n=left_out) if left_out else None)
+
+
+def search(memory: Memory, query: str, *, client: str, types: Sequence[str] | None = None,
+           now: datetime | None = None) -> RecallResult:
+    """Every current match over the answer threshold, with no token budget, candidate limit or tau: what recall
+    left out stays findable. Slow on a large store, since it scores every matching record."""
+    now = now or datetime.now(UTC)
+    scored, hints = _matches(memory, query, client=client, recall_mode=RecallMode.CURRENT, as_of=None, types=types,
+                             now=now, exhaustive=True)
+    items = [compact(s.row, s.kind, s.window) for s in scored]
+    memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
+    return RecallResult(not items, items, hints, sum(tokens(i) for i in items))
+
+
+def feedback(memory: Memory, ids: Sequence[str], signal: str, *, client: str, now: datetime | None = None) -> None:
+    """Record a client's report on recalled items. Used and confirmed count as uses; contradicted and wrong add
+    distrust."""
+    at = (now or datetime.now(UTC)).timestamp()
+    memory.journal.record(memory.store, ids, Signal(signal).value, at, client)
+
+
+def cite(memory: Memory, ids: Sequence[str], *, client: str, now: datetime | None = None) -> None:
+    """Record that a later write cited these items as evidence, which counts as a use."""
+    memory.journal.record(memory.store, ids, "cited", (now or datetime.now(UTC)).timestamp(), client)
+
+
+@dataclass
+class Context:
+    handle: str
+    pinned: list[dict[str, Any]]
+    hot_claims: list[dict[str, Any]]
+    handoffs: list[dict[str, Any]]
+    authority: list[dict[str, Any]]
+    pending_review: int
+    budget_used_tokens: int
+    left_out: int
+    topic: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"handle": self.handle, "topic": self.topic, "pinned": self.pinned, "hot_claims": self.hot_claims,
+                "handoffs": self.handoffs, "authority": self.authority, "pending_review": self.pending_review,
+                "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
+
+
+def context(memory: Memory, *, client: str, topic: str | None = None, budget_tokens: int | None = None,
+            now: datetime | None = None) -> Context:
+    """The wake-up bootstrap: pinned items, then hot claims for the topic, within the bootstrap budget; open
+    handoffs, the authority summary, the pending review count and a handle for later calls. Current-mode
+    filters apply to everything returned."""
+    now = now or datetime.now(UTC)
+    settings, registry = memory.settings(), memory.registry()
+    read_labels = memory.read_labels(client)
+    snapshot = _Snapshot(memory)
+    readable = _readable(memory, snapshot, snapshot.rows, read_labels=read_labels,
+                         blocked=registry.blocked_predicates, at=now.date(),
+                         types=[MemoryType.PINNED.value, MemoryType.SEMANTIC.value])
+    topic_words = text.words(topic or "")
+    pinned, hot = [], []
+    policies = memory.config("policies")
+    for row, kind in readable:
+        window = snapshot.windows.get(row.item.record_id, (None, None))
+        if kind is MemoryType.PINNED:
+            moment = records.created_at(row.item.record)
+            pinned.append((moment.timestamp() if moment else 0.0, Scored(row, kind, 0.0, 0.0, window)))
+            continue
+        relevance = snapshot.relevance(row.item.record_id, topic_words) if topic_words else 0.0
+        if topic_words and relevance <= 0:
+            continue
+        score = _activation(memory, row, kind, relevance, settings, now)
+        _, tau = records.type_policy(policies, kind)
+        if tau is not None and score >= tau + settings["hot_margin"]:
+            hot.append(Scored(row, kind, relevance, score, window))
+    ordered = [s for _, s in sorted(pinned, key=lambda p: (p[0], p[1].row.item.record_id))]
+    ordered += sorted(hot, key=lambda s: (-s.activation, s.row.item.record_id))
+    items, used, left_out = _fill(ordered, budget_tokens or int(settings["bootstrap_budget_tokens"]))
+    pinned_ids = {s.row.item.record_id for s in ordered if s.kind is MemoryType.PINNED}
+    pending = sum(1 for row in snapshot.rows.values()
+                  if records.memory_type_of(row.item.record) is MemoryType.QUARANTINE
+                  and row.item.record.get("review", Review.PENDING.value) == Review.PENDING.value)
+    handle = memory.journal.mint(client, topic, now.timestamp())
+    memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
+    return Context(handle.handle, [i for i in items if i["id"] in pinned_ids],
+                   [i for i in items if i["id"] not in pinned_ids], handoffs=[], authority=registry.summary(),
+                   pending_review=pending, budget_used_tokens=used, left_out=left_out, topic=topic)
+
+
+def _unknown(reason: str) -> dict[str, str]:
+    return {"unknown": reason}
+
+
+def why(memory: Memory, record_id: str) -> dict[str, Any]:
+    """Lineage of a claim: its evidence episodes, the user's quote, the client and the changeset. Each link is
+    present or explicitly marked unknown, with the reason."""
+    row = memory.index.get(memory.store, record_id)
+    if row is None:
+        return {"id": record_id, "found": False,
+                "message": f"No record {record_id} is in memory; it may have been deleted or never stored."}
+    record = row.item.record
+    sections: dict[str, dict[str, Any]] = {}
+    if memory.episodes is not None:
+        for log in memory.episodes.records("episode-log"):
+            for section in log.get("sections") or []:
+                if section.get("block_id"):
+                    sections[section["block_id"]] = {"episode": section["block_id"], "date": str(log.get("date")),
+                                                     "time": section.get("time"), "client": log.get("client"),
+                                                     "summary": section.get("summary"),
+                                                     "quotes": section.get("quotes", [])}
+    evidence: list[dict[str, Any]] | dict[str, str]
+    cited = record.get("evidence") or []
+    if not cited:
+        evidence = _unknown("the claim cites no episode")
+    else:
+        evidence = [sections.get(ep) or {"episode": ep, **_unknown(
+            "the episodes store is not open" if memory.episodes is None else "no episode with this id was found")}
+            for ep in cited]
+    quote = record.get("user_quote")
+    client = record.get("source_client")
+    return {
+        "id": record_id,
+        "found": True,
+        "statement": records.statement_of(record),
+        "revision": row.item.revision,
+        "authored_by": row.authored_by,
+        "evidence": evidence,
+        "user_quote": quote if quote else _unknown("the claim carries no user_quote"),
+        "client": client if client else _unknown("the claim names no source_client"),
+        "changeset": _unknown("changesets are recorded by the write path (Phase 2); none exists for this record"),
+        "superseded_by": record.get("superseded_by"),
+    }
+
+
+def by_client(memory: Memory, handle: str) -> str:
+    """The client a context handle was minted for. Refuses an unknown handle."""
+    found = memory.journal.handle(handle)
+    if found is None:
+        raise Refused(Refusal(rule="unknown_handle", message="This handle was not issued by this server.",
+                              allowed=("memory_context",),
+                              instruction="Call memory_context for a new handle. Do not reuse another session's."))
+    return found.client
