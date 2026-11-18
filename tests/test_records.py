@@ -92,6 +92,17 @@ def test_records__shipped_content__secret_caught():
     assert kinds == ["api_key"] and key not in repr(kinds)
 
 
+@pytest.mark.parametrize("name", ["-pdf", "pdf-", "pdf--processing", "PDF-Processing", "pdf_processing", "pdé",
+                                  "a" * 65, ""])
+def test_records__shipped_content__bad_skill_name_caught(name):
+    skill = {"name": name, "description": "d",
+             "metadata": {"pv_type": "procedural", "version": "1.0", "status": "proposed"}}
+    assert "lowercase letters and digits" in records.skill_problems(skill, name)[0]
+    assert records.schema_errors(skill)
+    assert records.skill_problems({**skill, "name": "pdf-processing-2"}, "pdf-processing-2") == []
+    assert records.schema_errors({**skill, "name": "pdf-processing-2"}) == []
+
+
 def test_records__agent_skills__missing_description_caught():
     assert records.skill_problems({"name": "x"}, "x") == ["description is missing"]
     assert "does not match" in records.skill_problems({"name": "x", "description": "d"}, "y")[0]

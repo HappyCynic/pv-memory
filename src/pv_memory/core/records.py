@@ -7,6 +7,7 @@ project ships and are called only by the test suite.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from functools import cache
@@ -183,12 +184,17 @@ def nested_keys(record: Mapping[str, Any], record_type: str) -> list[str]:
     return [k for k, v in record.items() if isinstance(v, dict) and k not in allowed]
 
 
+# Agent Skills names: groups of lowercase letters and digits joined by single hyphens (agentskills.io/specification).
+_SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
 def skill_problems(record: Mapping[str, Any], folder: str) -> list[str]:
     """Agent Skills format: a name matching its folder, a description, and the memory type in metadata."""
     problems = []
     name = record.get("name")
-    if not isinstance(name, str) or not name or len(name) > 64 or not all(c.islower() or c.isdigit() or c == "-" for c in name):
-        problems.append("name must be 1-64 lowercase letters, digits and hyphens")
+    if not isinstance(name, str) or len(name) > 64 or not _SKILL_NAME.fullmatch(name):
+        problems.append("name must be 1-64 lowercase letters and digits joined by single hyphens, with no hyphen "
+                        "at either end")
     elif name != folder:
         problems.append(f"name {name!r} does not match its folder {folder!r}")
     if not record.get("description"):
