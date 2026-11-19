@@ -40,6 +40,32 @@ def test_tool_contract__additive_only__required_field_added_fails():
         assert not added_required, f"{name} made fields required: {added_required}"
 
 
+BACKEND_IDENTIFIERS = {"path", "file", "page_id", "block_id"}
+
+
+def _properties(schema: dict, where: str):
+    """Every (location, name, schema) property in a JSON Schema, nested ones included."""
+    for name, prop in (schema.get("properties") or {}).items():
+        yield f"{where}.{name}", name, prop
+        yield from _properties(prop, f"{where}.{name}")
+        if isinstance(prop.get("items"), dict):
+            yield from _properties(prop["items"], f"{where}.{name}[]")
+
+
+def test_tool_contract__backend_neutral_surface__no_backend_identifiers():
+    client_names = []
+    for name, tool in _tools().items():
+        for where, prop_name, prop in _properties(tool["inputSchema"], name):
+            assert prop_name not in BACKEND_IDENTIFIERS, where
+            if prop_name == "client":
+                client_names.append((where, prop))
+            elif prop_name == "suppress_for":
+                client_names.append((where, prop["items"]))
+    assert {w.split(".")[0] for w, _ in client_names} >= {"memory_context", "memory_remember", "memory_forget"}
+    for where, prop in client_names:  # any configured client name, never a fixed list
+        assert "enum" not in prop and prop["pattern"] == "^[a-z0-9][a-z0-9-]{0,63}$", where
+
+
 def test_tool_contract__server_instructions__instructions_present():
     instructions = load_contract("v1")["instructions"]
     assert "system of record" in instructions and "user_quote" in instructions
