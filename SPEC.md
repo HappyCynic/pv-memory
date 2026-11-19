@@ -13,8 +13,9 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 3 | `add-recall-and-authority` | 1 | 2 | Specified |
 | 4 | `add-read-tools` | 1 | 3 | Specified; measures the Phase 1 gate |
 | 5 | `add-memory-write-path` (may split) | 2 | 4 | Outline |
-| 6 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
-| 7 | `add-sleep-cycle` (may split) | 4 | 6 | Outline |
+| 6 | `add-onboarding` (may split) | 2 | 4, 5 | Proposed 2026-11-19; implement after 5 is archived |
+| 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
+| 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
 
 **Archive before depending.** A change whose specs add to a capability starts only after the change that created that capability is archived, so its deltas apply to `openspec/specs/`, not to another change in flight. Archive a change when its tasks pass; archive the last change of a phase only after the user confirms the gate.
 
@@ -48,7 +49,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 
 ## Phase 2 — Writes
 
-- **Change:** `add-memory-write-path` (outline; propose when Phase 1 is archived)
+- **Change:** `add-memory-write-path` (outline; propose when Phase 1 is archived), then `add-onboarding` (proposed; see `openspec/changes/add-onboarding/`)
 - **Expected capabilities:** `write-path`, `scopes`, `conflicts`; adds to `storage-port`, `backends/obsidian`, `tool-contract`
 - **Design sections:** Write path; Security, privacy and purge (scopes); Client integration
 - **Outline:**
