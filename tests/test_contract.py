@@ -60,6 +60,8 @@ def test_tool_contract__backend_neutral_surface__no_backend_identifiers():
     for name, tool in _tools().items():
         for where, prop_name, prop in _properties(tool["inputSchema"], name):
             assert prop_name not in BACKEND_IDENTIFIERS, where
+            if prop_name == "sensitivity":  # labels are the deployment's, never a fixed list
+                assert "enum" not in prop and prop["pattern"] == "^[a-z0-9][a-z0-9-]{0,63}$", where
             if prop_name == "client":
                 client_names.append((where, prop))
             elif prop_name == "suppress_for":

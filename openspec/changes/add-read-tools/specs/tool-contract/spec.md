@@ -75,7 +75,7 @@ THE SYSTEM SHALL expose no file path, page id or other backend identifier in any
 
 #### Scenario: No backend identifiers
 - **WHEN** the contract's schemas are scanned
-- **THEN** no property is named `path`, `file`, `page_id` or `block_id`, and every client name (`client` and `suppress_for`'s items) accepts any configured name rather than a fixed list
+- **THEN** no property is named `path`, `file`, `page_id` or `block_id`, and every client name (`client` and `suppress_for`'s items) and sensitivity label accepts any configured name rather than a fixed list
 - Proof: `test_tool_contract__backend_neutral_surface__no_backend_identifiers`
 
 ### Requirement: Attachment metadata only
