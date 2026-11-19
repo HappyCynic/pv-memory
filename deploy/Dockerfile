@@ -11,6 +11,8 @@ ARG PV_MEMORY_EXTRAS=""
 RUN pip install --no-cache-dir ".${PV_MEMORY_EXTRAS:+[$PV_MEMORY_EXTRAS]}"
 ENV PV_MEMORY_SCHEMAS=/app/schemas \
     PV_MEMORY_PORT=8080
+# The data volume's mount point, owned by the runtime user so a new named volume starts writable.
+RUN mkdir -p /data && chown 10001 /data
 EXPOSE 8080
 USER 10001
 CMD ["pv-memory", "serve"]
