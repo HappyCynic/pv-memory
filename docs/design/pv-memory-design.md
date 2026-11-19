@@ -965,7 +965,7 @@ An authenticating gateway or the server itself authenticates the user, pv-memory
 | A weak sync channel or remote | Per-mode controls for the Obsidian backend (see Security by sync mode): an assessed outside service in files mode, a private remote with per-repo deploy keys and a pinned host key in git mode, and a password file in encrypted mode |
 | Memory at rest with a provider | Private repos or workspaces; optionally an encrypted sensitive store, which costs mobile readability (ADR-007) |
 
-Default read scopes ship in the scopes config with the write scopes. Each deployment adjusts them:
+Read scopes are configuration, not code: recall checks each record's label against the client's `read_labels` in the deployment's scopes config and special-cases no client or label. The template's scopes config ships the example below, and each deployment sets its own:
 
 | Sensitivity | Claude | ChatGPT | Gemini | Low-trust client |
 | --- | --- | --- | --- | --- |
