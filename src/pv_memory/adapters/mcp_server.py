@@ -2,13 +2,15 @@
 
 Uses the MCP Python SDK v2 (`MCPServer`, formerly FastMCP in v1). Streamable HTTP with
 stateless JSON responses. Write tools return an agent-readable refusal until Phase 2.
-Tool names, descriptions and annotations come from the contract in schemas/tools.v1.json;
-each tool's parameters match its contract input schema, which the contract tests check.
+Tool names, titles, descriptions, annotations and input schemas come from the contract in
+schemas/tools.v1.json, so clients see exactly the frozen schema; each tool's parameters match it,
+which the contract tests check.
 Scoped reads take the handle memory_context returns, which names the client until Phase 2
 ties clients to credentials.
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 from collections.abc import Callable
@@ -51,7 +53,18 @@ def _ann(name: str) -> ToolAnnotations:
 
 
 def _tool(name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    return mcp.tool(name=name, description=str(_TOOLS[name]["description"]), annotations=_ann(name))
+    register = mcp.tool(name=name, title=_TOOLS[name]["title"], description=str(_TOOLS[name]["description"]),
+                        annotations=_ann(name))
+
+    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+        registered = register(fn)
+        # The SDK generates a schema from the signature, without the contract's descriptions, enums and
+        # patterns; serve the contract's own. SDK v2 has no public setter for this.
+        tool = mcp._tool_manager.get_tool(name)
+        assert tool is not None
+        tool.parameters = copy.deepcopy(_TOOLS[name]["inputSchema"])
+        return registered
+    return decorator
 
 
 def _client(handle: str | None) -> str:

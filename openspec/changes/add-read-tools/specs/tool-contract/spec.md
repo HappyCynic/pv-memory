@@ -3,11 +3,11 @@
 ## ADDED Requirements
 
 ### Requirement: Complete v1 contract
-THE SYSTEM SHALL publish thirteen tools in `schemas/tools.v1.json`, each with an input schema, a description that carries its usage rule, and annotations.
+THE SYSTEM SHALL publish thirteen tools in `schemas/tools.v1.json`, each with an input schema, a description that carries its usage rule, and annotations, and SHALL serve each tool with exactly the contract's title, description and input schema.
 
 #### Scenario: Contract shape
 - **WHEN** the contract file is loaded
-- **THEN** it lists exactly the thirteen `memory_*` tools, read tools have `readOnlyHint: true`, and `memory_forget` has `destructiveHint: true`
+- **THEN** it lists exactly the thirteen `memory_*` tools, read tools have `readOnlyHint: true`, `memory_forget` has `destructiveHint: true`, and the server lists each tool with the contract's input schema unchanged, behind a function taking the same fields
 - Proof: `test_tool_contract__complete_v1__contract_shape`
 
 ### Requirement: Exhaustive search tool

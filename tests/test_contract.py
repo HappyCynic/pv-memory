@@ -22,10 +22,13 @@ def test_tool_contract__complete_v1__contract_shape():
     served = {t.name: t for t in asyncio.run(mcp.list_tools())}
     assert set(served) == EXPECTED  # the server registers exactly the contract's tools, with the same inputs
     for name, t in tools.items():
-        schema = t["inputSchema"]
-        assert set(served[name].input_schema["properties"]) == set(schema["properties"]), name
-        assert set(served[name].input_schema.get("required", [])) == set(schema.get("required", [])), name
-        assert served[name].description == t["description"], name
+        # clients see the contract's schema exactly, constraints and descriptions included
+        assert served[name].input_schema == t["inputSchema"], name
+        assert served[name].title == t["title"] and served[name].description == t["description"], name
+        # and the function behind it takes exactly the contract's fields, requiring the same ones
+        params = mcp._tool_manager.get_tool(name).fn_metadata.arg_model.model_json_schema()
+        assert set(params["properties"]) == set(t["inputSchema"]["properties"]), name
+        assert set(params.get("required", [])) == set(t["inputSchema"].get("required", [])), name
 
 
 def test_tool_contract__additive_only__required_field_added_fails():
