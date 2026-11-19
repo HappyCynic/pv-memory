@@ -2,6 +2,7 @@
 
 - Decided 2026-11-17: the scoped read tools require a handle from `memory_context` until Phase 2 ties clients to credentials; `memory_get` and `memory_review` get core functions in this slice; the server takes its stores from settings and reads the index the scheduler's watcher keeps, updating it once at startup.
 - Decided 2026-11-19: `memory_feedback` and `memory_verdict` also gain an optional `handle` before v1 freezes; the read gate does not use it.
+- Decided 2026-11-19: `memory_forget`'s `suppress_for` takes any configured client name rather than a fixed list, and a client can suppress any record it can read, not only records it created; the Phase 3 forget path checks this against scopes.
 - `get` uses the read gate in historical mode, so superseded records stay reachable by id while quarantined, out-of-scope, unapproved and suppressed ones do not; withheld and missing ids look the same. History is every version of the record's subject and predicate. Pin requests join the review queue when Phase 2 defines their record; conflicts and overrides arrive with the write path.
 - The MCP server uses the official Python SDK v2 (`mcp.server.mcpserver.MCPServer`), Streamable HTTP, stateless JSON responses. Every tool is a thin wrapper over a core function from the previous slices; the architecture test keeps it that way.
 - Write tools are registered with their full v1 schemas now and return the `phase_not_enabled` refusal, so the contract freezes complete and Phase 2 only changes behavior.

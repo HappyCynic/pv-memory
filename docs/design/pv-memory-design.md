@@ -561,7 +561,7 @@ Every component is a thin front end over pv-memory-core, the library that owns e
 | memory_log_episode | Append an immutable episode | Write, idempotent | handle, summary, quotes, decisions, claim_ids, attachments (ids) |
 | memory_feedback | Mark recalled ids as used, confirmed, contradicted or wrong | Write, idempotent | ids, signal, handle |
 | memory_supersede | Explicit correction; the old value stays as history | Write | old_id, value, valid_from, user_quote |
-| memory_forget | Suppress, forget or hard-purge, with a two-step confirm token | Destructive | target, mode, confirm_token |
+| memory_forget | Suppress, forget or hard-purge, with a two-step confirm token | Destructive | target, mode, suppress_for, confirm_token |
 | memory_checkpoint | Save or read handoff state, 72-hour TTL | Write | handle, task, state |
 | memory_why | The lineage behind a record (claim, episodes, the user's quote, client, changeset and, on Git backends, commit), or everything one session changed | Read-only | id or handle |
 | memory_review | Pending items one at a time, each with its revision and the verdicts it allows | Read-only | kinds, limit, handle |
@@ -986,7 +986,7 @@ Scopes, their expiry defaults and their trailers are adapted from [kanbanr](http
 
 | Level | Effect | Reversible | Typical trigger |
 | --- | --- | --- | --- |
-| Suppress | Hidden from recall in chosen scopes; record unchanged | Yes | “Don't bring this up” |
+| Suppress | Hidden from recall for the chosen clients, any configured name; a client can suppress any record it can read; record unchanged | Yes | “Don't bring this up” |
 | Forget | Removed from the live backend, index and vectors; derived claims cascade; blobs no live record cites are deleted; a content-free tombstone (with the digest) blocks re-ingestion; backend history may keep the old version | No, for the live system | “Forget this” (the default) |
 | Hard purge | Forget plus removal from backend history at the strength the backend's `purge` capability allows | No | The user's explicit request, batched (ADR-007) |
 
