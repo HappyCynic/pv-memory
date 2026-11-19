@@ -9,9 +9,9 @@ Changes are named for what they add, without numbers; this table carries the bui
 | # | Change | Phase | Depends on (archived) | Status |
 | --- | --- | --- | --- | --- |
 | 1 | `add-vault-foundation` | 0 | none | Archived 2026-11-13; Phase 0 gate met |
-| 2 | `add-index-and-change-feed` | 1 | 1 | Specified |
-| 3 | `add-recall-and-authority` | 1 | 2 | Specified |
-| 4 | `add-read-tools` | 1 | 3 | Specified; measures the Phase 1 gate |
+| 2 | `add-index-and-change-feed` | 1 | 1 | Archived 2026-11-13 |
+| 3 | `add-recall-and-authority` | 1 | 2 | Archived 2026-11-17 |
+| 4 | `add-read-tools` | 1 | 3 | Archived 2026-11-19; Phase 1 gate met |
 | 5 | `add-memory-write-path` (may split) | 2 | 4 | Outline |
 | 6 | `add-onboarding` (may split) | 2 | 4, 5 | Proposed 2026-11-19; implement after 5 is archived |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |

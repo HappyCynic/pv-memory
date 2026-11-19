@@ -1,5 +1,8 @@
 # Delta for tool-contract
 
+## Purpose
+The tools v1 contract is the MCP surface every client sees: thirteen tools with input schemas, usage rules and annotations, frozen at v1 and changed only additively. It covers recall result fields, exhaustive search, handles for scoped reads, server instructions, a backend-neutral surface and attachment metadata without bytes.
+
 ## ADDED Requirements
 
 ### Requirement: Complete v1 contract

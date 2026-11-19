@@ -1,0 +1,90 @@
+# tool-contract Specification
+
+## Purpose
+The tools v1 contract is the MCP surface every client sees: thirteen tools with input schemas, usage rules and annotations, frozen at v1 and changed only additively. It covers recall result fields, exhaustive search, handles for scoped reads, server instructions, a backend-neutral surface and attachment metadata without bytes.
+
+## Requirements
+
+### Requirement: Complete v1 contract
+THE SYSTEM SHALL publish thirteen tools in `schemas/tools.v1.json`, each with an input schema, a description that carries its usage rule, and annotations, and SHALL serve each tool with exactly the contract's title, description and input schema.
+
+#### Scenario: Contract shape
+- **WHEN** the contract file is loaded
+- **THEN** it lists exactly the thirteen `memory_*` tools, read tools have `readOnlyHint: true`, `memory_forget` has `destructiveHint: true`, and the server lists each tool with the contract's input schema unchanged, behind a function taking the same fields
+- Proof: `test_tool_contract__complete_v1__contract_shape`
+
+### Requirement: Exhaustive search tool
+THE SYSTEM SHALL publish `memory_search`, a read-only tool over core's exhaustive search (ADR-017) that returns every current match over the answer threshold, with no token budget, candidate limit or decay, under the same read filters as `memory_recall`; its description SHALL warn that it can be slow and say when to use it.
+
+#### Scenario: Search tool described
+- **WHEN** the contract file is loaded
+- **THEN** `memory_search` has `readOnlyHint: true`, takes `query`, `types` and `handle` but not `budget_tokens`, and its description says it can be slow and names `overflow_hint`
+- Proof: `test_tool_contract__exhaustive_search__search_tool_described`
+
+#### Scenario: Finds what recall left out
+- **WHEN** a client calls `memory_recall` with a budget too small for every match, then `memory_search` with the same query
+- **THEN** `memory_search` returns every item `memory_recall` returned and as many more as it counted in `left_out`
+- Proof: `test_tool_contract__exhaustive_search__finds_what_recall_left_out`
+
+### Requirement: Recall result fields
+THE SYSTEM SHALL return core's results unchanged from `memory_recall` and `memory_context`, including the optional `overflow_hint` and a pin's `approval: "lapsed"`, with `abstained` true only when nothing clears the answer threshold, and both tools' descriptions SHALL say what those optional fields mean.
+
+#### Scenario: Optional fields pass through
+- **WHEN** a client calls `memory_recall` over a store whose only match is larger than the budget, and `memory_context` over a store with a pin edited since approval
+- **THEN** the first result has no items, `abstained: false`, `left_out: 1` and an `overflow_hint` (present only because something was left out); the second's pin carries `approval: "lapsed"`
+- Proof: `test_tool_contract__recall_results__optional_fields_pass_through`
+
+#### Scenario: Descriptions explain them
+- **WHEN** the contract file is loaded
+- **THEN** the `memory_recall` description names `overflow_hint` and `memory_search`, and both it and the `memory_context` description name `approval: lapsed`
+- Proof: `test_tool_contract__recall_results__descriptions_explain_fields`
+
+### Requirement: Handle for scoped reads
+WHEN `memory_recall`, `memory_search`, `memory_get`, `memory_why` or `memory_review` is called without a handle that `memory_context` issued, THE SYSTEM SHALL refuse with an agent-readable refusal that names `memory_context`, since the handle is how a Phase 1 server knows the client's read scope.
+
+#### Scenario: Recall without handle refused
+- **WHEN** a client calls `memory_recall` with no handle, and then with a handle this server never issued
+- **THEN** both are refused with rules `handle_required` and `unknown_handle`, each naming `memory_context`, and a call with a handle from `memory_context` succeeds
+- Proof: `test_tool_contract__handle_for_scoped_reads__recall_without_handle_refused`
+
+#### Scenario: Review takes a handle
+- **WHEN** the contract file is loaded
+- **THEN** `memory_get` and `memory_review` accept an optional `handle`, like the other scoped read tools
+- Proof: `test_tool_contract__handle_for_scoped_reads__review_takes_a_handle`
+
+#### Scenario: Feedback and verdict take a handle
+- **WHEN** the contract file is loaded
+- **THEN** `memory_feedback` and `memory_verdict` accept an optional `handle`, so a later phase can tie a signal or a verdict to the session that made it without a breaking change
+- Proof: `test_tool_contract__handle_for_scoped_reads__feedback_and_verdict_take_a_handle`
+
+### Requirement: Additive-only evolution
+Within v1, THE SYSTEM SHALL only add optional fields; removing or renaming a field, or making one required, fails the contract test.
+
+#### Scenario: Required field added
+- **WHEN** a change makes an existing optional field required
+- **THEN** the snapshot comparison fails
+- Proof: `test_tool_contract__additive_only__required_field_added_fails`
+
+### Requirement: Server instructions
+THE SYSTEM SHALL publish the five-line memory protocol from the contract as server instructions, name no deployment's servers in it, and repeat each tool's rule in its description.
+
+#### Scenario: Instructions present
+- **WHEN** a client initializes
+- **THEN** the server instructions equal the contract's `instructions` text, which names the system of record and `user_quote`
+- Proof: `test_tool_contract__server_instructions__instructions_present`
+
+### Requirement: Backend-neutral surface
+THE SYSTEM SHALL expose no file path, page id or other backend identifier in any tool's input or output schema, so the contract is identical whichever backend serves it.
+
+#### Scenario: No backend identifiers
+- **WHEN** the contract's schemas are scanned
+- **THEN** no property is named `path`, `file`, `page_id` or `block_id`, and every client name (`client` and `suppress_for`'s items) and sensitivity label accepts any configured name rather than a fixed list
+- Proof: `test_tool_contract__backend_neutral_surface__no_backend_identifiers`
+
+### Requirement: Attachment metadata only
+WHEN a read tool returns a record that cites attachments, THE SYSTEM SHALL return each attachment's id, name, media type, size, digest and extraction status, and SHALL never return file bytes, upload targets or download URLs in model-visible fields.
+
+#### Scenario: Get with attachments
+- **WHEN** a client calls `memory_get` with `include: [attachments]` on a claim citing one attachment
+- **THEN** the result lists that attachment's metadata, and no field holds bytes or a URL
+- Proof: `test_tool_contract__attachment_metadata_only__get_with_attachments`
