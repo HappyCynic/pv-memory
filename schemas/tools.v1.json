@@ -407,6 +407,10 @@
           },
           "note": {
             "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "Handle returned by memory_context."
           }
         },
         "required": [
@@ -647,6 +651,10 @@
           },
           "note": {
             "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "Handle returned by memory_context."
           }
         },
         "required": [

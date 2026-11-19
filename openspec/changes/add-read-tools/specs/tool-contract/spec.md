@@ -49,6 +49,11 @@ WHEN `memory_recall`, `memory_search`, `memory_get`, `memory_why` or `memory_rev
 - **THEN** `memory_get` and `memory_review` accept an optional `handle`, like the other scoped read tools
 - Proof: `test_tool_contract__handle_for_scoped_reads__review_takes_a_handle`
 
+#### Scenario: Feedback and verdict take a handle
+- **WHEN** the contract file is loaded
+- **THEN** `memory_feedback` and `memory_verdict` accept an optional `handle`, so a later phase can tie a signal or a verdict to the session that made it without a breaking change
+- Proof: `test_tool_contract__handle_for_scoped_reads__feedback_and_verdict_take_a_handle`
+
 ### Requirement: Additive-only evolution
 Within v1, THE SYSTEM SHALL only add optional fields; removing or renaming a field, or making one required, fails the contract test.
 

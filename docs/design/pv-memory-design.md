@@ -559,13 +559,13 @@ Every component is a thin front end over pv-memory-core, the library that owns e
 | memory_get | One record with its evidence, history, lineage and attachments | Read-only | id, include, handle |
 | memory_remember | Propose claims; the server chooses type and trust | Write, idempotent by client_ref | statement, subject, predicate, value, valid_from, user_quote, source_kind, pin_request, attachments (ids) |
 | memory_log_episode | Append an immutable episode | Write, idempotent | handle, summary, quotes, decisions, claim_ids, attachments (ids) |
-| memory_feedback | Mark recalled ids as used, confirmed, contradicted or wrong | Write, idempotent | ids, signal |
+| memory_feedback | Mark recalled ids as used, confirmed, contradicted or wrong | Write, idempotent | ids, signal, handle |
 | memory_supersede | Explicit correction; the old value stays as history | Write | old_id, value, valid_from, user_quote |
 | memory_forget | Suppress, forget or hard-purge, with a two-step confirm token | Destructive | target, mode, confirm_token |
 | memory_checkpoint | Save or read handoff state, 72-hour TTL | Write | handle, task, state |
 | memory_why | The lineage behind a record (claim, episodes, the user's quote, client, changeset and, on Git backends, commit), or everything one session changed | Read-only | id or handle |
 | memory_review | Pending items one at a time, each with its revision and the verdicts it allows | Read-only | kinds, limit, handle |
-| memory_verdict | Approve, change, skip or ratify a pending item | Write; refused if the item changed since it was shown | id, rev, verdict, note |
+| memory_verdict | Approve, change, skip or ratify a pending item | Write; refused if the item changed since it was shown | id, rev, verdict, note, handle |
 
 **A small wake-up.** memory_context returns pinned items first (L0), then hot claims for the topic in activation order (L1), until a hard budget runs out: `recall.bootstrap_budget_tokens`, 200 tokens by default, or the call's `budget_tokens` (50 to 1,000). Items that do not fit are counted, not returned, and everything else stays on demand through memory_recall. The handle, handoffs, authority summary and review count sit outside the budget. The layered wake-up is credited to [MemPalace](https://github.com/milla-jovovich/mempalace)'s L0 and L1 layers; its code budgets about 600 to 900 tokens for them, and pv-memory caps lower because pinned items also reach each client through its generated instructions.
 

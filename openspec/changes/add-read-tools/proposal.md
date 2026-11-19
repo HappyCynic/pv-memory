@@ -10,7 +10,7 @@ Clients reach memory only through the MCP tool surface, and the contract freezes
 - `memory_search`, the exhaustive search adopted in ADR-017: every current match, no budget, a description that warns it can be slow
 - Recall results as decided in `add-recall-and-authority`: an optional `overflow_hint` when items are left out, `abstained` only when nothing clears the answer threshold, and `approval: "lapsed"` on pins edited since approval, each explained in the tool descriptions
 - Core `get` and `review` functions for `memory_get` and `memory_review` (added 2026-11-17): a record through the read gate with its evidence, history and lineage; the pending quarantine items and skill proposals with their revisions and allowed verdicts
-- Scoped read tools require a handle from `memory_context`, which tells a Phase 1 server the client's read scope; `memory_get` and `memory_review` gain an optional `handle`
+- Scoped read tools require a handle from `memory_context`, which tells a Phase 1 server the client's read scope; `memory_get` and `memory_review` gain an optional `handle`, and so do `memory_feedback` and `memory_verdict`, so a later phase can tie them to a session without a breaking change
 - Server settings: `PV_MEMORY_CORE_STORE` and `PV_MEMORY_EPISODES_STORE`, with the shared index and journal in `PV_MEMORY_DATA_DIR`
 - `memory_get` returns attachment metadata, never bytes, upload targets or URLs
 - The complete tools v1 contract in `schemas/tools.v1.json`, frozen at the end of this slice

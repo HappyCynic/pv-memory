@@ -56,6 +56,13 @@ def test_tool_contract__handle_for_scoped_reads__review_takes_a_handle():
         assert "handle" not in tools[name]["inputSchema"].get("required", [])
 
 
+def test_tool_contract__handle_for_scoped_reads__feedback_and_verdict_take_a_handle():
+    tools = _tools()
+    for name in ("memory_feedback", "memory_verdict"):
+        assert "handle" in tools[name]["inputSchema"]["properties"]
+        assert "handle" not in tools[name]["inputSchema"].get("required", [])
+
+
 def test_tool_contract__exhaustive_search__search_tool_described():
     search = _tools()["memory_search"]
     assert search["annotations"]["readOnlyHint"] is True

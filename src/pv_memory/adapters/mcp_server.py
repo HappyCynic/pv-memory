@@ -136,7 +136,8 @@ async def memory_log_episode(handle: str, summary: str, client_ref: str | None =
 
 
 @_tool("memory_feedback")
-async def memory_feedback(ids: list[str], signal: str, note: str | None = None) -> dict[str, Any]:
+async def memory_feedback(ids: list[str], signal: str, note: str | None = None,
+                          handle: str | None = None) -> dict[str, Any]:
     return phase_not_enabled("memory_feedback", 2).to_dict()
 
 
@@ -160,7 +161,7 @@ async def memory_checkpoint(handle: str, action: str, task: str | None = None,
 
 @_tool("memory_verdict")
 async def memory_verdict(id: str, rev: str, verdict: str, change: str | None = None,
-                         note: str | None = None) -> dict[str, Any]:
+                         note: str | None = None, handle: str | None = None) -> dict[str, Any]:
     return phase_not_enabled("memory_verdict", 2).to_dict()
 
 
