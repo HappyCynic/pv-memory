@@ -20,7 +20,7 @@ class FuzzyCanonicalizer:
 
     def __init__(self, threshold: float = THRESHOLD):
         try:
-            from rapidfuzz import fuzz, process
+            from rapidfuzz import fuzz, process  # type: ignore[import-not-found,unused-ignore]
         except ImportError as e:
             raise UnknownCanonicalizer("fuzzy", "the fuzzy canonicalizer needs rapidfuzz: install "
                                                 "pv-memory[fuzzy]") from e
