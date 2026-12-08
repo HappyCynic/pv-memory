@@ -1,13 +1,16 @@
 # Delta for tool-contract
 
+## Purpose
+The tools v1 contract is the MCP surface every client sees: thirteen tools with input schemas, usage rules and annotations, frozen at v1 and changed only additively. It covers recall result fields, exhaustive search, handles for scoped reads, server instructions, a backend-neutral surface and attachment metadata without bytes.
+
 ## ADDED Requirements
 
 ### Requirement: Complete v1 contract
-THE SYSTEM SHALL publish thirteen tools in `schemas/tools.v1.json`, each with an input schema, a description that carries its usage rule, and annotations.
+THE SYSTEM SHALL publish thirteen tools in `schemas/tools.v1.json`, each with an input schema, a description that carries its usage rule, and annotations, and SHALL serve each tool with exactly the contract's title, description and input schema.
 
 #### Scenario: Contract shape
 - **WHEN** the contract file is loaded
-- **THEN** it lists exactly the thirteen `memory_*` tools, read tools have `readOnlyHint: true`, and `memory_forget` has `destructiveHint: true`
+- **THEN** it lists exactly the thirteen `memory_*` tools, read tools have `readOnlyHint: true`, `memory_forget` has `destructiveHint: true`, and the server lists each tool with the contract's input schema unchanged, behind a function taking the same fields
 - Proof: `test_tool_contract__complete_v1__contract_shape`
 
 ### Requirement: Exhaustive search tool
@@ -36,6 +39,24 @@ THE SYSTEM SHALL return core's results unchanged from `memory_recall` and `memor
 - **THEN** the `memory_recall` description names `overflow_hint` and `memory_search`, and both it and the `memory_context` description name `approval: lapsed`
 - Proof: `test_tool_contract__recall_results__descriptions_explain_fields`
 
+### Requirement: Handle for scoped reads
+WHEN `memory_recall`, `memory_search`, `memory_get`, `memory_why` or `memory_review` is called without a handle that `memory_context` issued, THE SYSTEM SHALL refuse with an agent-readable refusal that names `memory_context`, since the handle is how a Phase 1 server knows the client's read scope.
+
+#### Scenario: Recall without handle refused
+- **WHEN** a client calls `memory_recall` with no handle, and then with a handle this server never issued
+- **THEN** both are refused with rules `handle_required` and `unknown_handle`, each naming `memory_context`, and a call with a handle from `memory_context` succeeds
+- Proof: `test_tool_contract__handle_for_scoped_reads__recall_without_handle_refused`
+
+#### Scenario: Review takes a handle
+- **WHEN** the contract file is loaded
+- **THEN** `memory_get` and `memory_review` accept an optional `handle`, like the other scoped read tools
+- Proof: `test_tool_contract__handle_for_scoped_reads__review_takes_a_handle`
+
+#### Scenario: Feedback and verdict take a handle
+- **WHEN** the contract file is loaded
+- **THEN** `memory_feedback` and `memory_verdict` accept an optional `handle`, so a later phase can tie a signal or a verdict to the session that made it without a breaking change
+- Proof: `test_tool_contract__handle_for_scoped_reads__feedback_and_verdict_take_a_handle`
+
 ### Requirement: Additive-only evolution
 Within v1, THE SYSTEM SHALL only add optional fields; removing or renaming a field, or making one required, fails the contract test.
 
@@ -57,7 +78,7 @@ THE SYSTEM SHALL expose no file path, page id or other backend identifier in any
 
 #### Scenario: No backend identifiers
 - **WHEN** the contract's schemas are scanned
-- **THEN** no property is named `path`, `file`, `page_id` or `block_id`, and `client` accepts any configured client name
+- **THEN** no property is named `path`, `file`, `page_id` or `block_id`, and every client name (`client` and `suppress_for`'s items) and sensitivity label accepts any configured name rather than a fixed list
 - Proof: `test_tool_contract__backend_neutral_surface__no_backend_identifiers`
 
 ### Requirement: Attachment metadata only

@@ -1,6 +1,9 @@
-# Delta for instructions
+# instructions Specification
 
-## ADDED Requirements
+## Purpose
+Each client's account-level instructions are generated from its scope, the authority registry and pinned memory, never written as fixed text, and served with a revision by the CLI and the `memory://instructions/{client}` resource.
+
+## Requirements
 
 ### Requirement: Generated from config
 THE SYSTEM SHALL generate each client's account-level instructions from that client's scope and the authority registry, with no fixed instruction text: the client's name, write steps matching its write mode (or the read-only "Memory candidates" variant), a review step only when the scope allows verdicts, and each domain routed to the master the registry names.

@@ -30,7 +30,7 @@ from typing import Any
 
 from pv_memory.core import indexing, records, supersession, text
 from pv_memory.core.activation import activation, base_level
-from pv_memory.core.approvals import ApprovalState, record_approval
+from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev, record_approval
 from pv_memory.core.authority import Registry
 from pv_memory.core.rules import Refusal, read_engine
 from pv_memory.core.types import MemoryType, RecallMode, Review, Signal
@@ -412,10 +412,13 @@ def _unknown(reason: str) -> dict[str, str]:
     return {"unknown": reason}
 
 
-def why(memory: Memory, record_id: str) -> dict[str, Any]:
+def why(memory: Memory, record_id: str, *, client: str | None = None) -> dict[str, Any]:
     """Lineage of a claim: its evidence episodes, the user's quote, the client and the changeset. Each link is
-    present or explicitly marked unknown, with the reason."""
+    present or explicitly marked unknown, with the reason. With a client, a record that client may not read
+    answers like a missing one."""
     row = memory.index.get(memory.store, record_id)
+    if row is not None and client is not None and not get(memory, record_id, client=client)["found"]:
+        return {"id": record_id, "found": False, "message": NOT_FOUND}
     if row is None:
         return {"id": record_id, "found": False,
                 "message": f"No record {record_id} is in memory; it may have been deleted or never stored."}
@@ -461,3 +464,99 @@ def by_client(memory: Memory, handle: str) -> str:
                               allowed=("memory_context",),
                               instruction="Call memory_context for a new handle. Do not reuse another session's."))
     return found.client
+
+
+NOT_FOUND = "No record with this id is available to this client. It may not exist, or it may be outside what this client may read."
+# Verdicts memory_verdict accepts for each kind of pending item.
+VERDICTS = {"quarantine": ("approve", "reject", "skip"), "skill_proposal": ("approve", "change", "skip")}
+
+
+def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] = (),
+        now: datetime | None = None) -> dict[str, Any]:
+    """One record by id, through the read gate in historical mode, so superseded records stay reachable while
+    quarantined, out-of-scope, unapproved and suppressed ones do not. A withheld id answers exactly like a missing
+    one. `include` adds evidence, history (every version of the claim's subject and predicate, oldest first),
+    lineage and attachment metadata."""
+    now = now or datetime.now(UTC)
+    registry, snapshot = memory.registry(), _Snapshot(memory)
+    labels = memory.read_labels(client)
+
+    def readable(ids: Iterable[str]) -> list[tuple[Indexed, MemoryType]]:
+        return _readable(memory, snapshot, ids, read_labels=labels, blocked=registry.blocked_predicates, at=None,
+                         types=None)
+
+    found = readable([record_id]) if record_id in snapshot.rows else []
+    if not found:
+        return {"id": record_id, "found": False, "message": NOT_FOUND}
+    row, kind = found[0]
+    out: dict[str, Any] = {"id": record_id, "found": True,
+                           "item": compact(row, kind, snapshot.windows.get(record_id, (None, None)))}
+    lineage = why(memory, record_id) if {"evidence", "lineage"} & set(include) else {}
+    if "evidence" in include:
+        out["evidence"] = lineage["evidence"]
+    if "lineage" in include:
+        out["lineage"] = {k: v for k, v in lineage.items() if k not in ("id", "found", "statement", "evidence")}
+    if "history" in include:
+        record = row.item.record
+        same = [rid for rid, r in snapshot.rows.items() if record.get("subject") is not None
+                and r.item.record.get("subject") == record.get("subject")
+                and r.item.record.get("predicate") == record.get("predicate")]
+        versions = readable(same)
+        versions.sort(key=lambda v: (str(v[0].item.record.get("valid_from") or ""), v[0].item.record_id))
+        out["history"] = [compact(r, k, snapshot.windows.get(r.item.record_id, (None, None))) for r, k in versions]
+    if "attachments" in include:
+        out["attachments"] = [_attachment(memory, aid, labels) for aid in row.item.record.get("attachments") or []]
+    memory.journal.record(memory.store, [record_id], RETRIEVED, now.timestamp(), client)
+    return out
+
+
+# What a client sees of an attachment: never its bytes, extracted text, upload target or a download URL.
+ATTACHMENT_FIELDS = ("id", "name", "mime_type", "size", "digest", "extraction")
+
+
+def _attachment(memory: Memory, attachment_id: str, labels: frozenset[str]) -> dict[str, Any]:
+    """An attachment's metadata, or only its id when it is missing or outside the client's read labels."""
+    row = memory.index.get(memory.store, attachment_id)
+    if row is None or records.sensitivity_of(row.item.record).value not in labels:
+        return {"id": attachment_id, "found": False}
+    record = row.item.record
+    return {k: record[k] for k in ATTACHMENT_FIELDS if record.get(k) is not None}
+
+
+def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, limit: int = 1) -> dict[str, Any]:
+    """Pending items for the user to settle, within the client's read labels: quarantine items awaiting review,
+    soonest to expire first, then proposed skills by name. Each carries the revision a verdict must quote and the
+    verdicts the client's scope allows. Pin requests, conflicts and overrides arrive with the write path."""
+    labels = memory.read_labels(client)
+    may_judge = bool((memory.config("scopes").get("clients") or {}).get(client, {}).get("verdicts"))
+    wanted = set(kinds) if kinds else set(VERDICTS)
+    pending: list[tuple[int, str, str, dict[str, Any]]] = []
+    for rid, row in _Snapshot(memory).rows.items():
+        record = row.item.record
+        kind = records.memory_type_of(record)
+        if rid in memory.suppressed or records.sensitivity_of(record).value not in labels:
+            continue
+        order: tuple[int, str]
+        if kind is MemoryType.QUARANTINE and record.get("review", Review.PENDING.value) == Review.PENDING.value:
+            expires = str(record.get("expires_at") or "")
+            name, extra, order = "quarantine", {"source_kind": record.get("source_kind"), "expires_at": expires}, \
+                (0, expires)
+        elif kind is MemoryType.PROCEDURAL and (record.get("metadata") or {}).get("status") == "proposed":
+            name, extra, order = "skill_proposal", {}, (1, rid)
+        else:
+            continue
+        if name in wanted:
+            item = {"id": rid, "kind": name, "statement": records.statement_of(record),
+                    "rev": content_rev(approvable_text(record)),
+                    "verdicts": list(VERDICTS[name]) if may_judge else [], **extra}
+            pending.append((order[0], order[1], rid, {k: v for k, v in item.items() if v not in (None, "")}))
+    pending.sort(key=lambda p: p[:3])
+    return {"items": [p[3] for p in pending[:limit]], "remaining": max(len(pending) - limit, 0)}
+
+
+def session_changes(memory: Memory, handle: str) -> dict[str, Any]:
+    """Everything one session changed, by its handle. Nothing yet: changesets arrive with the write path."""
+    by_client(memory, handle)
+    return {"handle": handle, "changes": [],
+            "message": "This session changed nothing: writes and their changesets arrive in Phase 2."}
+
