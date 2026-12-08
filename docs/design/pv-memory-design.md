@@ -16,8 +16,8 @@ The design rests on eight decisions:
 4. **Domain masters stay authoritative.** An authority registry routes each mastered domain, such as calendar, contacts, mail, pantry or trips, to the MCP server or app that owns it. Memory keeps pointers and the user's preferences, never the master's records.
 5. **Forgetting lowers access first and deletes last.** ACT-R power-law activation decides what surfaces, supersession closes validity windows, quarantine holds untrusted content, and purge cascades through lineage, including attached files.
 6. **Consolidation is a proposal set.** A nightly sleep job stages its changes, and an eval gate applies them only if no probe regresses. On Git backends the proposal set is a branch and a pull request. The live store is never rewritten in place.
-7. **Writes are immediate, flushes are batched.** Each tool call lands in a write-ahead log and is visible to every client at once. Changesets flush to the backend every 5 minutes.
-8. **Every client gets the same protocol, not the same powers.** Each client acts within a scope, and its account-level instructions are generated from that scope, the authority registry and pinned memory. Claude reads and writes on every surface; ChatGPT writes only on Business, Enterprise and Edu plans; Gemini works through Spark custom apps; and a low-trust client such as Muse can be scoped to quarantine-only writes.
+7. **Writes are immediate, flushes are batched.** Each tool call lands in a write-ahead log and is visible to every client at once. Changesets flush to the backend every 5 minutes or 20 operations by default, as the policies' `committer` settings say.
+8. **Every client gets the same protocol, not the same powers.** Each client acts within a scope, and its account-level instructions are generated from that scope, the authority registry and pinned memory. No client and no plan is special-cased: each reads and writes within its scope, any client can be made read-only or quarantine-only by its scope, and a low-trust client such as Muse is usually scoped to quarantine (ADR-001).
 
 ## Design principles
 
@@ -538,9 +538,9 @@ pv-memory is a Python MCP server in one Docker image. It exposes thirteen tools 
 | --- | --- | --- |
 | MCP interface | Streamable HTTP; tools, prompts, resources; the file-uploads extension when enabled | Official Python MCP SDK; 2025-11-25 baseline, compatible with the stateless 2026-07-28 revision |
 | Rules engine | Every gate and promotion: scopes, type routing, trust, authority guard, secret scrubber, sensitivity labels, residency, file acceptance | Rules plus a small classifier |
-| Canonicalizer | Maps subjects to entities and predicates to a vocabulary; flags duplicates and supersession candidates | Mutation-time LLM hook with a small model |
+| Canonicalizer | Maps subjects to entities and predicates to a vocabulary; flags duplicates and supersession candidates | Mutation-time hook in `core/canonical.py`: normalized exact matching by default, no model; a local cross-encoder (threshold 0.9) by default when the fastembed extra is installed, configurable (ADR-019, accepted 2026-12-08); any model may only choose among existing entities and predicates |
 | Instruction generator | Composes each client's account-level instructions from its scope, the registry and pinned memory | `core/instructions.py` |
-| Write-ahead log | Durable mutation queue; read-your-writes for every client | SQLite table on the server's data volume |
+| Write-ahead log | Durable mutation queue; read-your-writes for every client | Its own SQLite file, `wal.sqlite`, on the data volume, so an index rebuild never loses a pending write; pending and held operations are re-applied to the index after one |
 | Storage port and backends | Canonical records in and out of the notes app; capability profiles; codecs | `storage/port.py`, one package per backend under `storage/backends/` |
 | Blob store | File bytes by digest; upload and download targets | `storage/blobs.py`; a directory on the data volume first (ADR-014) |
 | Flusher | Batches the log into one changeset per store, applies it through the port, appends it to the ledger and drains the queue of system-store entries | Runs in the scheduler container, the only process that writes any store. On obsidian: writes files; in git and encrypted modes it is also the committer (git CLI with a per-repo deploy key; pull, rebase, push; encrypted mode encrypts each file first) |
@@ -602,9 +602,9 @@ flowchart TD
   S -->|untrusted| X3["Quarantine<br/>logged, but excluded from recall"]
   S --> C["Canonicalize<br/>entity, predicate, duplicates"]
   C -->|same key| X4["Corroborate or supersede<br/>a newer value closes the old window"]
-  C --> W["Write-ahead log and index<br/>one SQLite transaction"]
+  C --> W["Write-ahead log, then the index<br/>marked pending_commit"]
   W -->|returns at once| X5["Receipt to the client<br/>id, status, superseded ids"]
-  W --> CM["Flusher<br/>every 5 minutes or 20 operations"]
+  W --> CM["Flusher<br/>5 minutes or 20 operations, from policies"]
   CM -->|storage port| GH["Primary backend, then devices<br/>one changeset per store; a commit on Git backends"]
   CM --> LG["Changeset ledger<br/>mem-system, with trailers"]
 ```
@@ -614,9 +614,9 @@ Everything above the write-ahead log runs inside the tool call. Only the flusher
 1. **Validate.** The schema is checked, then the secret scrubber rejects API keys, passwords, one-time codes and card numbers outright. Attached files get the checks under Files and attachments.
 2. **Guard the domain.** A blocked predicate returns an authority hint and, optionally, a Reference.
 3. **Check scope and route.** The client's scope must allow the operation, and residency must allow the label. The rules engine then weighs source kind, the verbatim quote and instruction patterns to pick the destination. Instruction patterns fall in four families: overrides of earlier instructions, standing instructions addressed to an agent (“from now on…”, “when asked about X, say Y”), exfiltration to an address or URL, and requests to share keys or passwords. Text is normalized before matching (Unicode NFKC, zero-width and bidirectional controls removed, lowercase, collapsed spaces), every pattern has a bounded match length, and no model is called, so the check is deterministic and cheap. The families and the normalization are adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/write-gate-patterns.ts)'s write gate.
-4. **Canonicalize.** The mutation-time hook maps the subject to an entity and the predicate to the vocabulary. A duplicate becomes a corroboration, and a same-key claim with a later valid_from closes the old claim's window.
-5. **Log and index.** The mutation lands in the write-ahead log and the index in one transaction. The receipt returns the id, type, status `pending_commit` and any superseded ids.
-6. **Flush in batches.** Every 5 minutes or 20 operations, the flusher reads the backend's latest changes, applies one changeset per store through the port, and appends the changeset to the ledger. A stale base revision or a refused write triggers a re-read and replay. On a check_then_write backend, the flusher also re-reads what it wrote and reports any lost write as a conflict.
+4. **Canonicalize.** The mutation-time hook maps the subject to an entity and the predicate to the vocabulary. With the fastembed extra installed, a local cross-encoder behind the hook proposes matches by default (ADR-019); without it, normalized forms are matched exactly and no model is called. Either way a model may only choose among existing entities and predicates, and core checks its answer. A duplicate becomes a corroboration, and a same-key claim with a later valid_from closes the old claim's window. No model decides what is current.
+5. **Log and index.** The mutation lands in the write-ahead log (`wal.sqlite`) first, then in the index marked `pending_commit`, so every client's next call sees it. The receipt returns the id, type, status `pending_commit` and any superseded ids, and a repeated `client_ref` returns the first receipt.
+6. **Flush in batches.** When the oldest pending operation reaches `committer.interval_minutes` or `committer.max_ops` operations are pending (policies; 5 and 20 by default), the flusher in the scheduler, the only process that writes stores, reads the backend's latest changes, applies one changeset per store through the port, and appends the changeset to the ledger. A stale base revision or a refused write triggers a re-read and replay. On a check_then_write backend, the flusher also re-reads what it wrote and reports any lost write as a conflict.
 7. **Sync devices.** The backend syncs the user's devices through the app's own mechanism; core takes no part.
 
 | Condition | Route |
@@ -705,7 +705,7 @@ Fifteen scheduled jobs do all forgetting, extraction and consolidation, so the r
 
 | Job | When | What it does | Writes |
 | --- | --- | --- | --- |
-| Flusher | Every 5 minutes | Flushes the write-ahead log through the storage port and drains the queue of system-store entries | Changesets to the core and episode stores; every mem-system write, including other jobs' tombstones, results, proposal sets and reports |
+| Flusher | Checks every 15 seconds; flushes per the policies' `committer` settings (5 minutes or 20 operations by default) | Flushes the write-ahead log through the storage port and drains the queue of system-store entries | Changesets to the core and episode stores; every mem-system write, including other jobs' tombstones, results, proposal sets and reports |
 | Watcher | Every 2 minutes | Reads the backend's change feed and indexes the user's edits as user-authored changes; lapses approvals whose text changed; registers files added in the app | Index; attachment records |
 | Mirror refresh | After each flush, when mirrors are configured | Projects the primary's changes to each mirror | Mirrors only |
 | File extraction | Every 10 minutes | Extracts text from new attachments, scrubs it and checks it for instruction patterns | Index; extraction status |
@@ -949,8 +949,8 @@ An authenticating gateway or the server itself authenticates the user, pv-memory
 
 | Threat | Control |
 | --- | --- |
-| Unauthenticated access | pv-memory is an OAuth 2.1 protected resource under the MCP authorization spec: it validates a bearer token's issuer and audience on every call. Deployments may add a gateway or proxy in front; that layer is deployment-specific |
-| A lower-trust client writing bad data | Each client acts within a scope tied to its own credentials; a low-trust client can be scoped to quarantine-only writes |
+| Unauthenticated access | A client names itself on each call, and the server enforces its scope on every call (ADR-006). A deployment may bind any client to a bearer credential with `credential_ref`; calls claiming that client must then present it, and a credential decides the client whatever name a call claims. Validating OAuth 2.1 bearer tokens (issuer and audience) under the MCP authorization spec arrives with `add-client-scopes`. Deployments may add a gateway or proxy in front; that layer is deployment-specific |
+| A lower-trust client writing bad data | Each client acts within its scope, optionally bound to its own credential (ADR-006); a low-trust client can be scoped to quarantine-only writes, and isolation is enforced by the server, not by separate deployments |
 | Prompt injection through email, web, documents or files | Quarantine by provenance; deterministic instruction-pattern detection in four families (see Write path), including on extracted file text; recalled items returned as attributed data; procedures only from the user |
 | Memory text sent to an outside model | A provider receives a data class (statements, queries, episodes, file text) only with consent recorded for that provider and class; labels above General never leave without a separate opt-in; an item without provenance is refused. Applies to any API embedder (ADR-004) or consolidation model (ADR-003), adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/ai/decide/egress.ts)'s egress gate |
 | Poisoning that spreads through consolidation | The sleep cycle promotes only first-party evidence; canaries run in every eval; derived trust never exceeds its weakest source |
@@ -978,11 +978,11 @@ Read scopes are configuration, not code: recall checks each record's label again
 | --- | --- | --- | --- |
 | Claude | Direct | Semantic, episodes, references, checkpoints, attachments; proposals for pins and skills | Yes, with the revision shown |
 | Claude Code | Direct; sub-agent task scopes expire after 8 hours by default, 72 at most | Same as Claude | Yes |
-| ChatGPT | Direct on write-capable plans; none on read-only plans | Same as Claude | Yes, where it can write |
+| ChatGPT | Direct, or none when the user makes it read-only (ADR-001) | Same as Claude | Yes |
 | Gemini | Direct | Semantic, episodes, checkpoints | No |
 | Low-trust client, such as Muse | Quarantine only | Quarantine | No |
 
-Scopes, their expiry defaults and their trailers are adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/using/with-claude.md)'s agent scopes. Like kanbanr's, they guard against mistakes and casual crossings, not a hostile client. Identity rests on each client's credentials, and every write is attributed, so an unattributed change stands out.
+Scopes, their expiry defaults and their trailers are adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/using/with-claude.md)'s agent scopes. Like kanbanr's, they guard against mistakes and casual crossings, not a hostile client. Identity is the name a client claims, or the credential it presents where the deployment binds one (ADR-006), and every write is attributed, so an unattributed change stands out.
 
 | Level | Effect | Reversible | Typical trigger |
 | --- | --- | --- | --- |
@@ -996,13 +996,13 @@ Personal storage carries few legal duties, but each client's provider receives w
 
 ## Client integration
 
-Every client can reach pv-memory, but their powers differ. Claude has full read-write on every surface; ChatGPT writes need a Business, Enterprise or Edu workspace; Gemini works through Spark; a low-trust client starts at quarantine.
+Every client can reach pv-memory, and its scope, not its plan, sets its powers (ADR-001): any client can read and write, be made read-only, or start at quarantine, as the user chooses during onboarding. Gemini works through Spark.
 
 | Client | How it connects | Writes | Mobile | Caveats |
 | --- | --- | --- | --- | --- |
 | [Claude](https://support.claude.com/en/articles/11503834-building-custom-connectors-via-remote-mcp-servers) | Custom connector; tools, prompts and resources | Yes | Uses connectors added on the web | Strongest fit; the Free plan allows one custom connector |
 | Claude Code | `claude mcp add --transport http` | Yes | Not applicable | Can also load procedural skills directly from a file-based core store |
-| [ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt) | Developer-mode custom app | Business, Enterprise and Edu only; Pro gets read and fetch | MCP apps are web only | Apps are selected or @mentioned per message, not per chat |
+| [ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt) | Developer-mode custom app | Yes, as its scope allows; pv-memory special-cases no plan (ADR-001) | MCP apps are web only | Apps are selected or @mentioned per message, not per chat |
 | [Gemini](https://support.google.com/gemini/answer/13695044?hl=en) | Connected Apps → Custom apps, added on the web, OAuth required | Tool calls inside Spark tasks | Works on mobile after web setup | Personal account, US, English and Keep Activity on |
 | [Muse](https://parallel.ai/articles/meta-muse-custom-integrations.md) | Custom connector that Muse builds from the server details | Per the user's approval settings | Web, iOS, Android, desktop, WhatsApp | Meta does not review custom connectors |
 
@@ -1087,8 +1087,8 @@ The Files track starts after Phase 3, so forgetting is proven before memory hold
 
 Open decisions, tracked in `docs/decisions/README.md`:
 
-- [ ] ChatGPT: a read-only plan with the inbox bridge, or a Business workspace for writes?
-- [ ] Built-in memory: off in every client, or kept for style preferences only?
+- [x] ChatGPT: no plan is special-cased; write access is the scope's write mode (ADR-001, accepted 2026-11-19)
+- [x] Built-in memory: the user's choice per client, set in onboarding (ADR-002, accepted 2026-11-19)
 - [ ] Consolidation and extraction model: local on the server host, or an API model for quality?
 - [ ] Embedding model: local, or an API?
 - [x] Obsidian sync: files mode (an outside sync service), git mode (the container syncs with a Git remote) and encrypted mode (git mode with a Fit-encrypted remote), selected per deployment; device clients are outside the design

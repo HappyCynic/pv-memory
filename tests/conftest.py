@@ -40,6 +40,14 @@ def _git_config_isolated(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_canonicalizer_model(monkeypatch):
+    """Tests use core's exact matcher unless they choose a canonicalizer, so no model downloads during a test run
+    even where the fastembed extra is installed."""
+    monkeypatch.setenv("PV_MEMORY_CANONICALIZER", "none")
+    monkeypatch.delenv("PV_MEMORY_CANONICALIZER_THRESHOLD", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _index_in_memory(monkeypatch):
     """Tests never write an index or journal to a deployment's data directory."""
     monkeypatch.delenv("PV_MEMORY_INDEX", raising=False)

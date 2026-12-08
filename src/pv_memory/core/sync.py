@@ -7,15 +7,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from pv_memory.core import indexing
+from pv_memory.core import indexing, writes
 from pv_memory.core.preflight import open_checked
 from pv_memory.core.recall import Memory
 from pv_memory.storage import journal
 from pv_memory.storage.backends import open_store
+from pv_memory.storage.canonicalizers import open_canonicalizer
 from pv_memory.storage.embedders import open_embedder
 from pv_memory.storage.index import Index, default_location
 from pv_memory.storage.journal import Journal
 from pv_memory.storage.port import Store
+from pv_memory.storage.wal import Wal
 
 
 @dataclass(frozen=True)
@@ -42,17 +44,23 @@ class Watch:
     Any store can be watched, including episode and system stores, which hold no config to check.
     """
 
-    def __init__(self, kind: str | None, locations: Sequence[str | Path], index: Index | None = None):
+    def __init__(self, kind: str | None, locations: Sequence[str | Path], index: Index | None = None,
+                 wal: Wal | None = None):
         self.stores = [(str(location), open_store(kind, location)) for location in locations]
         self.index_location = default_location() if index is None else "(given)"
         self.index = index if index is not None else Index(self.index_location, open_embedder())
+        self.wal = wal if wal is not None or index is not None else writes.open_wal()
 
     def poll(self, now: float | None = None) -> list[tuple[str, Lag]]:
         return [(location, lag) for location, store in self.stores for lag in sync_once(store, now)]
 
     def update_index(self) -> list[tuple[str, indexing.Run]]:
-        """Bring each store's part of the index up to date from its change feed."""
-        return [(location, indexing.update(self.index, Path(location).name, store)) for location, store in self.stores]
+        """Bring each store's part of the index up to date from its change feed. After a rebuild, writes still in
+        the write-ahead log are put back, so they stay visible until the flusher commits them."""
+        runs = [(location, indexing.update(self.index, Path(location).name, store)) for location, store in self.stores]
+        if any(run.rebuilt for _, run in runs):
+            writes.reapply(self.index, self.wal)
+        return runs
 
 
 CORE_STORE = "/data/stores/mem-core"
@@ -72,7 +80,11 @@ def serving(kind: str | None = None) -> Memory:
     store, name = open_checked(kind, location), Path(location).name
     index = Index(default_location(), open_embedder())
     indexing.update(index, name, store)
+    wal = writes.open_wal()
+    writes.reapply(index, wal)
     episodes = os.environ.get("PV_MEMORY_EPISODES_STORE")
     return Memory(index, Journal(journal.default_location()), store=name,
-                  episodes=open_store(kind, episodes) if episodes else None)
+                  episodes=open_store(kind, episodes) if episodes else None, wal=wal,
+                  episodes_store=Path(episodes).name if episodes else "mem-episodes",
+                  canonicalizer=open_canonicalizer())
 

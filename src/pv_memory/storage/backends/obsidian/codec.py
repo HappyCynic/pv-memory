@@ -75,11 +75,171 @@ def episode_sections(body: str) -> list[dict[str, Any]]:
     return sections
 
 
-def claim_name_problem(filename: str, record_id: str | None) -> str | None:
-    """Conformance check for claim file names; the runtime identifies records by `id`, never by name."""
+def claim_name_problem(filename: str, record_id: str | None, encrypted: bool = False) -> str | None:
+    """Conformance check for claim file names; the runtime identifies records by `id`, never by name. In encrypted
+    mode a file pv-memory created is named by its record id alone."""
+    if encrypted and record_id and filename == f"{record_id}.md":
+        return None
     if not CLAIM_NAME.match(filename):
         return f"{filename} is not named <subject-slug>--<predicate>--<6-char id>.md"
     suffix = filename[:-3].rsplit("--", 1)[1]
     if not record_id or not record_id.endswith(suffix):
         return f"{filename} ends in {suffix}, which does not match id {record_id!r}"
     return None
+
+
+# Encoding: canonical records to Markdown, the inverse of decode.
+
+# Fields written as wikilinks, per record type: those whose ids name a note in the vault (an entity hub).
+LINK_FIELDS = {"semantic": frozenset({"subject"})}
+# Fields that are not frontmatter: the body follows it, and an episode log's sections live in its body.
+_NOT_FRONTMATTER = frozenset({"body", "sections"})
+# Where each record type's files live, and the episode log's path pattern.
+FOLDERS = {"semantic": "10-semantic/claims", "quarantine": "50-quarantine", "pin_request": "00-pinned/_requests",
+           "pinned": "00-pinned", "reference": "30-references", "attachment": "40-attachments"}
+
+
+def _field_lines(name: str, value: Any) -> str:
+    """One frontmatter field as YAML: scalars and nested mappings in block style, lists of scalars inline."""
+    if isinstance(value, list) and all(not isinstance(v, (dict, list)) for v in value):
+        flow = yaml.safe_dump(value, default_flow_style=True, allow_unicode=True, width=1 << 20).strip()
+        return f"{name}: {flow}\n"
+    return yaml.safe_dump({name: value}, default_flow_style=False, allow_unicode=True, sort_keys=False, width=1 << 20)
+
+
+def _as_link(record_type: str | None, name: str, value: Any) -> Any:
+    if name in LINK_FIELDS.get(record_type or "", frozenset()) and isinstance(value, str) and value:
+        return f"[[{value}]]"
+    return value
+
+
+def encode(record: dict[str, Any]) -> str:
+    """Canonical record to Markdown: flat frontmatter in the record's own field order, link fields as wikilinks,
+    then the body. An episode log's sections are written into its body."""
+    record_type = record.get("type") if isinstance(record.get("type"), str) else None
+    lines = "".join(_field_lines(k, _as_link(record_type, k, v)) for k, v in record.items()
+                    if k not in _NOT_FRONTMATTER and v is not None)
+    body = str(record.get("body") or "")
+    if record_type == "episode-log" and not body and record.get("sections"):
+        body = "".join(entry_text(s) for s in record["sections"])
+    return f"---\n{lines}---\n{body}"
+
+
+def entry_text(entry: dict[str, Any]) -> str:
+    """One episode entry as its `## HH:MM · topic` section, the block id on the summary line."""
+    out = [f"## {entry['time']} · {entry.get('topic') or ''}".rstrip()]
+    out.append(f"- summary: {entry['summary']} ^{entry['block_id']}")
+    for name, sep in _SEPARATORS.items():
+        values = entry.get(name)
+        if values:
+            shown = [f"“{v}”" for v in values] if name == "quotes" else [str(v) for v in values]
+            out.append(f"- {name}: {sep.join(shown)}")
+    return "\n".join(out) + "\n"
+
+
+def activity_line(entry: dict[str, Any]) -> str:
+    """Lines of the day's activity record, one per operation: time, client, operation, record id and what it
+    says. An entry is one operation, or a flush's operations under `lines`."""
+    if isinstance(entry.get("lines"), list):
+        return "".join(activity_line(line) for line in entry["lines"])
+    parts = [entry.get("time"), entry.get("client"), entry.get("kind"), entry.get("record_id"), entry.get("statement")]
+    return "- " + " · ".join(str(p) for p in parts if p) + "\n"
+
+
+def append_entry(text: str, entry: dict[str, Any], log_type: str = "episode-log") -> str:
+    """A log with one more entry at its end; everything before it is kept byte for byte. An episode log gets a
+    section; the activity record gets a line."""
+    if text and not text.endswith("\n"):
+        text += "\n"
+    if log_type == "activity":
+        return text + activity_line(entry)
+    separator = "\n" if text and not text.endswith("---\n") else ""
+    return text + separator + entry_text(entry)
+
+
+def _top_level(line: str) -> bool:
+    return bool(line) and not line[0].isspace() and not line.startswith("- ") and not line.startswith("#")
+
+
+def edit_fields(text: str, record_type: str | None, fields: dict[str, Any]) -> str:
+    """Set or remove frontmatter fields in place. Every other line, and the body, stays byte for byte.
+    A dotted name (`metadata.status`) is a field of a nested mapping, indented under its parent."""
+    m = FRONTMATTER.match(text)
+    if not m:
+        raise ValueError("the note has no frontmatter to edit")
+    head = text[: m.start(1)]
+    lines = m.group(1).splitlines(keepends=True)
+    tail = text[m.end(1):]
+    for name, value in fields.items():
+        parent, _, child = name.partition(".")
+        if child:
+            lines = _edit_nested(lines, parent, child, value)
+        else:
+            lines = _edit_top(lines, name, None if value is None else _field_lines(name, _as_link(record_type, name, value)))
+    return head + "".join(lines) + tail
+
+
+def _span(lines: list[str], start: int, indent: int) -> int:
+    """The index after a field's value: continuation lines are indented deeper, or list items under it."""
+    end = start + 1
+    while end < len(lines):
+        line = lines[end]
+        stripped = line.lstrip(" ")
+        depth = len(line) - len(stripped)
+        if line.strip() == "" or depth > indent or (depth == indent and stripped.startswith("- ")):
+            end += 1
+            continue
+        break
+    return end
+
+
+def _edit_top(lines: list[str], name: str, new: str | None) -> list[str]:
+    for i, line in enumerate(lines):
+        if _top_level(line) and line.split(":", 1)[0] == name:
+            end = _span(lines, i, 0)
+            return lines[:i] + ([new] if new else []) + lines[end:]
+    if new is None:
+        return lines
+    if lines and not lines[-1].endswith("\n"):
+        lines = [*lines[:-1], lines[-1] + "\n"]
+    return [*lines, new]
+
+
+def _edit_nested(lines: list[str], parent: str, child: str, value: Any) -> list[str]:
+    for i, line in enumerate(lines):
+        if _top_level(line) and line.split(":", 1)[0] == parent:
+            end = _span(lines, i, 0)
+            block = lines[i + 1:end]
+            indent = next((len(b) - len(b.lstrip(" ")) for b in block if b.strip()), 2)
+            new = None if value is None else " " * indent + _field_lines(child, value)
+            for j, inner in enumerate(block):
+                if len(inner) - len(inner.lstrip(" ")) == indent and inner.strip().split(":", 1)[0] == child:
+                    stop = j + 1 + (_span(block, j, indent) - j - 1)
+                    block = block[:j] + ([new] if new else []) + block[stop:]
+                    return lines[:i + 1] + block + lines[end:]
+            return lines[:i + 1] + block + ([new] if new else []) + lines[end:]
+    if value is None:
+        return lines
+    return [*lines, _field_lines(parent, {child: value})]
+
+
+def file_path(record: dict[str, Any], encrypted: bool = False) -> str:
+    """Where a new record's file goes, relative to the vault. Claims are named
+    `<subject-slug>--<predicate>--<6-char id>.md`, except in encrypted mode, where every file pv-memory creates is
+    named by its record id alone, because Fit leaves file names recoverable. Episode logs are
+    `YYYY/MM/YYYY-MM-DD--<client>.md`."""
+    record_type = record.get("type")
+    if record_type == "activity":
+        return f"_system/activity/{record['date']}.md"
+    if record_type == "episode-log":
+        day = str(record["date"])
+        return f"{day[:4]}/{day[5:7]}/{day}--{record['client']}.md"
+    if record_type == "procedural" or (record.get("metadata") or {}).get("pv_type") == "procedural":
+        return f"20-procedural/_proposals/{record['name']}/SKILL.md"
+    folder = FOLDERS.get(str(record_type))
+    if folder is None:
+        raise ValueError(f"no folder for record type {record_type!r}")
+    record_id = str(record["id"])
+    if record_type == "semantic" and not encrypted:
+        return f"{folder}/{record['subject']}--{record['predicate']}--{record_id[-6:]}.md"
+    return f"{folder}/{record_id}.md"

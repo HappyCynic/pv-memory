@@ -80,11 +80,13 @@ def test_tool_contract__recall_results__optional_fields_pass_through(served):
 
 
 def test_core_architecture__agent_readable_refusals__write_tools_refused_through_the_server(served):
-    for tool, args in {"memory_remember": {"client": "claude", "client_ref": "r1", "claims": []},
-                       "memory_verdict": {"id": "qua-01JB0000QUAR", "rev": "0" * 16, "verdict": "approve"},
-                       "memory_forget": {"target": "clm-01JB7Q4V2N8K", "mode": "suppress"}}.items():
-        refusal = call(tool, **args)
-        assert refusal["rule"] == "phase_not_enabled" and "memory_recall" in refusal["allowed"], tool
+    refusal = call("memory_forget", target="clm-01JB7Q4V2N8K", mode="suppress")
+    assert refusal["rule"] == "phase_not_enabled" and "Phase 3" in refusal["message"]
+    assert "memory_recall" in refusal["allowed"]
+    stored = call("memory_remember", client="claude", client_ref="r1", claims=[{
+        "statement": "Jane works at Acme Corp", "subject": "jane-doe", "predicate": "works_at", "value": "Acme Corp",
+        "source_kind": "user_stated", "user_quote": "Jane started at Acme"}])
+    assert stored["items"][0]["status"] == "pending_commit"
 
 
 def _resource(uri: str) -> dict:

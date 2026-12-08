@@ -9,22 +9,34 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from pv_memory.storage.backends.obsidian.codec import decode, first_yaml_block, parse_frontmatter
+from pv_memory.storage.backends.obsidian.codec import (
+    append_entry,
+    decode,
+    edit_fields,
+    encode,
+    file_path,
+    first_yaml_block,
+    parse_frontmatter,
+)
 from pv_memory.storage.backends.obsidian.vault import EncryptedClone, FileWatch, GitClone, UnknownCommit, Vault
 from pv_memory.storage.port import (
+    Applied,
     Arrival,
     Change,
     Changes,
+    Changeset,
     ConfigMissing,
     CursorExpired,
     Entry,
     RecordNotFound,
+    check_machine_owned,
     record_id_of,
     record_type_of,
 )
@@ -149,6 +161,96 @@ class ObsidianStore:
             if location not in now and record_id:
                 changes.append(Change(record_id, None, None))
         return Changes(changes, json.dumps(now, sort_keys=True, separators=(",", ":")), problems, configs)
+
+    def apply(self, changeset: Changeset) -> Applied:
+        current = {rid: entry for entry in self.entries()
+                   if entry.record is not None and (rid := record_id_of(entry.record))}
+        for edit in changeset.edits:
+            if (found := current.get(edit.record_id)) is not None and found.record is not None:
+                check_machine_owned(found.record, edit)
+        stale = [e.record_id for e in changeset.edits
+                 if (found := current.get(e.record_id)) is None or found.revision != e.base_rev]
+        for create in changeset.creates:
+            rid = record_id_of(create.record)
+            if rid in current and current[rid].record != decode(encode(dict(create.record))):
+                stale.append(str(rid))
+        if stale and self.capabilities()["writes"] == "conditional":
+            return Applied({}, tuple(stale))
+        self._before_write()
+        expected: dict[str, tuple[str, bytes]] = {}  # record id -> (vault path, the bytes written)
+        self._originals: dict[str, bytes | None] = {}  # vault path -> its bytes before this changeset
+        for create in changeset.creates:
+            rid = str(record_id_of(create.record))
+            if rid in stale or rid in current:  # already there, as written: a replayed flush
+                continue
+            path = file_path(dict(create.record), encrypted=self.sync == "encrypted")
+            if (self.vault.root / path).exists():
+                stale.append(rid)
+                continue
+            expected[rid] = (path, self._write(path, encode(dict(create.record))))
+        for edit in changeset.edits:
+            if edit.record_id in stale:
+                continue
+            entry = current[edit.record_id]
+            text = (self.vault.root / entry.location).read_text(encoding="utf-8")
+            record_type = record_type_of(entry.record or {})
+            expected[edit.record_id] = (entry.location, self._write(entry.location,
+                                                                    edit_fields(text, record_type, dict(edit.fields))))
+        for append in changeset.appends:
+            path = file_path(dict(append.log), encrypted=False)
+            target = self.vault.root / path
+            text = target.read_text(encoding="utf-8") if target.is_file() else encode(
+                {k: v for k, v in append.log.items() if k not in ("body", "sections")})
+            key = str(append.entry.get("block_id") or append.entry.get("op_id"))
+            expected[key] = (path, self._write(path, append_entry(text, dict(append.entry), str(append.log.get("type")))))
+        lost = tuple(rid for rid, (path, data) in expected.items()
+                     if not (self.vault.root / path).is_file() or (self.vault.root / path).read_bytes() != data)
+        commit, moved = self._after_write(changeset, [path for path, _ in expected.values()]) if expected \
+            else (None, [])
+        if moved:  # the remote changed these files after the check: nothing from this changeset was pushed
+            if self.sync == "encrypted":  # git mode's reset already put the working tree back
+                self._restore()
+            return Applied({}, tuple(stale) + tuple(rid for rid, (path, _) in expected.items() if path in moved))
+        revisions = {rid: _entry(path, data).revision or "" for rid, (path, data) in expected.items() if rid not in lost}
+        return Applied(revisions, tuple(stale), lost, commit)
+
+    def _write(self, path: str, text: str) -> bytes:
+        """Write one file atomically, so a reader never sees half of it."""
+        data = text.encode("utf-8")
+        target = self.vault.root / path
+        self._originals.setdefault(path, target.read_bytes() if target.is_file() else None)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + ".pv-memory-tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+        return data
+
+    def _restore(self) -> None:
+        """Put back every file this changeset wrote, as it was before (removing the ones it created)."""
+        for path, data in self._originals.items():
+            target = self.vault.root / path
+            if data is None:
+                target.unlink(missing_ok=True)
+            else:
+                target.write_bytes(data)
+
+    def _before_write(self) -> None:
+        """Git modes bring the server's copy up to date before writing, so the commit lands on the remote's head."""
+        if self.sync != "files":
+            self.fetch()
+
+    def _after_write(self, changeset: Changeset, paths: list[str]) -> tuple[str | None, list[str]]:
+        """Git modes commit what was written as one commit with the changeset's message and trailers, and push it;
+        files mode leaves it to the outside sync service. Returns (the commit, paths the remote changed meanwhile)."""
+        if self.sync == "files":
+            return None, []
+        message = changeset.message or "pv-memory: changeset"
+        if changeset.trailers:
+            message += "\n\n" + "\n".join(f"{key}: {value}" for key, value in changeset.trailers)
+        if self.sync == "encrypted" and self.password:
+            data = {path: (self.vault.root / path).read_bytes() for path in paths}
+            return EncryptedClone(self.vault.root, self.password).commit_and_push(data, message)
+        return GitClone(self.vault.root).commit_and_push(paths, message)
 
     def records(self, record_type: str) -> Iterator[dict[str, Any]]:
         for entry in self.entries():

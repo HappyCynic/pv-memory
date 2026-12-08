@@ -12,7 +12,9 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 2 | `add-index-and-change-feed` | 1 | 1 | Archived 2026-11-13 |
 | 3 | `add-recall-and-authority` | 1 | 2 | Archived 2026-11-17 |
 | 4 | `add-read-tools` | 1 | 3 | Archived 2026-11-19; Phase 1 gate met |
-| 5 | `add-memory-write-path` (may split) | 2 | 4 | Outline |
+| 5 | `add-memory-write-path` | 2 | 4 | Proposed 2026-11-19 (Phase 2 slice 1 of 3) |
+| 5a | `add-client-scopes` | 2 | 5 | Outline (Phase 2 slice 2 of 3) |
+| 5b | `add-client-integrations` | 2 | 5 | Outline (Phase 2 slice 3 of 3) |
 | 6 | `add-onboarding` (may split) | 2 | 4, 5 | Proposed 2026-11-19; implement after 5 is archived |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
 | 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
@@ -49,27 +51,32 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 
 ## Phase 2 — Writes
 
-- **Change:** `add-memory-write-path` (outline; propose when Phase 1 is archived), then `add-onboarding` (proposed; see `openspec/changes/add-onboarding/`)
+- **Changes (split decided 2026-11-19):**
+  1. `add-memory-write-path` (proposed; see `openspec/changes/add-memory-write-path/`): the write path, per-client credentials and write scopes.
+  2. `add-client-scopes` (outline): task scopes with expiry, and OAuth 2.1 bearer validation.
+  3. `add-client-integrations` (outline): `_inbox/` ingestion, the Claude Code plugin hooks, connecting further clients, and the optional dashboard install.
+
+  Then `add-onboarding` (proposed; see `openspec/changes/add-onboarding/`).
 - **Expected capabilities:** `write-path`, `scopes`, `conflicts`; adds to `storage-port`, `backends/obsidian`, `tool-contract`
 - **Design sections:** Write path; Security, privacy and purge (scopes); Client integration
 - **Outline:**
-  - Write-ahead log with read-your-writes; the flusher applies one changeset per store through the port every 5 minutes or 20 operations and appends it to the ledger in mem-system; in obsidian git and encrypted modes each changeset is a commit with trailers (Op-Ids, Refs, On-Behalf-Of, Client, Scope), refused without Refs; `_system/activity/<date>.md`
+  - Write-ahead log with read-your-writes; the flusher applies one changeset per store through the port when the oldest pending operation reaches `committer.interval_minutes` or pending operations reach `committer.max_ops` (policies; 5 and 20 by default) and appends it to the ledger in mem-system; in obsidian git and encrypted modes each changeset is a commit with trailers (Op-Ids, Refs, On-Behalf-Of, Client, Scope), refused without Refs; `_system/activity/<date>.md`
   - The system store module, outside the storage port because mem-system is a local Git repo whatever the backend: creates the repo if it is missing, appends JSONL, commits with trailers, and pushes to an optional backup remote. It has one writer: other processes queue entries in SQLite, and the flusher in the scheduler container drains the queue with each flush
   - In obsidian encrypted mode, push trees in the Fit plugin's encrypted format (paths and contents), and name the files pv-memory creates by record id alone
   - The port's write half: `apply(changeset)` against base revisions, a stale base reported as a conflict; the flusher writes and moves on for `writes: conditional` backends, and checks, writes and verifies for `check_then_write` backends; the obsidian codec gains encoding, and a round-trip test joins the conformance suite
   - Tools: `memory_remember`, `memory_log_episode`, `memory_feedback`, `memory_supersede`, `memory_checkpoint`, `memory_verdict`
   - `memory_verdict` approves skills and pins: it writes `status`, `approved_at` and `approved_rev` (from `approvals.approvable_text`) for the revision the user saw. Until then nothing can re-approve, so recall withholds lapsed skills and returns lapsed pins flagged `approval: lapsed`, and `vault-check` warns about both (decided 2026-11-17). Revisit whether lapsed pins should be withheld like skills once re-approval exists
-  - Client scopes from the scopes config, tied to credentials; task scopes expire (8 h default, 72 h max)
+  - Client scopes from the scopes config; a client self-identifies, and a scope may name an optional credential (ADR-006). Task scopes expire (8 h default, 72 h max) in `add-client-scopes`
   - Routing: semantic, pinned request, procedural proposal, quarantine, override with ratification
   - Secret scrubber at write time; instruction-pattern detector; canonicalizer hook
   - Conflict queue: three-way, field-by-field comparison in core; overlapping field edits wait for the user via `memory_review`
-  - Residency check: a record whose sensitivity label the backend may not hold is refused and stays in the log and the review queue
+  - Residency check: a record whose sensitivity label the backend may not hold is refused and stays in the log and the review queue. Waits for ADR-011's per-backend label lists; not in `add-memory-write-path`, and until then no write is refused for residency
   - `attachments` on `memory_remember` and `memory_log_episode` accept ids of existing attachment records only; bytes arrive with the Files track
-  - Optional dashboard install by the flusher, only when the obsidian backend config opts in
-  - `_inbox/` ingestion as first-party claims; the Claude Code plugin with SessionStart and Stop hooks; ChatGPT and Gemini connected per ADR-001
+  - Optional dashboard install by the flusher, only when the obsidian backend config opts in (`add-client-integrations`)
+  - `_inbox/` ingestion as first-party claims; the Claude Code plugin with SessionStart and Stop hooks; further clients connected, each read-only or read-write by its scope (ADR-001) (`add-client-integrations`)
 - **Outcome:** write-ahead log, flusher (the committer in obsidian git and encrypted modes) with trailers, the changeset ledger and the activity file, write tools, client scopes, quarantine routing, secret scrubber, canonicalizer hook, conflict queue, `_inbox/` ingestion, the Claude Code plugin, and ChatGPT and Gemini connected.
-- **Decisions first:** ADR-001 (ChatGPT plan), ADR-002 (built-in memory), ADR-006 (Muse tier)
-- **Gate:** one week of real use with zero unresolved conflicts and quote discipline ≥ 90%.
+- **Decisions first:** ADR-001, ADR-002 and ADR-006, all accepted 2026-11-19. ADR-019 (canonicalizer model) is decided by measurement inside `add-memory-write-path`.
+- **Gate:** one week of real use with zero unresolved conflicts and quote discipline ≥ 90%, measured after the last Phase 2 slice.
 
 ## Phase 3 — Forgetting
 

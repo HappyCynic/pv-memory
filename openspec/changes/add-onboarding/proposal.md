@@ -12,6 +12,7 @@ Configuring pv-memory today means hand-editing three YAML blocks in `_system/` (
 - The sensitivity label list becomes deployment configuration. The built-in six labels become the template's starting list, not a closed vocabulary in `core/types.py`, `schemas/records.schema.json` or `schemas/config.schema.json`. The tools v1 contract already accepts any label name (commit 070bd8d).
 - Removing a label that records still carry is refused; the agent offers to relabel those records first, and each relabel is its own reviewed change.
 - A record carrying a label the deployment does not define is readable by no client, and `vault-check` reports it.
+- Each client's built-in memory policy becomes a scope setting (ADR-002, accepted 2026-11-19). Onboarding asks which clients to configure, what restrictions each has (read-only, quarantine, the types it may write, the labels it may read, verdicts), and what each keeps in its own built-in memory; the generated instructions carry the answer instead of the fixed "Keep personal facts out of built-in memory." line.
 - Configuration changes take effect without restarting the server; today scopes are read once at startup.
 - **BREAKING (config schema only):** `read_labels` and record `sensitivity` validate against the deployment's label list instead of a fixed enum. Existing stores keep working, because the template's list is the current six labels.
 
@@ -31,11 +32,12 @@ Configuring pv-memory today means hand-editing three YAML blocks in `_system/` (
 ### Modified Capabilities
 - `records`: sensitivity labels validate against the deployment's label list; `vault-check` reports records whose label is undefined.
 - `recall`: a record whose label the deployment does not define is never returned, instead of reading as personal.
+- `instructions`: the built-in memory step follows the client's `built_in_memory` setting instead of fixed text.
 - `tool-contract`: two new tools. This capability is created by `add-read-tools`; its delta applies after that change is archived.
 
 ## Impact
 
-- Code: `core/types.py` (`Sensitivity` enum and `DEFAULT_SENSITIVITY`), `core/records.py` (`sensitivity_of`), `core/recall.py` (config loaded per request instead of at startup), `core/rules.py` (new checks for configuration proposals), `core/instructions.py` (pins with undefined labels), a new core module for configuration proposals, `adapters/mcp_server.py` (two tools, an onboarding prompt), `storage` (writing `_system/` configs through the port's write half).
+- Code: `core/types.py` (`Sensitivity` enum and `DEFAULT_SENSITIVITY`), `core/records.py` (`sensitivity_of`), `core/recall.py` (config loaded per request instead of at startup), `core/rules.py` (new checks for configuration proposals), `core/instructions.py` (pins with undefined labels, the built-in memory step), a new core module for configuration proposals, `adapters/mcp_server.py` (two tools, an onboarding prompt), `storage` (writing `_system/` configs through the port's write half).
 - Schemas: `schemas/config.schema.json` (label list, `read_labels`), `schemas/records.schema.json` (`sensitivity`), `schemas/tools.v1.json` (two new tools).
 - Docs: `README.md`, `docs/setup-obsidian.md`, a new deployment quick start, and the design doc's Client integration and Security sections.
 - Depends on: `add-read-tools` (archived) and `add-memory-write-path` (archived).

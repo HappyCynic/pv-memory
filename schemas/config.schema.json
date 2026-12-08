@@ -208,10 +208,14 @@
           "type": "object",
           "properties": {
             "interval_minutes": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "description": "Flush when the oldest pending operation is this many minutes old (default 5)."
             },
             "max_ops": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "description": "Flush when this many operations are pending (default 20)."
             }
           }
         },
@@ -275,7 +279,8 @@
             "properties": {
               "credential_ref": {
                 "type": "string",
-                "description": "Name of the secret holding this client's credential; never the credential itself."
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "description": "Optional (ADR-006). Name of the server secret holding this client's bearer credential: an environment variable of this name, or a file named by the variable of this name plus _FILE. Never the credential itself. When set, calls claiming this client must present the credential."
               },
               "write_mode": {
                 "enum": [

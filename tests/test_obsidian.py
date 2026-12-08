@@ -185,3 +185,44 @@ def test_obsidian__change_detection__start_announced(tmp_path, monkeypatch, capl
     assert [line.split()[1] for line in lines[:2]] == [str(tmp_path / "core"), str(tmp_path / "episodes")]
     assert lines[2] == "indexing into :memory:"
     assert [line for line in lines if line.startswith("first pass done")]
+
+
+def test_obsidian__encoding__claim_encoded(vault):
+    from pv_memory.storage.backends.obsidian.codec import decode, encode, file_path
+    from pv_memory.storage.port import Changeset, Create
+
+    record = {"id": "clm-01JB7T2K9Q4M2X", "type": "semantic", "subject": "jane-doe", "predicate": "lives_in",
+              "cardinality": "one", "value": "Shelbyville", "statement": "Jane lives in Shelbyville",
+              "attribution": "user-stated", "trust": "first-party", "valid_from": "2026-10-01",
+              "recorded_at": "2026-11-20T15:00:00+00:00"}
+    assert file_path(record) == "10-semantic/claims/jane-doe--lives_in--9Q4M2X.md"
+    text = encode(record)
+    assert "subject: '[[jane-doe]]'\n" in text and decode(text) == {**record, "body": ""}
+    open_store(None, vault).apply(Changeset((Create(record),)))
+    written = vault / "10-semantic" / "claims" / "jane-doe--lives_in--9Q4M2X.md"
+    assert written.read_text(encoding="utf-8") == text
+    assert claim_name_problem(written.name, record["id"]) is None
+
+
+def test_obsidian__encoding__field_edit_keeps_the_body(vault, write_claim):
+    from pv_memory.storage.port import Changeset, Edit
+
+    path = write_claim(body="Jane told me this over lunch.\n\n- [ ] ask about her commute\n")
+    before = path.read_text(encoding="utf-8")
+    store = open_store(None, vault)
+    _, rev = store.get(CLAIM_ID)
+    store.apply(Changeset(edits=(Edit(CLAIM_ID, {"superseded_by": "clm-01JB0000NEWW"}, rev),)))
+    after = path.read_text(encoding="utf-8")
+    old_head, old_body = before.split("\n---\n", 1)
+    new_head, new_body = after.split("\n---\n", 1)
+    assert new_body == old_body and new_head == old_head + "\nsuperseded_by: clm-01JB0000NEWW"
+
+
+def test_obsidian__claim_naming__encrypted_mode_names_by_id():
+    from pv_memory.storage.backends.obsidian.codec import file_path
+
+    record = {"id": "clm-01JB7T2K9Q4M2X", "type": "semantic", "subject": "jane-doe", "predicate": "lives_in"}
+    path = file_path(record, encrypted=True)
+    assert path == "10-semantic/claims/clm-01JB7T2K9Q4M2X.md" and "jane" not in path and "lives_in" not in path
+    assert claim_name_problem("clm-01JB7T2K9Q4M2X.md", record["id"], encrypted=True) is None
+    assert claim_name_problem("clm-01JB7T2K9Q4M2X.md", record["id"]) is not None

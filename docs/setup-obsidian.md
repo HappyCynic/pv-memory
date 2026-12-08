@@ -130,11 +130,15 @@ If the password decrypts nothing, the pass is refused and nothing is written. A 
 
 To seed a new encrypted remote from the templates, the files must be encrypted before they are pushed, because Fit devices only read encrypted files. pv-memory has no seeding command yet.
 
-## 4. Start the watcher
+## 4. Start the scheduler
 
 ```bash
-uv run pv-memory watch /data/stores/mem-core /data/stores/mem-episodes
+uv run pv-memory schedule /data/stores/mem-core /data/stores/mem-episodes
 ```
+
+The scheduler runs the watcher below every 2 minutes and the flusher every 15 seconds. The flusher is the only process that writes the vaults: it carries the write tools' changes from the write-ahead log to each vault as one changeset per flush (5 minutes or 20 operations by default; see `committer` in `_system/policies.md`), committing and pushing them in git and encrypted modes, and records each changeset in mem-system at `PV_MEMORY_SYSTEM_STORE`. The core store comes first. `pv-memory watch` still runs the watcher alone, with no flusher, for checking sync before you turn on writes.
+
+Don't open the SQLite files on the data volume (`wal.sqlite`, `index.sqlite`, `journal.sqlite`) from the Docker host while the containers run. Docker Desktop's file sharing doesn't carry SQLite's locks or shared memory between the host and the containers, so a host-side reader can reset the write-ahead log under them. Inspect them from inside a container instead, for example `docker exec <container> python -c ...`.
 
 Watch only the vaults other devices edit; mem-system is written by pv-memory alone. At start it logs each vault it watches and where its search index lives, and says when its first pass is done; after that it is quiet until a change arrives. Every 2 minutes it brings each vault up to date, logs a `sync lag` line for each change it sees, with the change's time and how long it took to arrive, and updates the search index from the vault's changes:
 

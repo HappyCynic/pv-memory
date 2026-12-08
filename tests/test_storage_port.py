@@ -93,3 +93,80 @@ def test_storage_port__fetch__arrivals_after_a_remote_change(sync, synced_vault)
     (arrival,) = store.fetch()
     assert arrival.revision == (commit or CLAIM)
     assert arrival.made_at <= fetched_at + 1
+
+
+# The write half: apply(changeset).
+
+def _changeset(store, claim_id=CLAIM_ID, base=None, **fields):
+    from pv_memory.storage.port import Changeset, Create, Edit
+
+    _, rev = store.get(claim_id)
+    creates = tuple(Create(_new_claim(i)) for i in ("A", "B"))
+    return Changeset(creates, (Edit(claim_id, fields or {"superseded_by": "clm-01JB0000000A"}, base or rev),))
+
+
+def _new_claim(suffix: str) -> dict:
+    return {"id": f"clm-01JB000000{suffix}", "type": "semantic", "subject": "jane-doe", "predicate": "likes",
+            "cardinality": "many", "value": f"thing {suffix}", "statement": f"Jane likes thing {suffix}",
+            "attribution": "user-stated", "user_quote": "I like it", "trust": "first-party",
+            "valid_from": "2026-11-01", "recorded_at": "2026-11-01T10:00:00+00:00", "sensitivity": "personal"}
+
+
+def test_storage_port__apply_a_changeset__changeset_applied(vault, write_claim):
+    write_claim()
+    store = open_store(None, vault)
+    _, before = store.get(CLAIM_ID)
+    applied = store.apply(_changeset(store))
+    assert set(applied.revisions) == {CLAIM_ID, "clm-01JB000000A", "clm-01JB000000B"} and not applied.stale
+    edited, after = store.get(CLAIM_ID)
+    assert edited["superseded_by"] == "clm-01JB0000000A" and after != before
+    assert applied.revisions[CLAIM_ID] == after
+    for suffix in ("A", "B"):
+        record, rev = store.get(f"clm-01JB000000{suffix}")
+        assert {k: v for k, v in record.items() if k != "body"} == _new_claim(suffix) and rev
+
+
+@pytest.mark.parametrize("writes", ["conditional", "check_then_write"])
+def test_storage_port__apply_a_changeset__stale_base_reported(vault, write_claim, monkeypatch, writes):
+    from pv_memory.storage.backends.obsidian import PROFILES
+
+    write_claim()
+    store = open_store(None, vault)
+    monkeypatch.setitem(PROFILES, "files", {**PROFILES["files"], "writes": writes})
+    applied = store.apply(_changeset(store, base="0" * 20))
+    assert applied.stale == (CLAIM_ID,)
+    assert "superseded_by" not in store.get(CLAIM_ID)[0]
+    created = {r["id"] for r in store.records("semantic")} - {CLAIM_ID}
+    assert created == (set() if writes == "conditional" else {"clm-01JB000000A", "clm-01JB000000B"})
+
+
+def test_storage_port__apply_a_changeset__round_trip(tmp_path):
+    from pv_memory.storage.backends.obsidian.codec import decode, encode
+    from pv_memory.storage.port import record_type_of
+
+    count, seen = 0, set()
+    for template in ("vault-templates/mem-core", "vault-templates/mem-episodes", "vault-templates/mem-system"):
+        for entry in open_store(None, template).entries():
+            if entry.record is None or record_type_of(entry.record) in (None, "system-config"):
+                continue
+            assert decode(encode(entry.record)) == entry.record, entry.location
+            seen.add(entry.record.get("name") or entry.record.get("id"))
+    for record in (_new_claim("A"), {**_new_claim("B"), "body": "Notes the user wrote.\n"}):
+        assert decode(encode(record)) == ({**record, "body": ""} if "body" not in record else record)
+        count += 1
+    assert "grocery-logging" in seen and count == 2
+
+
+def test_storage_port__body_text_untouched__user_field_edit_refused(vault):
+    from pv_memory.storage.port import Changeset, Edit, UserFieldEdit
+
+    pin = vault / "00-pinned" / "pin-01JB000000GE.md"
+    pin.write_text("---\nid: pin-01JB000000GE\ntype: pinned\nstatement: Never book red-eyes\n"
+                   "user_quote: never red-eyes\npinned_at: 2026-01-01\napproved_by: user\napproved_rev: 0000000000000000\n"
+                   "---\nMy own note.\n", encoding="utf-8")
+    before = pin.read_bytes()
+    store = open_store(None, vault)
+    _, rev = store.get("pin-01JB000000GE")
+    with pytest.raises(UserFieldEdit) as e:
+        store.apply(Changeset(edits=(Edit("pin-01JB000000GE", {"statement": "Book red-eyes"}, rev),)))
+    assert e.value.field == "statement" and pin.read_bytes() == before

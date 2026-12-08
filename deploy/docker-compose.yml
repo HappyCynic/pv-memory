@@ -23,6 +23,17 @@ services:
     <<: *image
     command: ["pv-memory", "serve"]
     # Reads the stores the scheduler watches and the index it keeps (see PV_MEMORY_CORE_STORE in .env.example).
+    # Writes go to the write-ahead log on the data volume; only the scheduler's flusher writes the stores, so the
+    # server sees them read-only (needs Docker Compose 2.23 or later for the volume subpath).
+    # Never open the SQLite files in /data from the host while these containers run; use docker exec instead.
+    volumes:
+      - pv-memory-data:/data
+      - type: volume
+        source: pv-memory-data
+        target: /data/stores
+        read_only: true
+        volume:
+          subpath: stores
     environment:
       PV_MEMORY_CORE_STORE: ${PV_MEMORY_CORE_STORE:-/data/stores/mem-core}
       PV_MEMORY_EPISODES_STORE: ${PV_MEMORY_EPISODES_STORE:-/data/stores/mem-episodes}
@@ -30,11 +41,12 @@ services:
       # Loopback only by default. Put an authenticating gateway or reverse proxy in front before exposing it.
       - "${PV_MEMORY_BIND:-127.0.0.1}:8080:8080"
 
-  # The scheduler container runs pv-memory's background jobs. In Phase 0 that is only the watcher;
-  # jobs/scheduler.py takes over as later phases add jobs. Remove mem-episodes if you have none.
+  # The scheduler container runs pv-memory's background jobs: the flusher every 15 seconds (the only writer of the
+  # stores, read-write here) and the watcher every 2 minutes. The first path is the core store; remove mem-episodes
+  # if you have none. The system store (mem-system) is a local Git repo at PV_MEMORY_SYSTEM_STORE.
   pv-memory-scheduler:
     <<: *image
-    command: ["pv-memory", "watch", "/data/stores/mem-core", "/data/stores/mem-episodes"]
+    command: ["pv-memory", "schedule", "/data/stores/mem-core", "/data/stores/mem-episodes"]
 
   # Optional transcript archive (ADR-009). Start with: docker compose --profile archive up
   otel-collector:

@@ -22,9 +22,10 @@ def test_rules__override_recorded_instead_of_block():
 
 
 def test_core_architecture__agent_readable_refusals__write_tool_before_phase2():
-    r = phase_not_enabled("memory_remember", 2).to_dict()
-    assert r["rule"] == "phase_not_enabled" and "memory_recall" in r["allowed"]
-    assert "do not work around" in r["instruction"].lower()
+    for tool, phase in (("memory_remember", 2), ("memory_forget", 3)):
+        r = phase_not_enabled(tool, phase).to_dict()
+        assert r["rule"] == "phase_not_enabled" and "memory_recall" in r["allowed"] and f"Phase {phase}" in r["message"]
+        assert "do not work around" in r["instruction"].lower()
 
 
 def _read(**ctx):
@@ -58,3 +59,14 @@ def test_core_architecture__closed_check_vocabulary__read_checks_block():
     assert _read(label="family") == (False, ["in_read_scope"])
     assert _read(suppressed={"clm-1"}) == (False, ["not_suppressed"])
     assert _read(predicate="in_stock") == (False, ["not_mastered"])
+
+
+def test_core_architecture__closed_check_vocabulary__write_and_identity_checks_in_vocabulary():
+    from pv_memory.core.identity import IDENTITY_CHECKS
+    from pv_memory.core.rules import WRITE_CHECKS, Check, write_engine
+
+    _, gate = write_engine()
+    assert set(gate.checks) == set(WRITE_CHECKS) <= set(Check)
+    assert set(IDENTITY_CHECKS) == {Check.CREDENTIAL_REQUIRED, Check.UNKNOWN_CREDENTIAL}
+    for name in ("attachments_exist", "stale_revision", "refs_missing", "credential_required", "unknown_credential"):
+        assert Check(name)

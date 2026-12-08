@@ -15,6 +15,11 @@ def main(argv: list[str] | None = None) -> int:
     watch.add_argument("paths", nargs="+", help="Locations of the server's store clones")
     watch.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
     watch.add_argument("--once", action="store_true", help="Run one pass and exit")
+    schedule = sub.add_parser("schedule", help="Run the scheduler: the flusher every 15 seconds and the watcher "
+                              "every 2 minutes; the first path is the core store (Phase 2)")
+    schedule.add_argument("paths", nargs="+", help="Locations of the server's store clones, core store first")
+    schedule.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
+    schedule.add_argument("--once", action="store_true", help="Run one pass and exit")
     sub.add_parser("serve", help="Run the MCP server (Phase 1)")
     instr = sub.add_parser("instructions", help="Generate a client's account-level instructions from config and memory")
     instr.add_argument("path", help="Location of the core store")
@@ -54,6 +59,17 @@ def main(argv: list[str] | None = None) -> int:
                 watcher.watch(args.backend, args.paths)
             except KeyboardInterrupt:
                 print("stopped")
+        return 0
+    if args.cmd == "schedule":
+        import logging
+
+        from pv_memory.jobs import scheduler
+
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+        try:
+            scheduler.run(args.backend, args.paths, once=args.once)
+        except KeyboardInterrupt:
+            print("stopped")
         return 0
     if args.cmd == "instructions":
         from pv_memory.core.instructions import for_vault

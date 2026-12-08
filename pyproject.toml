@@ -20,6 +20,9 @@ pv-memory = "pv_memory.adapters.cli:main"
 fastembed = [
     "fastembed>=0.9.1",
 ]
+fuzzy = [
+    "rapidfuzz>=3.14.7",
+]
 
 [dependency-groups]
 dev = [
