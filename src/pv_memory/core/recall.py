@@ -34,9 +34,11 @@ from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev
 from pv_memory.core.authority import Registry
 from pv_memory.core.rules import Refusal, read_engine
 from pv_memory.core.types import MemoryType, RecallMode, Review, Signal
+from pv_memory.storage.canonicalizers import Canonicalizer
 from pv_memory.storage.index import Index, Indexed
 from pv_memory.storage.journal import Journal
 from pv_memory.storage.port import Store
+from pv_memory.storage.wal import Wal
 
 # Starting values when the policies config leaves a recall setting out (design: Read path).
 DEFAULTS: Mapping[str, Any] = {
@@ -52,9 +54,11 @@ OVERFLOW_HINT = ("{n} more matching items did not fit the token budget. Ask a na
 # `approval: lapsed`, so the user's own edit never hides it while no tool can re-approve it (until Phase 2).
 APPROVED_TYPES = frozenset({MemoryType.PROCEDURAL, MemoryType.PINNED})
 # Signals and events that count as a use of an item, and those that add distrust.
-USE_KINDS = (Signal.USED.value, Signal.CONFIRMED.value, "cited")
+USE_KINDS = (Signal.USED.value, Signal.CONFIRMED.value, "cited", "corroborated")
 DISTRUST_KINDS = (Signal.CONTRADICTED.value, Signal.WRONG.value)
 RETRIEVED = "retrieved"
+# Who wrote an index row that is still only in the write-ahead log; recall reports it as status pending_commit.
+PENDING_COMMIT = "pending_commit"
 DAY = 86400.0
 
 
@@ -69,13 +73,17 @@ class Refused(PermissionError):
 @dataclass
 class Memory:
     """What recall reads: the index (records and the configs cached with them), the journal, and the episodes
-    store for lineage. `store` names the core store's part of the index."""
+    store for lineage. `store` names the core store's part of the index; `wal` is the write-ahead log the write
+    tools append to (the read path only reports what it holds)."""
 
     index: Index
     journal: Journal
     store: str = "mem-core"
     episodes: Store | None = None
     suppressed: frozenset[str] = frozenset()
+    wal: Wal | None = None
+    episodes_store: str = "mem-episodes"
+    canonicalizer: Canonicalizer | None = None
 
     def config(self, name: str) -> dict[str, Any]:
         return self.index.config(self.store, name) or {}
@@ -163,7 +171,8 @@ def _windows(rows: Iterable[Indexed]) -> dict[str, tuple[date | None, date | Non
         start, end = records.as_date(record.get("valid_from")), records.as_date(record.get("valid_to"))
         windows[row.item.record_id] = (start, end)
         recorded = records.as_datetime(record.get("recorded_at"))
-        if records.memory_type_of(record) is MemoryType.SEMANTIC and start and recorded and record.get("subject"):
+        if records.memory_type_of(record) is MemoryType.SEMANTIC and start and recorded and record.get("subject") \
+                and not held(record):
             versions.append(supersession.ClaimVersion(row.item.record_id, str(record["subject"]),
                                                       str(record.get("predicate")), str(record.get("cardinality")),
                                                       start, recorded))
@@ -172,6 +181,12 @@ def _windows(rows: Iterable[Indexed]) -> dict[str, tuple[date | None, date | Non
         if resolution.valid_to is not None and (end is None or resolution.valid_to < end):
             windows[record_id] = (start, resolution.valid_to)
     return windows
+
+
+def held(record: Mapping[str, Any]) -> bool:
+    """A client inference stored with an override reason that the user has not ratified (pending or rejected):
+    never recalled and never current."""
+    return record.get("ratification") in ("pending", "rejected")
 
 
 def _candidates(memory: Memory, snapshot: _Snapshot, query: str, limit: int) -> dict[str, float]:
@@ -228,7 +243,7 @@ def _readable(memory: Memory, snapshot: _Snapshot, ids: Iterable[str], *, read_l
         if kind is None or (wanted is not None and kind.value not in wanted):
             continue
         ctx = {"record_id": rid, "window": snapshot.windows.get(rid), "at": at,
-               "quarantined": kind is MemoryType.QUARANTINE, "label": records.sensitivity_of(row.item.record).value,
+               "quarantined": kind is MemoryType.QUARANTINE or held(row.item.record), "label": records.sensitivity_of(row.item.record).value,
                "read_labels": read_labels, "suppressed": memory.suppressed,
                "predicate": row.item.record.get("predicate"), "blocked_predicates": blocked,
                "approval": record_approval(row.item.record).value if kind in APPROVED_TYPES else None,
@@ -246,6 +261,8 @@ def compact(row: Indexed, kind: MemoryType, window: tuple[date | None, date | No
             "trust": record.get("trust"), "evidence": record.get("evidence"), "attachments": record.get("attachments")}
     if kind is MemoryType.PINNED and record_approval(record) is ApprovalState.LAPSED:
         item["approval"] = ApprovalState.LAPSED.value
+    if row.authored_by == PENDING_COMMIT:
+        item["status"] = PENDING_COMMIT
     return {k: (v.isoformat() if isinstance(v, date) else v) for k, v in item.items() if v not in (None, [], "")}
 
 
@@ -398,13 +415,14 @@ def context(memory: Memory, *, client: str, topic: str | None = None, budget_tok
     ordered += sorted(hot, key=lambda s: (-s.activation, s.row.item.record_id))
     items, used, left_out = _fill(ordered, budget_tokens or int(settings["bootstrap_budget_tokens"]))
     pinned_ids = {s.row.item.record_id for s in ordered if s.kind is MemoryType.PINNED}
-    pending = sum(1 for row in snapshot.rows.values()
-                  if records.memory_type_of(row.item.record) is MemoryType.QUARANTINE
-                  and row.item.record.get("review", Review.PENDING.value) == Review.PENDING.value)
+    pending = review(memory, client=client, limit=0)["remaining"]  # every item memory_review would list
     handle = memory.journal.mint(client, topic, now.timestamp())
     memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
+    ttl = float((((policies.get("types") or {}).get("working") or {}).get("ttl_hours")) or 72)
+    handoffs = [{"task": c["task"], "client": c["client"], "saved_at": datetime.fromtimestamp(
+        float(str(c["saved_at"])), UTC).isoformat()} for c in memory.journal.checkpoints(now.timestamp() - ttl * 3600)]
     return Context(handle.handle, [i for i in items if i["id"] in pinned_ids],
-                   [i for i in items if i["id"] not in pinned_ids], handoffs=[], authority=registry.summary(),
+                   [i for i in items if i["id"] not in pinned_ids], handoffs=handoffs, authority=registry.summary(),
                    pending_review=pending, budget_used_tokens=used, left_out=left_out, topic=topic)
 
 
@@ -468,7 +486,13 @@ def by_client(memory: Memory, handle: str) -> str:
 
 NOT_FOUND = "No record with this id is available to this client. It may not exist, or it may be outside what this client may read."
 # Verdicts memory_verdict accepts for each kind of pending item.
-VERDICTS = {"quarantine": ("approve", "reject", "skip"), "skill_proposal": ("approve", "change", "skip")}
+VERDICTS = {"conflict": ("approve", "reject", "change", "skip"), "quarantine": ("approve", "reject", "skip"),
+            "override": ("ratify", "reject", "skip"), "pin_request": ("approve", "change", "reject", "skip"),
+            "skill_proposal": ("approve", "change", "skip"), "feedback": ("approve", "change", "skip")}
+# A journal event that settles a record's wrong or contradicted signal: the user reviewed it.
+REVIEWED = "reviewed"
+# The review queue's order (recall spec: Review queue).
+REVIEW_ORDER = ("conflict", "quarantine", "override", "pin_request", "feedback", "skill_proposal")
 
 
 def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] = (),
@@ -523,35 +547,81 @@ def _attachment(memory: Memory, attachment_id: str, labels: frozenset[str]) -> d
     return {k: record[k] for k in ATTACHMENT_FIELDS if record.get(k) is not None}
 
 
+def _pending_kind(record: Mapping[str, Any], kind: MemoryType | None) -> tuple[str, dict[str, Any], tuple[int, str]] | None:
+    """What a record is in the review queue, the fields shown with it, and its place in the queue's order."""
+    rid = str(record.get("id") or record.get("name") or "")
+    if kind is MemoryType.QUARANTINE and record.get("review", Review.PENDING.value) == Review.PENDING.value:
+        expires = str(record.get("expires_at") or "")
+        extra = {"source_kind": record.get("source_kind"), "expires_at": expires, "flag": record.get("flag"),
+                 "family": record.get("family")}
+        return "quarantine", extra, (REVIEW_ORDER.index("quarantine"), expires)
+    if kind is MemoryType.SEMANTIC and record.get("ratification") == "pending":
+        extra = {"client": record.get("source_client"), "override_reason": record.get("override_reason")}
+        return "override", extra, (REVIEW_ORDER.index("override"), str(record.get("recorded_at") or ""))
+    if record.get("type") == "pin_request" and record.get("review", Review.PENDING.value) == Review.PENDING.value:
+        extra = {"client": record.get("requested_by"), "user_quote": record.get("user_quote")}
+        return "pin_request", extra, (REVIEW_ORDER.index("pin_request"), str(record.get("requested_at") or ""))
+    if kind is MemoryType.PROCEDURAL and (record.get("metadata") or {}).get("status") == "proposed":
+        return "skill_proposal", {}, (REVIEW_ORDER.index("skill_proposal"), rid)
+    return None
+
+
 def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, limit: int = 1) -> dict[str, Any]:
-    """Pending items for the user to settle, within the client's read labels: quarantine items awaiting review,
-    soonest to expire first, then proposed skills by name. Each carries the revision a verdict must quote and the
-    verdicts the client's scope allows. Pin requests, conflicts and overrides arrive with the write path."""
+    """Pending items for the user to settle, within the client's read labels, in REVIEW_ORDER: conflicts,
+    quarantine items soonest to expire, inferences held for ratification, pin requests, records marked wrong or
+    contradicted, and proposed skills by name. Each carries the revision a verdict must quote and the verdicts the
+    client's scope allows."""
     labels = memory.read_labels(client)
     may_judge = bool((memory.config("scopes").get("clients") or {}).get(client, {}).get("verdicts"))
-    wanted = set(kinds) if kinds else set(VERDICTS)
+    wanted = set(kinds) if kinds else set(REVIEW_ORDER)
     pending: list[tuple[int, str, str, dict[str, Any]]] = []
     for rid, row in _Snapshot(memory).rows.items():
         record = row.item.record
-        kind = records.memory_type_of(record)
         if rid in memory.suppressed or records.sensitivity_of(record).value not in labels:
             continue
-        order: tuple[int, str]
-        if kind is MemoryType.QUARANTINE and record.get("review", Review.PENDING.value) == Review.PENDING.value:
-            expires = str(record.get("expires_at") or "")
-            name, extra, order = "quarantine", {"source_kind": record.get("source_kind"), "expires_at": expires}, \
-                (0, expires)
-        elif kind is MemoryType.PROCEDURAL and (record.get("metadata") or {}).get("status") == "proposed":
-            name, extra, order = "skill_proposal", {}, (1, rid)
-        else:
+        found = _pending_kind(record, records.memory_type_of(record))
+        if found is None or found[0] not in wanted:
             continue
-        if name in wanted:
-            item = {"id": rid, "kind": name, "statement": records.statement_of(record),
-                    "rev": content_rev(approvable_text(record)),
-                    "verdicts": list(VERDICTS[name]) if may_judge else [], **extra}
-            pending.append((order[0], order[1], rid, {k: v for k, v in item.items() if v not in (None, "")}))
+        name, extra, order = found
+        item = {"id": rid, "kind": name, "statement": records.statement_of(record),
+                "rev": content_rev(approvable_text(record)),
+                "verdicts": list(VERDICTS.get(name, ())) if may_judge else [], **extra}
+        pending.append((order[0], order[1], rid, {k: v for k, v in item.items() if v not in (None, "")}))
+    if "conflict" in wanted and memory.wal is not None:
+        rows = _Snapshot(memory).rows
+        for c in memory.wal.conflicts():
+            target = rows.get(c.record_id)
+            if target is None or records.sensitivity_of(target.item.record).value not in labels:
+                continue
+            item = {"id": c.conflict_id, "kind": "conflict", "record": c.record_id, "field": c.field,
+                    "statement": f"{c.field} of {c.record_id}: you changed it to {c.user!r}; pv-memory would set "
+                                 f"{c.ours!r} (it was {c.base!r})",
+                    "base": c.base, "user": c.user, "ours": c.ours, "rev": conflict_rev(c),
+                    "verdicts": list(VERDICTS.get("conflict", ())) if may_judge else []}
+            pending.append((REVIEW_ORDER.index("conflict"), f"{c.created_at:020.6f}", c.conflict_id, item))
+    if "feedback" in wanted:
+        rows = _Snapshot(memory).rows
+        latest = memory.journal.latest(memory.store, (*USE_KINDS, *DISTRUST_KINDS, REVIEWED))
+        for rid, (kind, at, by) in latest.items():
+            flagged = rows.get(rid)
+            if kind not in DISTRUST_KINDS or flagged is None or rid in memory.suppressed or \
+                    records.sensitivity_of(flagged.item.record).value not in labels:
+                continue
+            record = flagged.item.record
+            item = {"id": rid, "kind": "feedback", "signal": kind, "client": by,
+                    "statement": records.statement_of(record), "rev": content_rev(approvable_text(record)),
+                    "notes": memory.journal.notes_for(memory.store, rid),
+                    "verdicts": list(VERDICTS["feedback"]) if may_judge else []}
+            pending.append((REVIEW_ORDER.index("feedback"), f"{at:020.6f}", rid,
+                            {k: v for k, v in item.items() if v not in (None, "", [])} | {"verdicts": item["verdicts"]}))
     pending.sort(key=lambda p: p[:3])
     return {"items": [p[3] for p in pending[:limit]], "remaining": max(len(pending) - limit, 0)}
+
+
+def conflict_rev(conflict: Any) -> str:
+    """A conflict's revision: the field's three values, so any change to either side makes a verdict stale."""
+    return content_rev(json.dumps([conflict.record_id, conflict.field, conflict.base, conflict.user, conflict.ours],
+                                  sort_keys=True, default=str))
 
 
 def session_changes(memory: Memory, handle: str) -> dict[str, Any]:

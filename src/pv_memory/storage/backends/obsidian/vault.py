@@ -17,6 +17,15 @@ STATE_DIR = ".pv-memory"
 log = logging.getLogger("pv_memory.storage.obsidian")
 
 
+# Who pv-memory commits as when the deployment sets no Git identity; On-Behalf-Of names the person.
+IDENTITY = ("-c", "user.name=pv-memory", "-c", "user.email=pv-memory@localhost")
+PUSH_TRIES = 3
+
+
+class PushFailed(RuntimeError):
+    """The remote refused a push three times for a reason other than having moved."""
+
+
 class UnknownCommit(LookupError):
     """A cursor names a commit the clone does not have, for example after history was rewritten."""
 
@@ -106,6 +115,29 @@ class GitClone:
     def _git_bytes(self, *args: str) -> bytes:
         return subprocess.run(["git", "-C", str(self.path), *args], check=True, capture_output=True).stdout
 
+    def commit_and_push(self, paths: list[str], message: str) -> tuple[str | None, list[str]]:
+        """Commit the written paths as one commit and push it. When the remote moved, fetch: if it changed any of
+        these paths, drop the commit, reset to the remote and return those paths as stale; otherwise rebase and
+        push again, up to three times. Returns (the pushed commit, stale paths)."""
+        self._git("add", "--", *paths)
+        self._git(*IDENTITY, "commit", "--quiet", "-m", message)
+        for _ in range(PUSH_TRIES):
+            if self._git("push", "--quiet", "origin", "HEAD:main", check=False).returncode == 0:
+                self._git("fetch", "--quiet")
+                return self.checked_out(), []
+            base = self._git("rev-parse", "HEAD~1").stdout.strip()
+            self._git("fetch", "--quiet")
+            moved = set(filter(None, self._git("diff", "--name-only", "-z", base, self.ref).stdout.split("\0")))
+            if stale := sorted(moved & set(paths)):
+                self._git("reset", "--quiet", "--hard", self.ref)
+                return None, stale
+            if self._git(*IDENTITY, "rebase", "--quiet", self.ref, check=False).returncode:
+                self._git("rebase", "--abort", check=False)
+                self._git("reset", "--quiet", "--hard", self.ref)
+                return None, list(paths)
+        self._git("reset", "--quiet", "--hard", self.ref)  # leave the clone able to fast-forward next time
+        raise PushFailed(f"the remote refused the push {PUSH_TRIES} times")
+
 
 class EncryptedClone:
     """Encrypted mode: a bare clone of a Fit-encrypted remote, decrypted into the vault folder.
@@ -171,6 +203,49 @@ class EncryptedClone:
             if tracked(path) and _safe_relative(path):
                 out.append((status, path, old))
         return out
+
+    def commit_and_push(self, files: dict[str, bytes], message: str) -> tuple[str | None, list[str]]:
+        """Encrypt each written file and its path as Fit does, commit them onto the remote's tree in the bare clone,
+        and push. When the remote moved, fetch: if it changed any of these paths, return them as stale without
+        pushing; otherwise build the commit again on the new remote head, up to three times."""
+        index = self.root / STATE_DIR / "flush.index"
+        env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+
+        def git(*args: str, data: bytes | None = None) -> str:
+            out = subprocess.run(["git", "--git-dir", str(self.git_dir), *IDENTITY, *args], input=data, env=env,
+                                 check=True, capture_output=True)
+            return out.stdout.decode().strip()
+
+        sealed = {fit.encrypt_path(self.password, path): fit.encrypt_content(self.password, data)
+                  for path, data in files.items()}
+        blobs = {enc: git("hash-object", "-w", "--stdin", data=blob) for enc, blob in sealed.items()}
+        by_encrypted = {fit.encrypt_path(self.password, path): path for path in files}
+        for _ in range(PUSH_TRIES):
+            parent = self.head()
+            if parent:
+                git("read-tree", parent)
+            else:
+                index.unlink(missing_ok=True)
+            for enc, sha in blobs.items():
+                git("update-index", "--add", "--cacheinfo", f"100644,{sha},{enc}")
+            tree = git("write-tree")
+            commit = git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", message)
+            pushed = self._git("push", "--quiet", "origin", f"{commit}:refs/heads/main", check=False).returncode == 0
+            if pushed:
+                self._git("update-ref", self.ref, commit)
+                manifest = self._manifest()
+                manifest.setdefault("files", {}).update({path: blobs[enc] for enc, path in by_encrypted.items()})
+                manifest["commit"] = commit
+                self.manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True))
+                index.unlink(missing_ok=True)
+                return commit, []
+            self._git("fetch", "--quiet", "origin", f"+refs/heads/main:{self.ref}")
+            moved = set(filter(None, self._git("diff", "--name-only", "-z", parent or "", self.ref).stdout.split("\0"))) \
+                if parent else set()
+            if stale := sorted(by_encrypted[enc] for enc in moved & set(blobs)):
+                index.unlink(missing_ok=True)
+                return None, stale
+        raise PushFailed(f"the remote refused the push {PUSH_TRIES} times")
 
     def _manifest(self) -> dict:
         try:

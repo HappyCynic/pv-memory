@@ -27,6 +27,7 @@ RECORD_DEFS = {
     "semantic": "semantic",
     "reference": "reference",
     "pinned": "pinned",
+    "pin_request": "pin_request",
     "quarantine": "quarantine",
     "procedural": "procedural",
     "attachment": "attachment",

@@ -17,7 +17,15 @@ def test_deploy__example_compose__files_mode_needs_no_secrets():
     assert "secrets" not in base
     assert all("secrets" not in service for service in base["services"].values())
     assert "secrets" not in base["x-image"]
-    assert base["services"]["pv-memory-scheduler"]["command"][:2] == ["pv-memory", "watch"]
+    assert base["services"]["pv-memory-scheduler"]["command"][:2] == ["pv-memory", "schedule"]
+
+
+def test_deploy__example_compose__stores_writable_by_the_scheduler_only():
+    base = _compose("docker-compose.yml")
+    server = base["services"]["pv-memory"]["volumes"]
+    (stores,) = [v for v in server if isinstance(v, dict) and v.get("target") == "/data/stores"]
+    assert stores["read_only"] is True and stores["volume"]["subpath"] == "stores"
+    assert base["services"]["pv-memory-scheduler"]["volumes"] == ["pv-memory-data:/data"]  # read-write
 
 
 def test_deploy__example_compose__only_the_scheduler_gets_secrets():

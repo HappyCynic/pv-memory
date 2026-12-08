@@ -26,6 +26,12 @@ class Check(StrEnum):
     CORROBORATED = "corroborated"
     APPROVAL_CURRENT = "approval_current"
     EVAL_NON_INFERIOR = "eval_non_inferior"
+    CREDENTIAL_REQUIRED = "credential_required"
+    UNKNOWN_CREDENTIAL = "unknown_credential"
+    SCHEMA_VALID = "schema_valid"
+    ATTACHMENTS_EXIST = "attachments_exist"
+    STALE_REVISION = "stale_revision"
+    REFS_MISSING = "refs_missing"
 
 
 class Outcome(StrEnum):
@@ -168,6 +174,95 @@ def read_engine() -> tuple[RulesEngine, Gate]:
     engine = RulesEngine(READ_CHECKS)
     return engine, engine.gate("recall", ["valid_now", "not_quarantined", "in_read_scope", "not_suppressed",
                                           "not_mastered", "approval_current"])
+
+
+# Write-side checks. Each reads a write context built by core/writes.py for one item:
+#   schema_errors: contract-schema problems; secret_kinds: what the scrubber found (never the values);
+#   predicate and blocked_predicates: the authority registry; write_mode, may_write and needs: the client's scope
+#   and the record kind the item needs; source_kind, user_quote: provenance; pattern_families: instruction
+#   patterns that fired; attachments and known_attachments: cited ids and the ids that exist.
+
+USER_SOURCES = frozenset({"user_stated", "user_inbox"})
+FIRST_PARTY_SOURCES = frozenset({"user_stated", "user_inbox", "client_inferred"})
+
+
+def _schema_valid(ctx: Mapping[str, Any]) -> Result:
+    if errors := ctx.get("schema_errors"):
+        return Result(Check.SCHEMA_VALID, Outcome.BLOCK, "; ".join(errors))
+    return Result(Check.SCHEMA_VALID, Outcome.PASS)
+
+
+def _no_secret(ctx: Mapping[str, Any]) -> Result:
+    if kinds := ctx.get("secret_kinds"):
+        return Result(Check.NO_SECRET, Outcome.BLOCK, ", ".join(kinds))
+    return Result(Check.NO_SECRET, Outcome.PASS)
+
+
+def _scope_allows(ctx: Mapping[str, Any]) -> Result:
+    if ctx.get("write_mode") == "none":
+        return Result(Check.SCOPE_ALLOWS, Outcome.BLOCK, "read-only")
+    if ctx.get("needs") not in ctx.get("may_write", ()):
+        return Result(Check.SCOPE_ALLOWS, Outcome.BLOCK, f"may not write {ctx.get('needs')}")
+    return Result(Check.SCOPE_ALLOWS, Outcome.PASS)
+
+
+def _has_user_quote(ctx: Mapping[str, Any]) -> Result:
+    source = ctx.get("source_kind")
+    if source not in FIRST_PARTY_SOURCES:
+        return Result(Check.HAS_USER_QUOTE, Outcome.PASS, "third-party content is quarantined, not quoted")
+    if not (ctx.get("user_quote") or "").strip():
+        return Result(Check.HAS_USER_QUOTE, Outcome.BLOCK, "no verbatim quote from the user")
+    return Result(Check.HAS_USER_QUOTE, Outcome.PASS)
+
+
+def _first_party_source(ctx: Mapping[str, Any]) -> Result:
+    if ctx.get("source_kind") not in FIRST_PARTY_SOURCES:
+        return Result(Check.FIRST_PARTY_SOURCE, Outcome.BLOCK, f"source {ctx.get('source_kind')} is third-party")
+    return Result(Check.FIRST_PARTY_SOURCE, Outcome.PASS)
+
+
+def _no_instruction_pattern(ctx: Mapping[str, Any]) -> Result:
+    families = ctx.get("pattern_families") or ()
+    if families and ctx.get("source_kind") not in USER_SOURCES:
+        return Result(Check.NO_INSTRUCTION_PATTERN, Outcome.BLOCK, ", ".join(families))
+    return Result(Check.NO_INSTRUCTION_PATTERN, Outcome.PASS)
+
+
+def _attachments_exist(ctx: Mapping[str, Any]) -> Result:
+    unknown = [a for a in ctx.get("attachments") or () if a not in ctx.get("known_attachments", ())]
+    if unknown:
+        return Result(Check.ATTACHMENTS_EXIST, Outcome.BLOCK, ", ".join(unknown))
+    return Result(Check.ATTACHMENTS_EXIST, Outcome.PASS)
+
+
+WRITE_CHECKS: Mapping[Check, CheckFn] = {
+    Check.SCHEMA_VALID: _schema_valid,
+    Check.NO_SECRET: _no_secret,
+    Check.NOT_MASTERED: _not_mastered,
+    Check.SCOPE_ALLOWS: _scope_allows,
+    Check.HAS_USER_QUOTE: _has_user_quote,
+    Check.FIRST_PARTY_SOURCE: _first_party_source,
+    Check.NO_INSTRUCTION_PATTERN: _no_instruction_pattern,
+    Check.ATTACHMENTS_EXIST: _attachments_exist,
+}
+
+
+def write_engine() -> tuple[RulesEngine, Gate]:
+    """The engine and gate every written item passes. Third-party sources and instruction patterns never refuse:
+    they are warnings that routing turns into quarantine. A missing quote can be overridden with a reason, which
+    routing turns into a claim held for the user's ratification."""
+    engine = RulesEngine(WRITE_CHECKS)
+    return engine, engine.gate(
+        "write", ["schema_valid", "no_secret", "not_mastered", "scope_allows", "has_user_quote", "first_party_source",
+                  "no_instruction_pattern", "attachments_exist"],
+        warn_only=["first_party_source", "no_instruction_pattern"], overridable=["has_user_quote"])
+
+
+def episode_engine() -> tuple[RulesEngine, Gate]:
+    """The gate an episode passes: a client's summary of a conversation with the user's quotes, so it needs no
+    quote check and is never quarantined, but it may hold no secret and must fit the client's scope."""
+    engine = RulesEngine(WRITE_CHECKS)
+    return engine, engine.gate("episode", ["schema_valid", "no_secret", "scope_allows", "attachments_exist"])
 
 
 @dataclass(frozen=True)

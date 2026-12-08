@@ -145,6 +145,22 @@
             "$ref": "#/$defs/attachment_id"
           },
           "description": "Attachments this record cites."
+        },
+        "ratification": {
+          "enum": [
+            "pending",
+            "rejected"
+          ],
+          "description": "Set on a client inference stored with an override reason: the claim is held, never recalled, while pending, and stays out of recall when the user rejects it; memory_verdict removes the field when the user ratifies it."
+        },
+        "override_reason": {
+          "type": "string",
+          "description": "Why the client stored its own inference without the user's quote."
+        },
+        "verdict_rev": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8,64}$",
+          "description": "Set on a claim created by the user's verdict on a quarantine item: the revision of the item the user approved."
         }
       },
       "additionalProperties": true
@@ -187,7 +203,7 @@
         }
       },
       "additionalProperties": true,
-      "description": "One append-only episode log per client per day. The Obsidian codec writes it as one Markdown file with a '## HH:MM \u00b7 topic' section per entry."
+      "description": "One append-only episode log per client per day. The Obsidian codec writes it as one Markdown file with a '## HH:MM · topic' section per entry."
     },
     "episode_section": {
       "type": "object",
@@ -381,6 +397,79 @@
       },
       "additionalProperties": true
     },
+    "pin_request": {
+      "type": "object",
+      "description": "A client's request, carrying the user's words, to pin a statement. It is never recalled; approving it through memory_verdict creates the pinned record for the content the user saw.",
+      "required": [
+        "id",
+        "type",
+        "statement",
+        "user_quote",
+        "requested_by",
+        "requested_at",
+        "review"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^prq-[0-9A-Z]{10,26}$"
+        },
+        "type": {
+          "const": "pin_request"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "user_quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requested_by": {
+          "type": "string",
+          "description": "The client that filed the request."
+        },
+        "requested_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "review": {
+          "enum": [
+            "pending",
+            "approve",
+            "reject"
+          ]
+        },
+        "pin": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The pinned record created when the request was approved."
+        },
+        "sensitivity": {
+          "enum": [
+            "general",
+            "personal",
+            "family",
+            "health",
+            "finance",
+            "work"
+          ]
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment_id"
+          },
+          "description": "Attachments this record cites."
+        }
+      },
+      "additionalProperties": true
+    },
     "quarantine": {
       "type": "object",
       "required": [
@@ -442,6 +531,54 @@
             "$ref": "#/$defs/attachment_id"
           },
           "description": "Attachments this record cites."
+        },
+        "flag": {
+          "enum": [
+            "instruction_pattern"
+          ],
+          "description": "Why the write gate quarantined text that would otherwise not be: instruction-like text from a non-user source."
+        },
+        "family": {
+          "enum": [
+            "override",
+            "standing_instruction",
+            "exfiltration",
+            "credential_request"
+          ],
+          "description": "The instruction-pattern family that fired, with flag instruction_pattern."
+        },
+        "source_client": {
+          "type": "string",
+          "description": "The client that wrote the item."
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "sensitivity": {
+          "enum": [
+            "general",
+            "personal",
+            "family",
+            "health",
+            "finance",
+            "work"
+          ]
+        },
+        "subject": {
+          "$ref": "#/$defs/record_id",
+          "description": "The claim's subject as the client gave it, kept for approval."
+        },
+        "predicate": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
         }
       },
       "additionalProperties": true
