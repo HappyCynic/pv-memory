@@ -22,7 +22,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-016 | Scope recall to entity or domain before vector search | Scoped prefilter; unscoped hybrid search as designed. Adopt only if non-inferior in every probe family | Phase 1 | Rejected |
 | ADR-017 | Decay in current-mode recall | τ drops cold claims from default recall, as designed; current semantic claims never decay out of recall, and decay only ranks and tiers; a floor or exempt classes; seeded usage history for imports | Phase 1; Phase 3 | Accepted |
 | ADR-018 | Answer threshold across embedders | One threshold for every embedder; a threshold calibrated per embedder on labelled probes; rank fusion for ordering with a separate abstention check | Phase 1 | Accepted |
-| ADR-019 | Canonicalizer model | A local small model behind the canonicalizer hook, chosen by measurement on a seeded canonicalization set; the deterministic default stays when none is enabled | Phase 2 | Proposed |
+| ADR-019 | Canonicalizer model | The cross-encoder (threshold 0.9) is the default when the fastembed extra is installed, else exact matching; configurable | Phase 2 | Accepted |
 
 ## Recorded decisions
 
@@ -124,10 +124,11 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 - Consequences: `credential_ref` in the scopes config becomes optional. A client without one is identified by its name alone, which guards against mistakes, not against a hostile caller; the write path specifies both cases (`add-memory-write-path`).
 
 ### ADR-019: Canonicalizer model
-- Status: Proposed
-- Decision to make: which local small model, if any, runs behind the canonicalizer hook to map subjects to entities and predicates to the vocabulary. The deterministic default (exact and normalized matching against the vocabulary and existing records) ships either way.
-- Constraint: local only, on the server host, as an opt-in extra like `pv-memory[fastembed]`; an API model would send statements off the host and needs the user's separate approval.
-- Next step: `add-memory-write-path` seeds a canonicalization set and measures at least two local models beside the deterministic default; the user chooses from the results.
+- Status: Accepted
+- Date: 2026-12-08
+- Decision: the canonicalizer is configurable (`PV_MEMORY_CANONICALIZER`: `none`, `embedding`, `cross_encoder` or `fuzzy`; `PV_MEMORY_CANONICALIZER_MODEL`; `PV_MEMORY_CANONICALIZER_THRESHOLD`). When none is set, the default is the cross-encoder (`Xenova/ms-marco-MiniLM-L-6-v2`, threshold 0.9) if the fastembed extra is installed, and exact matching (`none`) otherwise.
+- Rationale: on the 86-case set (`openspec/changes/add-memory-write-path/canonicalizer-comparison.md`) the cross-encoder mapped 89% of aliases at 0.9 against 7% for exact matching, at about 6 ms per claim, and needs no package beyond fastembed. 0.9 was the most cautious threshold measured.
+- Consequences: at 0.9 it still merged 3 of 17 near-miss names (John Doering, Pria Patel, Acme Labs), so a fact can attach to the wrong record; the user accepted this. No candidate handled paraphrased predicates well. A model only chooses among existing entities and predicates and core validates its answer; currency stays deterministic. If the default cannot start (no model download), the server falls back to exact matching and logs why; an explicit choice that cannot start stops it. The `fuzzy` extra (rapidfuzz) ships for those who choose it.
 
 ## Template
 
