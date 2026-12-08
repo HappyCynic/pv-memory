@@ -12,7 +12,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 2 | `add-index-and-change-feed` | 1 | 1 | Archived 2026-11-13 |
 | 3 | `add-recall-and-authority` | 1 | 2 | Archived 2026-11-17 |
 | 4 | `add-read-tools` | 1 | 3 | Archived 2026-11-19; Phase 1 gate met |
-| 5 | `add-memory-write-path` | 2 | 4 | Proposed 2026-11-19 (Phase 2 slice 1 of 3) |
+| 5 | `add-memory-write-path` | 2 | 4 | Archived 2026-12-08 (Phase 2 slice 1 of 3) |
 | 5a | `add-client-scopes` | 2 | 5 | Outline (Phase 2 slice 2 of 3) |
 | 5b | `add-client-integrations` | 2 | 5 | Outline (Phase 2 slice 3 of 3) |
 | 6 | `add-onboarding` (may split) | 2 | 4, 5 | Proposed 2026-11-19; implement after 5 is archived |
@@ -52,7 +52,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 ## Phase 2 — Writes
 
 - **Changes (split decided 2026-11-19):**
-  1. `add-memory-write-path` (proposed; see `openspec/changes/add-memory-write-path/`): the write path, per-client credentials and write scopes.
+  1. `add-memory-write-path` (archived 2026-12-08; see `openspec/changes/archive/2026-12-08-add-memory-write-path/`): the write path, per-client credentials and write scopes.
   2. `add-client-scopes` (outline): task scopes with expiry, and OAuth 2.1 bearer validation.
   3. `add-client-integrations` (outline): `_inbox/` ingestion, the Claude Code plugin hooks, connecting further clients, and the optional dashboard install.
 
