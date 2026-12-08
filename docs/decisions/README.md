@@ -4,12 +4,12 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 
 | ID | Decision | Options | Blocks | Status |
 | --- | --- | --- | --- | --- |
-| ADR-001 | ChatGPT write access | Read-only plan with the inbox bridge; Business workspace for writes | Phase 2 | Proposed |
-| ADR-002 | Built-in client memory | Off in every client; kept for style preferences only | Phase 2 | Proposed |
+| ADR-001 | ChatGPT write access | Read-only plan with the inbox bridge; Business workspace for writes | Phase 2 | Accepted |
+| ADR-002 | Built-in client memory | Off in every client; kept for style preferences only | Phase 2 | Accepted |
 | ADR-003 | Consolidation and extraction model | Local on the server host; API model for quality | Phase 4; Files track | Proposed |
 | ADR-004 | Embedding model | Local; API | Phase 1 | Accepted |
 | ADR-005 | Obsidian backend sync | Files mode (an outside service syncs the vault folder); git mode (the container syncs with a Git remote); encrypted mode (git mode with a Fit-encrypted remote) | Phase 0 | Accepted |
-| ADR-006 | Low-trust client tier (e.g. Muse) | Separate credential on the same server; separate server instance | Phase 2 | Proposed |
+| ADR-006 | Low-trust client tier (e.g. Muse) | Separate credential on the same server; separate server instance | Phase 2 | Accepted |
 | ADR-007 | Hard purge and sensitive store | Monthly or on demand; encrypt a sensitive store or not | Phase 3 | Proposed |
 | ADR-008 | Work store | None; a separate store under an employer-approved account | Any | Proposed |
 | ADR-009 | Transcript archive | Run the 60-day trial; skip; choose capture sources | Optional track | Proposed |
@@ -22,6 +22,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-016 | Scope recall to entity or domain before vector search | Scoped prefilter; unscoped hybrid search as designed. Adopt only if non-inferior in every probe family | Phase 1 | Rejected |
 | ADR-017 | Decay in current-mode recall | τ drops cold claims from default recall, as designed; current semantic claims never decay out of recall, and decay only ranks and tiers; a floor or exempt classes; seeded usage history for imports | Phase 1; Phase 3 | Accepted |
 | ADR-018 | Answer threshold across embedders | One threshold for every embedder; a threshold calibrated per embedder on labelled probes; rank fusion for ordering with a separate abstention check | Phase 1 | Accepted |
+| ADR-019 | Canonicalizer model | A local small model behind the canonicalizer hook, chosen by measurement on a seeded canonicalization set; the deterministic default stays when none is enabled | Phase 2 | Proposed |
 
 ## Recorded decisions
 
@@ -100,6 +101,33 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 - For (b): mature normalizers for Claude.ai, ChatGPT, Claude Code, Codex CLI, Gemini CLI and Slack exports; verbatim chunked search with strong published retrieval; local, with no API key.
 - Against (b): ChromaDB and SQLite stores outside pv-memory's per-month key model, so expiring a month means deleting and rebuilding its index; the first embedding run downloads a model and must be pre-provisioned on a host without egress; a large, fast-moving codebase (version 3.12, frequent changes); multi-party Slack turns are not the user's evidence and must be excluded; the README warns that impostor domains distribute look-alike installers, so it must come only from the GitHub repo or PyPI.
 - Next step: a spike in the transcript archive track (SPEC.md) before this is decided.
+
+### ADR-001: ChatGPT write access
+- Status: Accepted
+- Date: 2026-11-19
+- Decision: No client and no client plan is special-cased in code or in the design. Whether a client may write is configuration: each client's `write_mode` in the deployment's scopes config, which may be `none` for any client the user wants read-only. The read-only variant of the generated instructions and the `_inbox/` bridge serve any client set to `none`.
+- Rationale: plan limits change and differ from what the design recorded (the user writes to MCP servers from ChatGPT on Plus). The deployment knows what its clients can do; the code does not need to.
+- Consequences: the design's Client integration table drops plan-specific claims about writes. The template's `chatgpt` scope loses its ADR-001 comment.
+
+### ADR-002: Built-in client memory
+- Status: Accepted
+- Date: 2026-11-19
+- Decision: Whether each client keeps its built-in memory, and for what, is the user's choice per client. The onboarding conversation (`add-onboarding`) asks which clients to configure and what restrictions to place on each, records the answer in that client's scope, and the generated instructions carry it. pv-memory ships no fixed guidance.
+- Rationale: users weigh the convenience of built-in memory differently per client; client instructions are generated, never fixed text.
+- Consequences: the fixed line "Keep personal facts out of built-in memory." in `core/instructions.py` becomes generated from the scope. The scope gains a field for it, specified in `add-onboarding`.
+
+### ADR-006: Low-trust client tier
+- Status: Accepted
+- Date: 2026-11-19
+- Decision: Isolation is enforced by the MCP server, through each client's scope, never by running a separate deployment. A client self-identifies by name. A deployment may give a client its own bearer credential for strong isolation, and is not required to: when a scope names a credential, a call claiming that client must present it, and a call presenting it acts as that client whatever name it claims.
+- Rationale: one server keeps one rules engine and one audit trail; per-client credentials let a deployment harden the clients it trusts least, or most, without forcing every deployment to manage tokens.
+- Consequences: `credential_ref` in the scopes config becomes optional. A client without one is identified by its name alone, which guards against mistakes, not against a hostile caller; the write path specifies both cases (`add-memory-write-path`).
+
+### ADR-019: Canonicalizer model
+- Status: Proposed
+- Decision to make: which local small model, if any, runs behind the canonicalizer hook to map subjects to entities and predicates to the vocabulary. The deterministic default (exact and normalized matching against the vocabulary and existing records) ships either way.
+- Constraint: local only, on the server host, as an opt-in extra like `pv-memory[fastembed]`; an API model would send statements off the host and needs the user's separate approval.
+- Next step: `add-memory-write-path` seeds a canonicalization set and measures at least two local models beside the deterministic default; the user chooses from the results.
 
 ## Template
 
