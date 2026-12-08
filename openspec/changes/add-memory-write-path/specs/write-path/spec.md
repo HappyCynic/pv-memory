@@ -159,12 +159,18 @@ WHEN `memory_verdict` carries a pending item's id, the revision the user was sho
 - Proof: `test_write_path__verdicts__verdict_outside_scope_refused`
 
 ### Requirement: Flushing
-THE SYSTEM SHALL write stores only from the flusher, which every 5 minutes or after 20 logged operations, whichever comes first, reads each store's latest changes, applies one changeset per store through the storage port, and marks the applied operations committed; WHEN a store refuses a changeset, THE SYSTEM SHALL keep its operations in the log and retry at the next flush.
+THE SYSTEM SHALL write stores only from the flusher, which, when the oldest pending operation reaches the policies' `committer.interval_minutes` (5 by default) or pending operations reach `committer.max_ops` (20 by default), whichever comes first, reads each store's latest changes, applies one changeset per store through the storage port, and marks the applied operations committed; WHEN a store refuses a changeset, THE SYSTEM SHALL keep its operations in the log and retry at the next flush.
 
 #### Scenario: Batch on count
 - **WHEN** 20 operations are logged within a minute
 - **THEN** one changeset per affected store is applied without waiting for the 5-minute timer, and their receipts' status becomes `committed`
 - Proof: `test_write_path__flushing__batch_on_count`
+
+#### Scenario: Interval from policies
+- **GIVEN** policies with `committer.interval_minutes: 15`
+- **WHEN** one operation is logged
+- **THEN** it is not flushed at 5 minutes, and it is flushed once it is 15 minutes old
+- Proof: `test_write_path__flushing__interval_from_policies`
 
 #### Scenario: Refused changeset retried
 - **WHEN** a store refuses a changeset because its base revision is stale

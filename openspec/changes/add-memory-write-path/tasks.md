@@ -30,7 +30,7 @@ Each task is done when its named tests exist and pass, ruff is clean, and mypy p
 ## 6. Flusher and attribution
 
 - [ ] 6.1 Implement the system store module in `storage/system.py`. It creates mem-system at `PV_MEMORY_SYSTEM_STORE` when the repo is missing, appends the ledger and the access journal as JSONL, commits with trailers, and pushes when `PV_MEMORY_SYSTEM_REPO` is set. Test: `test_write_path__attribution__system_store_created_when_missing`.
-- [ ] 6.2 Implement `jobs/flusher.py` in the scheduler. It flushes after 5 minutes or 20 operations (policies config), applies one changeset per store, refuses a changeset with no Refs, appends the activity record, and retries refused changesets. Add the one-writer architecture test. Tests: `test_write_path__flushing__*`, `test_write_path__attribution__*`, `test_core_architecture__one_writer__server_never_writes_a_store`.
+- [ ] 6.2 Implement `jobs/flusher.py` in the scheduler. It flushes when the oldest pending operation reaches `committer.interval_minutes` or pending operations reach `committer.max_ops` (policies config, 5 and 20 by default; add `minimum: 1` to both in `schemas/config.schema.json`), applies one changeset per store, refuses a changeset with no Refs, appends the activity record, and retries refused changesets. Add the one-writer architecture test. Tests: `test_write_path__flushing__*`, `test_write_path__attribution__*`, `test_core_architecture__one_writer__server_never_writes_a_store`.
 
 ## 7. Conflicts
 

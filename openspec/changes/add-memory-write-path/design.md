@@ -105,7 +105,7 @@ ADR-019 is decided from a measurement:
 Candidates that need a new package are named in the measurement plan, and the package is added only with the user's approval (CLAUDE.md). One candidate can be embedding similarity through the existing fastembed extra, which needs no new dependency.
 
 ### 6. The flusher is the only store writer
-`jobs/flusher.py` runs in the scheduler container. It polls `wal.sqlite` every 15 seconds and flushes when the oldest pending operation is 5 minutes old or 20 operations are pending. Both values are in the policies config, with those defaults.
+`jobs/flusher.py` runs in the scheduler container. It polls `wal.sqlite` every 15 seconds and flushes when the oldest pending operation is 5 minutes old or 20 operations are pending. Both values come from the policies config (`committer.interval_minutes` and `committer.max_ops`, already in the schema and template), with those defaults; the schema gains `minimum: 1` for each. The flusher re-reads policies at each poll, so a change takes effect without a restart.
 
 For each store with pending operations, the flusher:
 1. calls `store.fetch()`;
