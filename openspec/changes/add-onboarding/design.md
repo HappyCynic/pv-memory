@@ -66,6 +66,16 @@ The `onboarding` prompt is generated, like client instructions, from the configu
 ### 11. Deployment quick start replaces scattered setup steps
 A new `docs/quick-start.md` covers only what must exist before a client can connect: image, compose files and overlays per sync mode, `.env` settings, mounting or syncing the stores, the loopback default and the gateway warning, and connecting a first client. `docs/setup-obsidian.md` keeps backend-specific detail and links from it. A test keeps the quick start, `.env.example` and the settings the code reads in step.
 
+### 12. Built-in memory is a per-client scope setting (ADR-002, accepted 2026-11-19)
+Each client's scope gains an optional `built_in_memory` setting, the user's answer to "may this client also keep facts about you in its own memory?":
+- `keep_out` (the default, and the reading when the setting is absent): the instructions tell the client to keep personal facts out of its built-in memory, as every client is told today.
+- `allowed`: the instructions say nothing against built-in memory; they still name pv-memory as the system of record.
+
+The onboarding prompt asks about it for each client, beside the client's restrictions. Restrictions need no new setting: `write_mode`, `may_write`, `read_labels` and `verdicts` already express read-only, quarantine-only, the types a client may write, what it may read and whether it may approve (ADR-001).
+- **Why a closed set of values:** text from configuration would go straight into instructions every client follows, so a configuration edit could inject instructions. A closed set keeps the generated text owned by `core/instructions.py`, as the invariant requires.
+- **Why `keep_out` by default:** existing deployments keep their behavior with no edit.
+- *Alternatives:* a middle value (for example, style preferences in built-in memory, facts in pv-memory only) can be added later as another value; free text per client was rejected for the reason above.
+
 ## Risks / Trade-offs
 
 - [A trusted client proposes widening its own access, and the user approves without reading] → the item is marked `affects_proposer` and its statement says so in plain words; approval still needs the revision the user was shown.

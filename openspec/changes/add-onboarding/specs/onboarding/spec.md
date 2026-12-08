@@ -6,13 +6,19 @@ Gets a new user from a running server to a configuration that matches how they w
 ## ADDED Requirements
 
 ### Requirement: Onboarding prompt
-THE SYSTEM SHALL offer an `onboarding` MCP prompt whose text is generated from the deployment's current configuration and the calling client's scope, and that tells the agent to ask the user one topic at a time how they want to use memory (clients, kinds of information and their labels, who may read what, which servers own which domains, recall policies), to restate each answer as a configuration proposal through `memory_configure`, and to have the user approve each one through `memory_review`.
+THE SYSTEM SHALL offer an `onboarding` MCP prompt whose text is generated from the deployment's current configuration and the calling client's scope, and that tells the agent to ask the user one topic at a time how they want to use memory, to restate each answer as a configuration proposal through `memory_configure`, and to have the user approve each one through `memory_review`.
 
 #### Scenario: Prompt generated from configuration
 - **GIVEN** the template's configuration
 - **WHEN** a client gets the `onboarding` prompt
-- **THEN** the text names the current clients, labels and authority domains, names `memory_configure` and `memory_review`, and contains no deployment's hostnames or server URLs
+- **THEN** the text names the current clients, labels and authority domains, lists the topics (which clients to configure, any restrictions on each, what each keeps in its own built-in memory, kinds of information and their labels, who may read what, which servers own which domains, recall policies), names `memory_configure` and `memory_review`, and contains no deployment's hostnames or server URLs
 - Proof: `test_onboarding__onboarding_prompt__prompt_generated_from_configuration`
+
+#### Scenario: Built-in memory asked per client
+- **GIVEN** the template's configuration, where `claude` has `built_in_memory: allowed` and the other clients leave it unset
+- **WHEN** a client gets the `onboarding` prompt
+- **THEN** the text gives each client's current built-in memory choice (`claude` allowed, the others keep out) and its restrictions, and tells the agent to ask the user about both for each client
+- Proof: `test_onboarding__onboarding_prompt__built_in_memory_asked_per_client`
 
 #### Scenario: Prompt follows the configuration
 - **WHEN** an approved proposal adds label `kids` and the prompt is fetched again
