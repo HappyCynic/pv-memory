@@ -24,7 +24,6 @@ See proposal.md for why. The state this design starts from:
 - `_inbox/` ingestion, the Claude Code plugin, connecting further clients and the dashboard install: `add-client-integrations`.
 - The residency check, which waits for ADR-011.
 - Forgetting and purge (Phase 3) and file bytes (the Files track).
-- Making the canonicalizer model a default. It stays opt-in even after ADR-019 is decided.
 
 ## Decisions
 
@@ -92,7 +91,7 @@ The families and the normalization are credited to GBrain's write gate, as the d
 `core/canonical.py` defines the hook: given a claim and the current entities and predicate vocabulary, it returns the entity id and the vocabulary predicate. The default normalizes and matches exactly.
 
 An optional model adapter lives under `storage/canonicalizers/`, mirroring `storage/embedders/`:
-- `PV_MEMORY_CANONICALIZER` selects it, `none` by default; `PV_MEMORY_CANONICALIZER_MODEL` selects the model.
+- `PV_MEMORY_CANONICALIZER` selects it; `PV_MEMORY_CANONICALIZER_MODEL` and `PV_MEMORY_CANONICALIZER_THRESHOLD` tune it. ADR-019 (accepted 2026-12-08) makes the cross-encoder, at threshold 0.9, the default when the fastembed extra is installed, and exact matching the default otherwise.
 - It is shipped as an extra, and core never imports it.
 
 The model may only choose among existing entities and vocabulary predicates, or answer "new", and core validates its answer. Corroboration, supersession and currency stay deterministic: once the key is canonical, the latest `valid_from` rule decides, and no model decides what is current.
@@ -164,7 +163,7 @@ Each pending field edit keeps its base record. At flush time core compares base,
 - Equal changes are no conflict.
 - If the same field changed to different values, the operation is held, and a conflict row is written to `wal.sqlite`.
 
-`memory_review` lists conflicts first. A verdict of `keep_mine` drops the held operation, `take_theirs` re-queues it against the current base, and `change` queues the user's value.
+`memory_review` lists conflicts first. Conflicts use the tools v1 verdicts, so the frozen contract is unchanged (decided 2026-12-07): `reject` keeps the user's edit and drops the held operation, `approve` re-queues it against the current base, and `change` queues the user's value.
 
 Nothing times out or auto-resolves (no silent merges).
 
@@ -210,6 +209,11 @@ Skill proposals keep the Agent Skills format in `20-procedural/_proposals/`.
 3. Existing vaults need no edits. `pin_request` is a new type in an existing folder.
 4. Rollback: stop the scheduler and pending writes stay in `wal.sqlite`. A server from Phase 1 ignores that file and refuses write tools again. Applied changesets are ordinary records with Git history in git modes.
 
+## Decisions during implementation
+
+- **Lapsed pins (task 9.2, decided 2026-12-08):** recall keeps returning a pin whose approval lapsed, flagged `approval: lapsed`, now that `memory_verdict` can re-approve it. Skills whose approval lapsed stay withheld. The Phase 1 rule and its tests are unchanged.
+- **Conflict verdicts (decided 2026-12-07):** conflicts use the tools v1 verdicts (`reject`, `approve`, `change`); see decision 9.
+
 ## Open Questions
 
-- ADR-019 (the canonicalizer model) is decided from task 5.3's measurement. The specs and tasks hold whatever the result, including "no model".
+- None. ADR-019 was decided on 2026-12-08 from task 5.3's measurement.

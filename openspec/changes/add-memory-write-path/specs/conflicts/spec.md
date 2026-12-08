@@ -26,13 +26,18 @@ WHEN the flusher applies an operation to a record that changed in the store sinc
 - Proof: `test_conflicts__field_by_field_comparison__same_value_is_no_conflict`
 
 ### Requirement: Conflict review
-WHEN a conflict is filed, THE SYSTEM SHALL list it in `memory_review` with the record, the field, the base value, the user's value and pv-memory's value, and allow the verdicts `keep_mine` (the user's edit), `take_theirs` (the pending operation) and `change`; WHEN a verdict settles it, THE SYSTEM SHALL apply the chosen value at the next flush and drop or apply the held operation accordingly; until then, THE SYSTEM SHALL keep the record as the user left it.
+WHEN a conflict is filed, THE SYSTEM SHALL list it in `memory_review` with the record, the field and its base, user and pending values, settled by `reject` (keep the user's edit), `approve` (apply the pending value) or `change` (apply the user's value); WHEN a verdict settles it, THE SYSTEM SHALL apply the chosen value at the next flush; until then, THE SYSTEM SHALL keep the record as the user left it.
 
 #### Scenario: Conflict settled by the user
 - **GIVEN** a filed conflict on a pin request's statement
-- **WHEN** the user records `keep_mine` with the revision shown
+- **WHEN** the user records `reject` with the revision shown
 - **THEN** the held operation is dropped, the statement stays as the user wrote it, and the conflict leaves the review queue
 - Proof: `test_conflicts__conflict_review__conflict_settled_by_the_user`
+
+#### Scenario: Conflict verdicts are the contract's
+- **WHEN** `memory_review` lists a conflict to a client that may record verdicts
+- **THEN** its verdicts are `approve`, `reject`, `change` and `skip`, all in the tools v1 verdict list (decided 2026-12-07)
+- Proof: `test_conflicts__conflict_review__conflict_verdicts_are_the_contracts`
 
 #### Scenario: Never auto-resolved
 - **WHEN** a conflict stays unsettled across ten flushes

@@ -84,9 +84,14 @@ THE SYSTEM SHALL map each claim's subject to an entity and its predicate to the 
 - Proof: `test_write_path__canonicalization__changed_value_supersedes`
 
 #### Scenario: Model-free default
-- **WHEN** no canonicalizer model is configured
+- **WHEN** the canonicalizer is `none`, chosen or by default because the fastembed extra is not installed
 - **THEN** subjects and predicates are matched by normalized exact form against existing entities and the vocabulary, and the write path makes no model call
 - Proof: `test_write_path__canonicalization__model_free_default`
+
+#### Scenario: Cross-encoder by default (ADR-019)
+- **WHEN** no canonicalizer is chosen and the fastembed extra is installed
+- **THEN** the cross-encoder runs at threshold 0.9, a chosen canonicalizer or threshold overrides it, and a default that cannot start falls back to exact matching with a logged reason
+- Proof: `test_write_path__canonicalization__default_follows_the_installed_extra`, `test_write_path__canonicalization__default_falls_back_when_it_cannot_start`
 
 ### Requirement: Read-your-writes
 WHEN a write tool returns a receipt, THE SYSTEM SHALL already have recorded the write durably in the write-ahead log and made it visible through the index, so that any client's next call sees it within its read scope before the flusher has written it to a store.
@@ -134,7 +139,7 @@ WHEN `memory_verdict` carries a pending item's id, the revision the user was sho
 
 #### Scenario: Pin approved for the content shown
 - **WHEN** the user approves a pin request with the revision `memory_review` showed
-- **THEN** a pinned record exists whose `approved_rev` equals that revision, and recall returns it without `approval: lapsed`
+- **THEN** a pinned record exists with the request's statement and quote, its `approved_rev` pins that content, and recall returns it without `approval: lapsed`
 - Proof: `test_write_path__verdicts__pin_approved_for_the_content_shown`
 
 #### Scenario: Quarantine item approved
