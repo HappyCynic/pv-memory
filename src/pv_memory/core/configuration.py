@@ -7,7 +7,8 @@ them; its revision is a content hash of all three. A proposal is a list of opera
 - `{op: set, key, value}` sets the value at a key path such as `scopes/clients/chatgpt/read_labels`;
 - `{op: add, key, value}` appends to a list (or, at a missing mapping key, sets it): `scopes/labels/kids`;
 - `{op: remove, key, value}` removes a value from a list, or with no value removes a mapping key;
-- `{op: relabel, from, to}` moves every record carrying one label to another (records are superseded, never edited).
+- `{op: relabel, from, to, records?}` moves claims from one label to another: the listed claims, or every claim carrying
+  `from` (claims are superseded by relabelled copies, never edited).
 
 Every check goes through the rules engine (`config_not_permitted`, `has_user_quote`, `config_invalid`,
 `label_in_use`, `label_is_default`), when a proposal is filed and again, against the configuration as it is then,
@@ -236,11 +237,22 @@ def check(memory: Memory, client: str, operations: Sequence[Mapping[str, Any]], 
             if not after_labels.defines(target):
                 problems.append((f"relabel/{target}", f"{target!r} is not a label in `labels`"))
             carrying = in_use.get(source, [])
+            if op.get("records"):  # only the listed records, each of which must carry `from`
+                wanted = [str(r) for r in op["records"]]
+                found = {rid for rid, _ in carrying}
+                if missing := [r for r in wanted if r not in found]:
+                    problems.append((f"relabel/{source}", (f"these records do not carry {source!r}: "
+                                     f"{', '.join(missing[:10])}")))
+                listed = [(rid, kind) for rid, kind in carrying if rid in set(wanted)]
+                rest = [(rid, kind) for rid, kind in carrying if rid not in set(wanted)]
+                carrying, in_use[source] = listed, rest
+            else:
+                in_use[source] = []
             others = [rid for rid, kind in carrying if kind is not MemoryType.SEMANTIC]
             if others:  # only claims can be superseded; other records are relabelled by the user
                 problems.append((f"relabel/{source}", (f"only claims are relabelled through a proposal; edit the "
                                  f"label of these in your notes app: {', '.join(others[:10])}")))
-            in_use[source] = [(rid, kind) for rid, kind in carrying if kind is not MemoryType.SEMANTIC]
+            in_use[source] = in_use[source] + [(rid, kind) for rid, kind in carrying if kind is not MemoryType.SEMANTIC]
             relabels.setdefault(target, []).extend(rid for rid, kind in carrying if kind is MemoryType.SEMANTIC)
     removed = before_labels.names - after_labels.names
     ctx.update(problems=problems, default_label=before_labels.default,
@@ -347,7 +359,8 @@ _ABSENT = "<absent>"
 def _target(configs: Mapping[str, Any], op: Mapping[str, Any]) -> Any:
     """What an operation's target holds now: the value at its key, or for a relabel the labels involved."""
     if op.get("op") == "relabel":
-        return ["relabel", op.get("from"), op.get("to"), sorted(label_list.from_scopes(configs["scopes"]).names)]
+        return ["relabel", op.get("from"), op.get("to"), op.get("records"),
+                sorted(label_list.from_scopes(configs["scopes"]).names)]
     node: Any = configs
     for part in [p for p in str(op.get("key") or "").split("/") if p]:
         if not isinstance(node, Mapping) or part not in node:

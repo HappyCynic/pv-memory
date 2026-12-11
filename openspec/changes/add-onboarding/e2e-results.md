@@ -44,3 +44,16 @@ is covered by `test_onboarding__onboarding_status__fresh_deployment_flagged`.
 - **Clients are told what `onboarding: "pending"` means.** The generated instructions of a client that may configure
   say to offer the onboarding prompt when `memory_context` reports it pending
   (`test_instructions__generated_from_config__onboarding_offered_by_clients_that_may_configure`).
+
+## Found in the live onboarding test (2026-12-11)
+
+The user ran onboarding live against a fresh deployment of the template.
+
+- **Single facts could not be relabelled.** The agent planned to move specific facts (the user's job to `work`, family
+  to `family`), but `relabel` moved every claim with a label. `relabel` now takes an optional `records` list, as
+  design decision 4 always described (`test_configuration__label_removal_blocked_while_in_use__relabel_listed_claims`).
+- **The agent read "onboarding" as "tell me about yourself".** Seeing `onboarding: "pending"` without instructions, it
+  started storing facts and never loaded the prompt, so it also could not tell that tokens separate clients.
+  `memory_context` now carries `onboarding_hint` with the pending status: what it means, to offer the `onboarding`
+  prompt with the client's name, that it sets up clients, labels and access rather than remembering facts, and that
+  each client needs a token listing it.

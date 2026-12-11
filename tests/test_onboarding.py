@@ -84,7 +84,10 @@ def test_records__shipped_content__onboarding_marker_matches_the_template():
 
 
 def test_onboarding__onboarding_status__fresh_deployment_flagged(mem):
-    assert recall.context(mem, client="claude").to_dict()["onboarding"] == "pending"
+    ctx = recall.context(mem, client="claude").to_dict()
+    assert ctx["onboarding"] == "pending"
+    assert "`onboarding` prompt" in ctx["onboarding_hint"] and "'claude'" in ctx["onboarding_hint"]
+    assert "not about remembering facts" in ctx["onboarding_hint"] and "bearer token" in ctx["onboarding_hint"]
     assert "onboarding" not in recall.context(mem, client="muse").to_dict()  # may not configure
 
 

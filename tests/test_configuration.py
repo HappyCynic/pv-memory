@@ -294,3 +294,21 @@ def test_configuration__approval_applies_the_change__other_proposals_stay_curren
     assert "work" in dep.memory.config("scopes")["clients"]["claude-code"]["read_labels"]
     same_key = dep.propose([{"op": "add", "key": "scopes/labels/kids", "value": "Children."}])  # now already set
     assert same_key["rule"] == "config_invalid"
+
+
+def test_configuration__label_removal_blocked_while_in_use__relabel_listed_claims(dep):
+    """Found in the live onboarding test (2026-12-11): moving single facts to another label."""
+    _work_claims(dep.vault)
+    dep.reopen()
+    filed = dep.propose([{"op": "relabel", "from": "work", "to": "personal", "records": ["clm-01JB0000WRK1"]}],
+                        quote="Only project 1 is personal")
+    item = dep.item(filed["id"])
+    assert "relabel 1 records" in item["statement"] and "clm-01JB0000WRK1" in item["statement"]
+    dep.verdict(item)
+    labels = {r.item.record_id: r.item.record.get("sensitivity") for r in dep.memory.index.rows(dep.memory.store)}
+    moved = [rid for rid, label in labels.items() if label == "personal" and rid.startswith("clm-")
+             and dep.memory.index.get(dep.memory.store, rid).item.record.get("value") == "project 1"]
+    assert len(moved) == 1
+    assert dep.memory.index.get(dep.memory.store, "clm-01JB0000WRK0").item.record.get("superseded_by") is None
+    bad = dep.propose([{"op": "relabel", "from": "work", "to": "personal", "records": ["clm-NOT-THERE"]}])
+    assert bad["rule"] == "config_invalid" and "clm-NOT-THERE" in bad["message"]

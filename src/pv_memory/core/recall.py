@@ -385,6 +385,7 @@ class Context:
     left_out: int
     topic: str | None = None
     onboarding: str | None = None
+    onboarding_hint: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out = {"handle": self.handle, "topic": self.topic, "pinned": self.pinned, "hot_claims": self.hot_claims,
@@ -392,6 +393,7 @@ class Context:
                "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
         if self.onboarding:
             out["onboarding"] = self.onboarding
+            out["onboarding_hint"] = self.onboarding_hint
         return out
 
 
@@ -436,13 +438,19 @@ def context(memory: Memory, *, client: str, topic: str | None = None, budget_tok
     return Context(handle.handle, [i for i in items if i["id"] in pinned_ids],
                    [i for i in items if i["id"] not in pinned_ids], handoffs=handoffs, authority=registry.summary(),
                    pending_review=pending, budget_used_tokens=used, left_out=left_out, topic=topic,
-                   onboarding=_onboarding_status(memory, client))
+                   onboarding=_onboarding_status(memory, client), onboarding_hint=_onboarding_hint(client))
 
 
 def _onboarding_status(memory: Memory, client: str) -> str | None:
     from pv_memory.core import onboarding
 
     return onboarding.status(memory, client)
+
+
+def _onboarding_hint(client: str) -> str:
+    from pv_memory.core import onboarding
+
+    return onboarding.hint(client)
 
 
 def _unknown(reason: str) -> dict[str, str]:

@@ -733,6 +733,13 @@
                 "key": {
                   "type": "string",
                   "description": "A config and a key path, such as scopes/clients/chatgpt/read_labels or scopes/labels/kids."
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "relabel: only these claims (each must carry `from`); without it, every claim carrying `from`."
                 }
               },
               "additionalProperties": false
