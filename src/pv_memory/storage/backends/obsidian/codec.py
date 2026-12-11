@@ -258,7 +258,7 @@ def _merge(node: Any, value: Any) -> Any:
         for key in [k for k in node if k not in value]:
             del node[key]
         for key, item in value.items():
-            node[key] = _merge(node[key], item) if key in node else item
+            node[key] = _merge(node[key], item) if key in node else _styled(item)
         return node
     if isinstance(node, CommentedSeq) and isinstance(value, list):
         if list(node) == value:
@@ -266,7 +266,26 @@ def _merge(node: Any, value: Any) -> Any:
         node.clear()
         node.extend(value)
         return node
-    return node if node == value else value
+    if node == value:
+        return node
+    return _styled(value)
+
+
+def _styled(value: Any) -> Any:
+    """A new value in the templates' style: lists of plain values inline (`[a, b]`), mappings in block style."""
+    from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+    if isinstance(value, dict):
+        out = CommentedMap()
+        for key, item in value.items():
+            out[key] = _styled(item)
+        return out
+    if isinstance(value, list):
+        seq = CommentedSeq([_styled(v) for v in value])
+        if all(not isinstance(v, (dict, list)) for v in value):
+            seq.fa.set_flow_style()
+        return seq
+    return value
 
 
 def rewrite_config(text: str, data: dict[str, Any]) -> str:

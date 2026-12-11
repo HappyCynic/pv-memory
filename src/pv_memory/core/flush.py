@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from pv_memory.core import conflicts, indexing, recall
+from pv_memory.core import conflicts, indexing, recall, records
 from pv_memory.core.rules import Check
 from pv_memory.storage.index import Index
 from pv_memory.storage.journal import Journal
@@ -126,6 +126,13 @@ def _plan(store: Store, ops: Sequence[Op], at: float) -> _Plan:
             name = str(op.record["config"])
             current = plan.configs.get(name) or store.read_config(name)
             merged, clashes = conflicts.compare_config(op.base_record or {}, op.record["data"], current)
+            if not clashes and (problems := records.config_problems(name, merged)):
+                path, message = problems[0]  # never write a config the store would refuse to open
+                plan.held.append(op.op_id)
+                plan.conflicts.append(Conflict(f"cfl-{op.op_id[4:]}-invalid", op.op_id, op.store, op.record_id,
+                                               path, None, current, op.record["data"], "open", at))
+                log.warning("held a %s config change: merging it would leave %s invalid (%s)", name, path, message)
+                continue
             if clashes:
                 plan.held.append(op.op_id)
                 plan.conflicts += [Conflict(f"cfl-{op.op_id[4:]}-{c.field}", op.op_id, op.store, op.record_id,
@@ -223,8 +230,11 @@ def _record(name: str, done: Sequence[Op], applied: Applied, *, wal: Wal, index:
     result.ledger_commit = system.commit(summary(done), trailers(done))
     result.commit = applied.commit
     for op in done:
-        if op.kind == "config":  # the config as the store now holds it, live on the next call
-            index.put_config(name, str(op.record["config"]), store.read_config(str(op.record["config"])))
+        if op.kind == "config":  # the config as the store now holds it, live on the next call, if it validates
+            config_name = str(op.record["config"])
+            written = store.read_config(config_name)
+            if not records.config_problems(config_name, written):
+                index.put_config(name, config_name, written)
             continue
         if op.kind == "episode":
             continue

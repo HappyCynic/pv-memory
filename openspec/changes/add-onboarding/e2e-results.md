@@ -65,3 +65,15 @@ The user ran onboarding live against a fresh deployment of the template.
 - **Observed, not changed:** the approved proposal carried the user's quote "go", the user's word, but a thin record of
   what was asked for. The quote check only requires the user's words; the statement in the review item and ledger
   says what changed.
+- **A removed client left an empty entry, and every later proposal failed.** The first approved proposal renamed
+  `claude` to `claude-personal` (set the new client, remove the old). The flusher's leaf-by-leaf merge removed each of
+  `claude`'s settings but left `claude: {}`, which the scopes schema rejects, and it then put the config it read back
+  into the index without validating it. Every later proposal was checked against that broken configuration and
+  refused with `scopes/clients/claude: 'write_mode' is a required property`. Fixed: a removal prunes the mappings it
+  empties; the flusher validates a merged config before writing it (holding the operation as a conflict naming the
+  path if it would be invalid) and never indexes a config that fails validation; new lists are written inline, in
+  the template's style (`test_configuration__config_conflict__removed_client_leaves_no_empty_entry`,
+  `test_configuration__config_conflict__invalid_merge_held`).
+- **Observed, for later:** a client's unlabelled writes take the deployment's default label, so a work-only client's
+  facts default to `personal`, which that client cannot read. A per-client default label would fix it; not in this
+  change.

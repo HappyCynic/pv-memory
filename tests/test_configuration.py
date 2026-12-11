@@ -312,3 +312,31 @@ def test_configuration__label_removal_blocked_while_in_use__relabel_listed_claim
     assert dep.memory.index.get(dep.memory.store, "clm-01JB0000WRK0").item.record.get("superseded_by") is None
     bad = dep.propose([{"op": "relabel", "from": "work", "to": "personal", "records": ["clm-NOT-THERE"]}])
     assert bad["rule"] == "config_invalid" and "clm-NOT-THERE" in bad["message"]
+
+
+def test_configuration__config_conflict__removed_client_leaves_no_empty_entry(dep):
+    """Found in the live onboarding test (2026-12-11): renaming a client (add the new one, remove the old) left
+    `claude: {}` in the vault, which made the scopes config invalid, and the flusher indexed it unchecked."""
+    old = dep.memory.config("scopes")["clients"]["claude"]
+    filed = dep.propose([{"op": "set", "key": "scopes/clients/claude-personal", "value": old},
+                         {"op": "remove", "key": "scopes/clients/claude"}], quote="Rename claude to claude-personal")
+    dep.verdict(dep.item(filed["id"]))
+    dep.flush()
+    stored = open_store(None, dep.vault).read_config("scopes")
+    assert "claude" not in stored["clients"] and stored["clients"]["claude-personal"]["write_mode"] == "direct"
+    assert "claude" not in dep.memory.config("scopes")["clients"]
+    text = (dep.vault / "_system" / "scopes.md").read_text(encoding="utf-8")
+    assert "claude: {}" not in text and "  claude-personal:\n" in text
+    assert "    read_labels: [general, personal, family, health, finance]\n" in text  # new lists written inline
+
+
+def test_configuration__config_conflict__invalid_merge_held(dep, monkeypatch):
+    from pv_memory.core import conflicts as conflict_module
+
+    filed = dep.propose()
+    dep.verdict(dep.item(filed["id"]))
+    real = conflict_module.compare_config
+    monkeypatch.setattr(conflict_module, "compare_config", lambda b, o, c: (
+        {**real(b, o, c)[0], "clients": {"broken": {}}}, ()))
+    done = dep.flush()
+    assert done.stores[0].held and "kids" not in open_store(None, dep.vault).read_config("scopes")["labels"]

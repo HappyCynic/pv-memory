@@ -92,15 +92,27 @@ def _leaves(data: Any, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], An
 
 
 def _put(target: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
+    """Set a leaf; _MISSING removes it, and with it every mapping the removal leaves empty (a removed client goes
+    entirely, never as an empty entry)."""
+    if value is _MISSING:
+        trail = [target]
+        for key in path[:-1]:
+            node = trail[-1].get(key)
+            if not isinstance(node, dict):
+                return
+            trail.append(node)
+        trail[-1].pop(path[-1], None)
+        for depth in range(len(path) - 1, 0, -1):
+            if trail[depth]:
+                break
+            trail[depth - 1].pop(path[depth - 1], None)
+        return
     node = target
     for key in path[:-1]:
         if not isinstance(node.get(key), dict):
             node[key] = {}
         node = node[key]
-    if value is _MISSING:
-        node.pop(path[-1], None)
-    else:
-        node[path[-1]] = value
+    node[path[-1]] = value
 
 
 def compare_config(base: Mapping[str, Any], ours: Mapping[str, Any],
