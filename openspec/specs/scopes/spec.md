@@ -1,7 +1,7 @@
 # scopes Specification
 
 ## Purpose
-Scopes say who a caller is and what it may do. A client self-identifies by name unless the deployment gives it a credential; either way, the server enforces the client's scope from the deployment's scopes config on every call, and special-cases no client.
+Scopes say who a caller is and what it may do. A client names itself on every call, and the call's bearer token must allow that name (ADR-020); the server then enforces the client's scope from the deployment's scopes config on every call, and special-cases no client.
 
 ## Requirements
 
