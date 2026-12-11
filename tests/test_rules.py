@@ -67,6 +67,7 @@ def test_core_architecture__closed_check_vocabulary__write_and_identity_checks_i
 
     _, gate = write_engine()
     assert set(gate.checks) == set(WRITE_CHECKS) <= set(Check)
-    assert set(IDENTITY_CHECKS) == {Check.CREDENTIAL_REQUIRED, Check.UNKNOWN_CREDENTIAL}
-    for name in ("attachments_exist", "stale_revision", "refs_missing", "credential_required", "unknown_credential"):
+    assert set(IDENTITY_CHECKS) == {Check.TOKEN_ALLOWS_CLIENT}
+    for name in ("attachments_exist", "stale_revision", "refs_missing", "token_allows_client"):
         assert Check(name)
+    assert "credential_required" not in {c.value for c in Check}

@@ -34,6 +34,14 @@ services:
         read_only: true
         volume:
           subpath: stores
+      # Bearer tokens (ADR-020): every request but GET /healthz needs one. Copy config/pv-memory.example.yaml to
+      # config/pv-memory.yaml, add your tokens' hashes (`pv-memory hash-token`), and the server reads it here.
+      - ../config/pv-memory.yaml:/app/config/pv-memory.yaml:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     environment:
       PV_MEMORY_CORE_STORE: ${PV_MEMORY_CORE_STORE:-/data/stores/mem-core}
       PV_MEMORY_EPISODES_STORE: ${PV_MEMORY_EPISODES_STORE:-/data/stores/mem-episodes}

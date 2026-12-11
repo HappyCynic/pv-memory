@@ -166,6 +166,14 @@ cd deploy
 docker compose -f docker-compose.yml -f docker-compose.git.yml -f docker-compose.encrypted.yml up -d
 ```
 
+Before starting, give the server its bearer tokens (ADR-020). Every request except `GET /healthz` must carry `Authorization: Bearer <token>`, and the server refuses to start without at least one token:
+
+1. Copy `config/pv-memory.example.yaml` to `config/pv-memory.yaml` at the repo root (it is git-ignored; the compose file mounts it read-only into the server).
+2. Run `uv run pv-memory hash-token` once per token. Put each `sha256:` line in the file and give the `token:` value to whatever connects: a client directly, or the gateway in front of pv-memory.
+3. List in each token's `clients` the client names a call with it may claim. One gateway per client: one token per client, listing that client. A shared gateway: one token listing every client it carries.
+
+A client still names itself (`memory_context`'s `client`); a call whose token does not list that name is refused with `token_allows_client`. pv-memory does no OAuth; a gateway that signs users in sends pv-memory one of these tokens. The file holds hashes, not tokens, but it says which clients each token allows, so keep it off the vaults.
+
 Only the scheduler gets the secrets; the server reads the vault folders and needs none. Compose mounts each secret at `/run/secrets/<name>` with the host file's owner and mode, and the image runs as user 10001, so make each file readable by that user only (`chown 10001` and `chmod 0400` on the host): SSH refuses a key that others can read. The overlays set the sync mode for the scheduler; set the same mode in `.env` so command-line tools such as `vault-check` agree.
 
 ## 5. Dashboards (optional)
@@ -201,7 +209,8 @@ The vaults are your memory, so everything that can read or change them deserves 
 - **Secrets are files, never values.** Deploy keys, tokens and the encryption password go in container secrets (file mounts, such as Compose `secrets:`), readable only by the container's user (mode `0400`). Settings such as `PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE` name the file, never the secret itself. Keep secrets out of images, repos, `.env` values, shell history, logs and vault content.
 - **Keep plugin data out of sync.** Obsidian plugins keep their settings in `.obsidian/plugins/*/data.json`, which can hold credentials, sync tokens or passwords. Keep the template's `.gitignore` in git modes, and set the same exclusion in any sync service in files mode.
 - **mem-system stays on the server.** It needs no sync. If you add a backup remote, secure it as a git-mode remote (below).
-- **Expose the server deliberately.** The example compose file binds to loopback only. Reaching pv-memory from outside the host goes through your own gateway or proxy, with its own authentication.
+- **Expose the server deliberately.** The example compose file binds to loopback only. Reaching pv-memory from outside the host goes through your own gateway or proxy, with its own authentication, and every request still needs one of pv-memory's bearer tokens (ADR-020).
+- **Treat tokens as secrets.** A token lets any client it lists read and write as that client. Give each gateway or client its own token where you can, store tokens in the gateway's or client's secret store, and replace a leaked token by removing its hash from `config/pv-memory.yaml` and restarting the server.
 
 ### Files mode
 

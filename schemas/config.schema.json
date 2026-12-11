@@ -278,9 +278,8 @@
             ],
             "properties": {
               "credential_ref": {
-                "type": "string",
-                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-                "description": "Optional (ADR-006). Name of the server secret holding this client's bearer credential: an environment variable of this name, or a file named by the variable of this name plus _FILE. Never the credential itself. When set, calls claiming this client must present the credential."
+                "not": {},
+                "description": "Removed (ADR-020, 2026-12-08). Bearer tokens live as SHA-256 hashes in the server config file (config/pv-memory.yaml), each listing the clients it allows; move this client's token there."
               },
               "write_mode": {
                 "enum": [
@@ -346,6 +345,51 @@
             },
             "max_hours": {
               "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "server": {
+      "type": "object",
+      "description": "The server config file (config/pv-memory.yaml, or PV_MEMORY_CONFIG), per deployment and outside every store. It holds token hashes, never tokens (ADR-020).",
+      "required": [
+        "tokens"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tokens": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "sha256",
+              "clients"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+                "description": "A name for the token, shown in logs; never the token."
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "SHA-256 of the bearer token, lowercase hex. `pv-memory hash-token` prints a new token and its hash."
+              },
+              "clients": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                },
+                "description": "The client names a call with this token may claim."
+              }
             }
           }
         }

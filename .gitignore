@@ -7,3 +7,6 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 data/
+
+# Per-deployment server config (token hashes); config/pv-memory.example.yaml is the template.
+config/pv-memory.yaml

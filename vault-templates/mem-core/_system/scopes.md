@@ -4,13 +4,10 @@ config: scopes
 ---
 # Client scopes
 
-Each client acts within its scope. A client names itself on each call; no client and no plan is special-cased, and any client can be made read-only by setting its write mode to `none` (ADR-001). To bind a client to a credential, add `credential_ref` to its scope: it names a server secret (an environment variable, or a file named by the same name plus `_FILE`), never the credential itself, and calls claiming that client must then present it as a bearer token (ADR-006). Adapted from kanbanr's agent scopes; scopes guard against mistakes and casual crossings, not a hostile client.
+Each client acts within its scope. A client names itself on each call; no client and no plan is special-cased, and any client can be made read-only by setting its write mode to `none` (ADR-001). Every call also carries a bearer token from the server's own config file, outside this vault, and a call may claim only the clients its token lists (ADR-020). Adapted from kanbanr's agent scopes; scopes guard against mistakes and casual crossings, not a hostile client.
 
 ```yaml
 clients:
-  # Example of a credential-bound client:
-  #   claude:
-  #     credential_ref: PV_MEMORY_TOKEN_CLAUDE
   claude:
     write_mode: direct
     may_write: [semantic, episodic, reference, working, attachment, pin_request, skill_proposal]
