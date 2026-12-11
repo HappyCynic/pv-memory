@@ -31,6 +31,7 @@ Starts only after `add-read-tools` and `add-memory-write-path` are archived. The
 - [x] 5.1 Generate the `onboarding` MCP prompt from the configuration and the client's scope in core, and serve it; low-trust clients get the short refusal text. When it covers adding a client, it tells the user that the client also needs a token listing it in the server config file (ADR-020). Tests: `test_onboarding__onboarding_prompt__*`.
 - [x] 5.2 Ship the onboarding marker in the template, remove it on the first applied configuration change or detected hand edit, and report `onboarding: "pending"` from `memory_context` while it is present. Tests: `test_onboarding__onboarding_status__*`.
 - [x] 5.3 Write `docs/quick-start.md` (image, compose files per sync mode, `.env`, stores, first client, hand-off to onboarding); trim `README.md` and `docs/setup-obsidian.md` to link to it; update the design doc's Client integration and Security sections for configuration through proposals. Tests: `test_onboarding__deployment_quick_start__*`.
+- [x] 5.4 Make onboarding end by installing each client's account-level instructions (added 2026-12-11 at the user's request): the final topic, each client's `memory://instructions/<client>` with its revision in the guide, the resource rendered from the live configuration, and the guide in `memory_config`. Tests: `test_onboarding__onboarding_prompt__account_instructions_listed`, `test_onboarding__onboarding_prompt__guide_in_memory_config`, `test_instructions__revision_and_surfaces__resource_matches_cli`.
 
 ## 6. Verification
 

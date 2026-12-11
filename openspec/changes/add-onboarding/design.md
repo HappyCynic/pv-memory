@@ -101,6 +101,9 @@ The onboarding prompt asks about it for each client, beside the client's restric
 - **Relabel moves claims only (2026-12-11).** Claims are superseded by relabelled copies; a pin, reference or other record still carrying the label is named in the refusal for the user to relabel in the notes app, since only claims have a supersession link. Superseded claims no longer count toward `label_in_use`.
 - **Configuration conflicts are compared leaf by leaf.** A hand edit to another key of the same config merges; the same key changed both ways is held and listed as a conflict, as for records.
 
+- **Onboarding ends by installing each client's instructions (2026-12-11, at the user's request).** The guide's last topic gives the user each client's generated account-level instructions to paste, listing `memory://instructions/<client>` with its revision, since a resource template is not listed by clients; it says to reinstall when a change affects that client. The server renders that resource from the live configuration (the index), so an approved change shows before the flush; the CLI still renders from the store. The index keeps each config's own key order, so generated text follows the order the user wrote.
+- **`memory_config` carries the onboarding guide** (2026-12-11), because agents in some clients cannot fetch MCP prompts.
+
 ## Open Questions
 
 - None.

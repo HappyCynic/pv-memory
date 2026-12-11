@@ -20,6 +20,11 @@ THE SYSTEM SHALL offer an `onboarding` MCP prompt whose text is generated from t
 - **THEN** the text gives each client's current built-in memory choice (`claude` allowed, the others keep out) and its restrictions, and tells the agent to ask the user about both for each client
 - Proof: `test_onboarding__onboarding_prompt__built_in_memory_asked_per_client`
 
+#### Scenario: Account instructions listed
+- **WHEN** a client gets the `onboarding` prompt
+- **THEN** its last topic is installing each client's account-level instructions, and it lists each client with `memory://instructions/<client>` and the current revision of that client's instructions
+- Proof: `test_onboarding__onboarding_prompt__account_instructions_listed`
+
 #### Scenario: Prompt follows the configuration
 - **WHEN** an approved proposal adds label `kids` and the prompt is fetched again
 - **THEN** the new text names `kids`
