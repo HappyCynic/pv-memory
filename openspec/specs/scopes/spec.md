@@ -1,48 +1,9 @@
 # scopes Specification
 
 ## Purpose
-Scopes say who a caller is and what it may do. A client self-identifies by name unless the deployment gives it a credential; either way, the server enforces the client's scope from the deployment's scopes config on every call, and special-cases no client.
+Scopes say who a caller is and what it may do. A client names itself on every call, and the call's bearer token must allow that name (ADR-020); the server then enforces the client's scope from the deployment's scopes config on every call, and special-cases no client.
 
 ## Requirements
-
-### Requirement: Client identity
-THE SYSTEM SHALL identify each call's client by the bearer credential it presents when that credential is one a scope names, and otherwise by the client name the call claims; WHEN a call claims a client whose scope names a credential and does not present that credential, THE SYSTEM SHALL refuse it; WHEN a call presents a bearer credential no scope names, THE SYSTEM SHALL refuse it.
-
-#### Scenario: Self-identified client
-- **GIVEN** a scope for `gemini` that names no credential
-- **WHEN** a call without a credential claims `gemini`
-- **THEN** it acts as `gemini`, and its writes are attributed to `gemini`
-- Proof: `test_scopes__client_identity__self_identified_client`
-
-#### Scenario: Credential required when configured
-- **GIVEN** a scope for `claude` that names a credential
-- **WHEN** a call without that credential claims `claude`
-- **THEN** it is refused with rule `credential_required`, naming the client, and nothing is read or written
-- Proof: `test_scopes__client_identity__credential_required_when_configured`
-
-#### Scenario: Credential decides the client
-- **WHEN** a call presents `muse`'s credential and claims `claude`
-- **THEN** it acts as `muse`, under `muse`'s scope
-- Proof: `test_scopes__client_identity__credential_decides_the_client`
-
-#### Scenario: Unknown credential refused
-- **WHEN** a call presents a bearer credential that no scope names
-- **THEN** it is refused with rule `unknown_credential`
-- Proof: `test_scopes__client_identity__unknown_credential_refused`
-
-#### Scenario: Credentials never logged
-- **WHEN** any call presents a credential
-- **THEN** neither the journal, the ledger, the activity record nor the server log contains it
-- Proof: `test_scopes__client_identity__credentials_never_logged`
-
-### Requirement: Handles follow identity
-WHEN a call carries a handle, THE SYSTEM SHALL act as the client the handle was minted for and SHALL refuse the call when that client's scope names a credential the call does not present, so a handle never lends one client's scope to another.
-
-#### Scenario: Borrowed handle refused
-- **GIVEN** a handle minted by `memory_context` for `claude`, whose scope names a credential
-- **WHEN** a call without that credential uses the handle
-- **THEN** it is refused with rule `credential_required`
-- Proof: `test_scopes__handles_follow_identity__borrowed_handle_refused`
 
 ### Requirement: Write scope
 THE SYSTEM SHALL let a client write only the record kinds its scope's `may_write` lists, in the way its `write_mode` sets (`direct`, `quarantine` or `none`), and record verdicts only when its scope has `verdicts: true`; THE SYSTEM SHALL apply the same rules to every client name, with no client or client plan special-cased.
@@ -64,10 +25,32 @@ THE SYSTEM SHALL let a client write only the record kinds its scope's `may_write
 - **THEN** it is refused with rule `scope_allows`, listing the configured client names
 - Proof: `test_scopes__write_scope__unknown_client_refused`
 
-### Requirement: Credentials stay outside the store
-THE SYSTEM SHALL read each credential from the server secret that the scope's `credential_ref` names, never from store content; WHEN a scope names a credential whose secret is missing or empty, THE SYSTEM SHALL refuse every call claiming that client and report the missing secret by its name at startup.
+### Requirement: Claimed client allowed by the token
+THE SYSTEM SHALL take each call's client from the name it claims, never from its token; WHEN the call's token does not list the claimed client, THE SYSTEM SHALL refuse it with rule `token_allows_client`, naming the client and the clients the token allows, read and write nothing, and say to report it rather than retry under another name.
 
-#### Scenario: Missing secret reported
-- **WHEN** the server starts with a scope naming `PV_MEMORY_TOKEN_CLAUDE` and no such secret set
-- **THEN** startup reports the missing secret by name, and calls claiming `claude` are refused with rule `credential_required`
-- Proof: `test_scopes__credentials_stay_outside_the_store__missing_secret_reported`
+#### Scenario: Allowed client acts as itself
+- **GIVEN** a token allowing `claude` and `chatgpt`
+- **WHEN** a call with that token claims `chatgpt`
+- **THEN** it acts as `chatgpt`, under `chatgpt`'s scope, and its writes are attributed to `chatgpt`
+- Proof: `test_scopes__claimed_client_allowed_by_the_token__allowed_client_acts_as_itself`
+
+#### Scenario: Client outside the token refused
+- **GIVEN** a token allowing only `claude-code`
+- **WHEN** a call with that token claims `claude`
+- **THEN** it is refused with rule `token_allows_client`, the refusal lists `claude-code`, and nothing is read or written
+- Proof: `test_scopes__claimed_client_allowed_by_the_token__client_outside_the_token_refused`
+
+#### Scenario: One token per client or one shared
+- **GIVEN** one token per gateway, allowing one client each, and one shared token allowing three
+- **WHEN** each token's clients call `memory_context`
+- **THEN** every call within its token's list succeeds, and the same client through a token that does not list it is refused
+- Proof: `test_scopes__claimed_client_allowed_by_the_token__one_token_per_client_or_one_shared`
+
+### Requirement: Handles follow the token
+WHEN a call carries a handle, THE SYSTEM SHALL act as the client the handle was minted for and SHALL refuse the call with rule `token_allows_client` when the call's token does not list that client, so a handle never lends one client's scope to a token that does not allow it.
+
+#### Scenario: Borrowed handle refused
+- **GIVEN** a handle minted by `memory_context` for `claude` through a token that allows `claude`
+- **WHEN** a call with a token that allows only `muse` uses the handle
+- **THEN** it is refused with rule `token_allows_client`
+- Proof: `test_scopes__handles_follow_the_token__borrowed_handle_refused`
