@@ -950,6 +950,7 @@ An authenticating gateway or the server itself authenticates the user, pv-memory
 | Threat | Control |
 | --- | --- |
 | Unauthenticated access | Every HTTP request except `GET /healthz` carries a bearer token whose SHA-256 is listed in the server config file, or gets 401 (ADR-020). A client names itself on each call, and a call may claim only the client names its token lists; the server then enforces that client's scope. pv-memory does no OAuth: a gateway in front may sign users in and send one of these tokens, one per client or one shared by several. That layer is deployment-specific |
+| A client changing the configuration, or widening its own access | Configuration changes are proposals only clients that may record verdicts can file; each applies only after the user's verdict for the revision shown, is checked again against the configuration as it is then, and is attributed in the ledger. A proposal that widens its own client's access is flagged in the review item. Tokens live outside every store, so no proposal can let a new client in |
 | A lower-trust client writing bad data | Each client acts within its scope, and a token can be limited to that one client (ADR-020); a low-trust client can be scoped to quarantine-only writes, and isolation is enforced by the server, not by separate deployments (ADR-006) |
 | Prompt injection through email, web, documents or files | Quarantine by provenance; deterministic instruction-pattern detection in four families (see Write path), including on extracted file text; recalled items returned as attributed data; procedures only from the user |
 | Memory text sent to an outside model | A provider receives a data class (statements, queries, episodes, file text) only with consent recorded for that provider and class; labels above General never leave without a separate opt-in; an item without provenance is refused. Applies to any API embedder (ADR-004) or consolidation model (ADR-003), adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/ai/decide/egress.ts)'s egress gate |
@@ -997,6 +998,8 @@ Personal storage carries few legal duties, but each client's provider receives w
 ## Client integration
 
 Every client can reach pv-memory, and its scope, not its plan, sets its powers (ADR-001): any client can read and write, be made read-only, or start at quarantine, as the user chooses during onboarding. Gemini works through Spark.
+
+A deployment is configured by conversation, not by editing files: the generated `onboarding` prompt walks a client that may record verdicts through the clients, their restrictions and built-in memory (ADR-002), the sensitivity labels and who reads them, the domain masters and the recall policies. Each answer becomes a `memory_configure` proposal, a list of operations, that the user approves in `memory_review`; `memory_config` reads the current values. Sensitivity labels are deployment data, a `labels` block in the scopes config, with the six built-in labels as the template's start. The deployment's quick start (`docs/quick-start.md`) covers only what must exist before a client can connect.
 
 | Client | How it connects | Writes | Mobile | Caveats |
 | --- | --- | --- | --- | --- |
