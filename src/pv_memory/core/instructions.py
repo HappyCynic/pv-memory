@@ -139,3 +139,13 @@ def for_store(store: Store, client: str, connector: str = "pv-memory") -> Instru
 
 def for_vault(kind: str | None, location: str | Path, client: str, connector: str = "pv-memory") -> Instructions:
     return for_store(open_checked(kind, location), client, connector)
+
+
+def for_memory(memory: Any, client: str, connector: str = "pv-memory") -> Instructions:
+    """A client's instructions from the configuration and pins the server is serving now (the index), so an approved
+    change shows in them on the next call, before the flusher has written it to the store."""
+    from pv_memory.core import records as record_rules
+
+    pins = [row.item.record for row in memory.index.rows(memory.store)
+            if row.item.record_type == "pinned" and record_rules.usable(row.item.record)]
+    return render(client, memory.config("scopes"), memory.config("authorities"), pins, connector)

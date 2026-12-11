@@ -187,8 +187,9 @@ class Index:
         self.db.commit()
 
     def put_config(self, store: str, name: str, config: dict[str, Any]) -> None:
+        # The config's own key order is kept: it is the order the user wrote, and generated text follows it.
         self.db.execute("INSERT OR REPLACE INTO configs VALUES (?, ?, ?)",
-                        (store, name, json.dumps(config, sort_keys=True, default=str)))
+                        (store, name, json.dumps(config, default=str)))
         self.db.commit()
 
     def config(self, store: str, name: str) -> dict[str, Any] | None:

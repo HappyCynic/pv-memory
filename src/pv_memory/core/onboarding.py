@@ -30,6 +30,9 @@ TOPICS = (
     "which label its unlabelled writes default to (its default_label)"),
     "Which servers or apps own which domains (calendar, contacts, pantry and so on), so memory points to them",
     "How much memory to bring into a conversation and how sure recall must be before answering",
+    ("Installing each client's account-level instructions: once the changes are approved, give the user each "
+     "client's generated instructions to paste into that client's account, project or custom instructions, and "
+     "again whenever a change touches that client (its instructions' revision changes)"),
 )
 
 
@@ -94,8 +97,20 @@ def prompt(memory: Memory, client: str) -> str:
         "\"About the children.\"} or {\"op\": \"set\", \"key\": \"scopes/clients/<client>/built_in_memory\", "
         "\"value\": \"allowed\"}. Call memory_config to see the current values. When the user adds a client, tell "
         "them it also needs a bearer token listing it in the server's config file; memory cannot change that file."),
+        "",
+        ("Account-level instructions, generated from each client's scope, labels and pins (read each one's resource "
+         "for the text to paste; the revision changes whenever a change affects it):"),
+        *[_instructions_line(memory, name) for name in sorted(clients)],
     ]
     return "\n".join(lines)
+
+
+def _instructions_line(memory: Memory, client: str) -> str:
+    from pv_memory.core.instructions import for_memory
+
+    made = for_memory(memory, client)
+    fit = "" if made.fits else f" (over its {made.max_chars}-character budget by {len(made.text) - made.max_chars})"
+    return f"- {client}: memory://instructions/{client}, revision {made.rev}{fit}"
 
 
 def hint(client: str) -> str:

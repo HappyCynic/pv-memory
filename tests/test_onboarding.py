@@ -110,3 +110,14 @@ def test_onboarding__onboarding_prompt__guide_in_memory_config(mem):
     approve_kids(mem)
     guide = configuration.describe(mem, "claude")["onboarding_guide"]
     assert guide == onboarding.prompt(mem, "claude") and "- kids: About the children." in guide
+
+
+def test_onboarding__onboarding_prompt__account_instructions_listed(mem):
+    from pv_memory.core.instructions import for_memory
+
+    text = onboarding.prompt(mem, "claude")
+    assert "account-level instructions" in onboarding.TOPICS[-1]
+    assert f"- claude: memory://instructions/claude, revision {for_memory(mem, 'claude').rev}" in text
+    before = for_memory(mem, "claude").rev
+    approve_kids(mem)  # live config changes the generated instructions only if they depend on it
+    assert "- kids:" in onboarding.prompt(mem, "claude") and for_memory(mem, "claude").rev == before

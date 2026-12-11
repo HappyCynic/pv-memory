@@ -29,10 +29,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from pv_memory.core import access, configuration, identity, onboarding, recall, verdicts, writes
 from pv_memory.core.contract import load_contract
-from pv_memory.core.instructions import for_vault
+from pv_memory.core.instructions import for_memory
 from pv_memory.core.recall import Memory, Refused
 from pv_memory.core.rules import Refusal, phase_not_enabled
-from pv_memory.core.sync import core_location, serving
+from pv_memory.core.sync import serving
 
 CONTRACT = load_contract("v1")
 _TOOLS = {t["name"]: t for t in CONTRACT["tools"]}
@@ -170,7 +170,7 @@ async def memory_review(kinds: list[str] | None = None, limit: int = 1, handle: 
               description="A client's generated account-level instructions with their revision, as the "
                           "`pv-memory instructions` CLI prints them.")
 def instructions(client: str) -> str:
-    result = for_vault(None, core_location(), client)
+    result = for_memory(memory(), client)
     return json.dumps({"client": client, "rev": result.rev, "text": result.text, "chars": len(result.text),
                        "max_chars": result.max_chars, "fits": result.fits, "pins_included": result.pins_included,
                        "pins_dropped": result.pins_dropped, "pins_lapsed": result.pins_lapsed})
