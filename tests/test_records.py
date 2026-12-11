@@ -130,14 +130,15 @@ def test_records__memory_types__policies_cover_all_seven():
 
 
 def test_records__memory_types__statements_and_labels():
+    from pv_memory.core.labels import from_scopes
     from pv_memory.core.records import created_at, sensitivity_of, statement_of
-    from pv_memory.core.types import Sensitivity
 
     assert statement_of({"type": "reference", "label": "Dentist visit", "gist": "Tuesday"}) == "Dentist visit: Tuesday"
     assert statement_of({"name": "grocery-logging", "description": "How to log", "metadata": {"pv_type": "procedural"}}) \
         == "grocery-logging: How to log"
-    assert sensitivity_of({"sensitivity": "family"}) is Sensitivity.FAMILY
-    assert sensitivity_of({}) is Sensitivity.PERSONAL  # unlabelled reads as personal, never general
+    assert sensitivity_of({"sensitivity": "family"}) == "family"
+    assert sensitivity_of({}) == "personal"  # unlabelled reads as the default, personal unless configured
+    assert sensitivity_of({}, from_scopes({"labels": {"family": "x"}, "default_label": "family"})) == "family"
     assert created_at({"recorded_at": "2026-10-21T14:05:00-05:00"}).isoformat() == "2026-10-21T14:05:00-05:00"
     assert created_at({"type": "episode-log", "date": "2026-10-21"}).isoformat() == "2026-10-21T00:00:00+00:00"
 

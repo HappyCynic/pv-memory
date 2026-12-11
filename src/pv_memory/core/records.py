@@ -15,9 +15,10 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
+from pv_memory.core import labels as label_list
 from pv_memory.core.contract import schemas_dir
 from pv_memory.core.scrubber import find_secrets
-from pv_memory.core.types import DEFAULT_SENSITIVITY, MEMORY_TYPE_OF_RECORD, MemoryType, Sensitivity
+from pv_memory.core.types import MEMORY_TYPE_OF_RECORD, MemoryType
 from pv_memory.storage.port import record_type_of
 
 SUPPORTED_SCHEMAS = frozenset({1})
@@ -62,7 +63,10 @@ def stamp_problem(version: int | None) -> str | None:
 def config_problems(name: str, config: Mapping[str, Any]) -> list[tuple[str, str]]:
     """(path, message) for each way the named config fails config.schema.json."""
     errors = sorted(_validator("config", name).iter_errors(config), key=lambda e: list(e.absolute_path))
-    return [("/".join(str(p) for p in e.absolute_path) or "(root)", e.message) for e in errors]
+    found = [("/".join(str(p) for p in e.absolute_path) or "(root)", e.message) for e in errors]
+    if name == "scopes" and not found:  # labels a valid scopes config uses must be ones it defines
+        found += label_list.problems(config)
+    return found
 
 
 def missing_fields(record: Mapping[str, Any]) -> list[str]:
@@ -105,10 +109,10 @@ def memory_type_of(record: Mapping[str, Any]) -> MemoryType | None:
     return MEMORY_TYPE_OF_RECORD.get(record_type_of(record) or "")
 
 
-def sensitivity_of(record: Mapping[str, Any]) -> Sensitivity:
-    value = record.get("sensitivity")
-    return Sensitivity(value) if isinstance(value, str) and value in Sensitivity.__members__.values() \
-        else DEFAULT_SENSITIVITY
+def sensitivity_of(record: Mapping[str, Any], labels: label_list.Labels | None = None) -> str:
+    """A record's label: its own, else the deployment's default. It may be one the list does not define, which
+    makes the record unusable; check with `labels.defines`."""
+    return (labels or label_list.from_scopes(None)).of(record)
 
 
 def as_date(value: Any) -> date | None:
