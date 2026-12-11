@@ -90,3 +90,36 @@ def test_recall__quarantine_and_scope_exclusion__unlabelled_item_uses_the_defaul
     memory = memory_for(vault)
     found = recall.recall(memory, "Where does Jane work?", client="gemini", now=NOW)
     assert [i["id"] for i in found.items] == ["clm-01JB000PLAIN"]
+
+
+def test_records__client_default_label__work_only_client_writes_work(vault):
+    from conftest import memory_for
+
+    from pv_memory.core import writes
+    from pv_memory.storage.wal import Wal
+
+    _scopes(vault, lambda t: t.replace("clients:\n", "clients:\n  claude-work:\n    write_mode: direct\n"
+                                       "    may_write: [semantic]\n    read_labels: [general, work]\n"
+                                       "    default_label: work\n    verdicts: false\n", 1))
+    memory = memory_for(vault)
+    memory.wal = Wal()
+    out = writes.remember(memory, client="claude-work", client_ref="w1", claims=[{
+        "statement": "Jane runs the Atlas project", "subject": "Jane Doe", "predicate": "runs", "value": "Atlas",
+        "source_kind": "user_stated", "user_quote": "I run Atlas now"}], handle="h", now=NOW)
+    record = memory.index.get(memory.store, out["items"][0]["id"]).item.record
+    assert record["sensitivity"] == "work"
+    found = recall.recall(memory, "Which project does Jane run?", client="claude-work", now=NOW)
+    assert [i["id"] for i in found.items] == [record["id"]]
+    other = writes.remember(memory, client="claude", client_ref="w2", claims=[{
+        "statement": "Jane likes jazz", "subject": "Jane Doe", "predicate": "likes", "value": "jazz",
+        "source_kind": "user_stated", "user_quote": "I love jazz"}], handle="h", now=NOW)
+    assert memory.index.get(memory.store, other["items"][0]["id"]).item.record["sensitivity"] == "personal"
+
+
+def test_records__client_default_label__unreadable_default_refused(vault):
+    _scopes(vault, lambda t: t.replace("clients:\n", "clients:\n  claude-work:\n    write_mode: direct\n"
+                                       "    may_write: [semantic]\n    read_labels: [general, work]\n"
+                                       "    default_label: personal\n    verdicts: false\n", 1))
+    with pytest.raises(StoreRefused) as e:
+        open_checked(None, vault)
+    assert e.value.findings[0].location == "config scopes: clients/claude-work/default_label"

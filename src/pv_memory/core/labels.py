@@ -49,9 +49,15 @@ def from_scopes(scopes: Mapping[str, Any] | None) -> Labels:
     return Labels(descriptions, str(scopes.get("default_label") or BUILT_IN_DEFAULT))
 
 
+def client_default(scopes: Mapping[str, Any] | None, client: str) -> str:
+    """The label a client's unlabelled writes take: its own `default_label`, else the deployment's default."""
+    scope = ((scopes or {}).get("clients") or {}).get(client) or {}
+    return str(scope.get("default_label") or from_scopes(scopes).default)
+
+
 def problems(scopes: Mapping[str, Any]) -> list[tuple[str, str]]:
-    """(path, message) for each label the scopes config uses but does not define: in a client's `read_labels`, or as
-    the default."""
+    """(path, message) for each label the scopes config uses but does not define: in a client's `read_labels`, as
+    a client's `default_label`, or as the deployment's default; and for a client default the client cannot read."""
     labels = from_scopes(scopes)
     out = []
     if not labels.defines(labels.default):
@@ -60,4 +66,10 @@ def problems(scopes: Mapping[str, Any]) -> list[tuple[str, str]]:
         for label in scope.get("read_labels") or ():
             if not labels.defines(label):
                 out.append((f"clients/{client}/read_labels", f"{label!r} is not a label in `labels`"))
+        own = scope.get("default_label")
+        if own is not None and not labels.defines(own):
+            out.append((f"clients/{client}/default_label", f"{own!r} is not a label in `labels`"))
+        elif own is not None and own not in (scope.get("read_labels") or ()):
+            out.append((f"clients/{client}/default_label", (f"{own!r} is not in this client's read_labels, so it "
+                        "could not read what it writes without a label")))
     return out

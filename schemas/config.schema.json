@@ -329,6 +329,11 @@
                   "allowed"
                 ],
                 "description": "ADR-002: whether this client may also keep facts about the user in its own built-in memory. keep_out (the default) tells it not to; allowed says nothing against it. Set during onboarding."
+              },
+              "default_label": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                "description": "The label this client's unlabelled writes take, instead of the deployment's default_label; must be one of its read_labels. For example `work` for a work-only client."
               }
             }
           }

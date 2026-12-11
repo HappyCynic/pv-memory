@@ -74,6 +74,7 @@ The user ran onboarding live against a fresh deployment of the template.
   path if it would be invalid) and never indexes a config that fails validation; new lists are written inline, in
   the template's style (`test_configuration__config_conflict__removed_client_leaves_no_empty_entry`,
   `test_configuration__config_conflict__invalid_merge_held`).
-- **Observed, for later:** a client's unlabelled writes take the deployment's default label, so a work-only client's
-  facts default to `personal`, which that client cannot read. A per-client default label would fix it; not in this
-  change.
+- **A work-only client's unlabelled facts defaulted to `personal`,** which that client cannot read. Fixed at the user's
+  request: a client's scope may set `default_label`, which its unlabelled writes take; it must be one of the client's
+  read labels (`test_records__client_default_label__*`). The onboarding prompt shows it and asks about it under
+  "who may read what".

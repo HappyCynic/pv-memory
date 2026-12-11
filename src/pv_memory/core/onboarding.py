@@ -26,7 +26,8 @@ TOPICS = (
     "may record your approvals"),
     "What each client keeps in its own built-in memory (built_in_memory: keep_out or allowed)",
     "The kinds of information you want kept apart, as sensitivity labels, and which is the default",
-    "Who may read what: each client's read labels",
+    ("Who may read what: each client's read labels, and for a client limited to some labels (a work account, say), "
+    "which label its unlabelled writes default to (its default_label)"),
     "Which servers or apps own which domains (calendar, contacts, pantry and so on), so memory points to them",
     "How much memory to bring into a conversation and how sure recall must be before answering",
 )
@@ -49,8 +50,9 @@ def _client_line(name: str, scope: Mapping[str, Any]) -> str:
     writes = ", ".join(scope.get("may_write") or []) or "nothing"
     reads = ", ".join(scope.get("read_labels") or []) or "nothing"
     approvals = "may" if scope.get("verdicts") else "may not"
+    default = f", unlabelled writes default to {scope['default_label']}" if scope.get("default_label") else ""
     return (f"- {name}: write mode {scope.get('write_mode')}, may write {writes}, reads {reads}, {approvals} record "
-            f"approvals, built-in memory: {scope.get('built_in_memory', 'keep_out')}")
+            f"approvals, built-in memory: {scope.get('built_in_memory', 'keep_out')}{default}")
 
 
 def prompt(memory: Memory, client: str) -> str:

@@ -29,3 +29,17 @@ WHEN a record carries a sensitivity label the deployment's label list does not d
 - **WHEN** `vault-check` runs and core reads semantic records
 - **THEN** `vault-check` reports `label_undefined` for that claim as an error and exits non-zero, and core does not return the claim
 - Proof: `test_records__undefined_record_labels_skipped__unknown_label_skipped`
+
+### Requirement: Client default label
+WHERE a client's scope sets `default_label`, THE SYSTEM SHALL give that label to anything the client writes without a label, instead of the deployment's default; WHEN a client's `default_label` is not a defined label, or not one of that client's read labels, THE SYSTEM SHALL treat the scopes config as invalid, naming the path.
+
+#### Scenario: Work-only client writes work
+- **GIVEN** a client that reads `general` and `work`, with `default_label: work`
+- **WHEN** it remembers a claim without a label
+- **THEN** the claim is labelled `work`, and the client can recall it
+- Proof: `test_records__client_default_label__work_only_client_writes_work`
+
+#### Scenario: Unreadable default refused
+- **WHEN** a client's `default_label` is `personal` but its read labels are `general` and `work`
+- **THEN** the scopes config is invalid at that client's `default_label` path
+- Proof: `test_records__client_default_label__unreadable_default_refused`

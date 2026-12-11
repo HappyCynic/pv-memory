@@ -9,6 +9,7 @@ Starts only after `add-read-tools` and `add-memory-write-path` are archived. The
 - [x] 1.3 Replace the `Sensitivity` enum with label strings; cross-check `read_labels` and `default` against the list at store open; make a record with an undefined label unusable (`label_undefined`, error) instead of reading as personal, and read a missing label as the deployment's default. Tests: `test_records__deployment_label_list__undefined_read_label_refused`, `test_records__undefined_record_labels_skipped__unknown_label_skipped`, `test_recall__quarantine_and_scope_exclusion__*`.
 - [x] 1.4 Generated instructions and the probe runner use the deployment's labels and default instead of `PIN_DEFAULT_SENSITIVITY` and the enum. Tests: `test_instructions__*`, `uv run pv-memory probes` scores unchanged on the template.
 - [x] 1.5 Add the optional `built_in_memory` setting (`keep_out` | `allowed`) to client scopes in `schemas/config.schema.json`; set `allowed` on `claude` in the template to show it; generate the built-in memory step in `core/instructions.py` from the setting, reading an absent setting as `keep_out`, instead of the fixed line (ADR-002). Tests: `test_instructions__generated_from_config__*`, `test_records__shipped_content__templates_conform`.
+- [x] 1.6 Add the optional per-client `default_label` (added 2026-12-11 after the live onboarding test): a client's unlabelled writes take it; it must be a defined label the client reads. Tests: `test_records__client_default_label__*`.
 
 ## 2. Live configuration
 

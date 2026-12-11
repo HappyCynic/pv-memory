@@ -19,7 +19,7 @@ from jsonschema import Draft202012Validator
 from pv_memory.core import canonical, identity, indexing, patterns, recall, records
 from pv_memory.core.authority import hint
 from pv_memory.core.contract import load_contract
-from pv_memory.core.labels import Labels
+from pv_memory.core.labels import Labels, client_default
 from pv_memory.core.recall import PENDING_COMMIT, Memory, Refused
 from pv_memory.core.routing import Route, Routed, needs, route
 from pv_memory.core.rules import Check, Refusal, episode_engine, write_engine
@@ -182,8 +182,9 @@ class _Call:
                   base_record=dict(base.item.record) if base is not None else None)
 
 
-def _label(claim: Mapping[str, Any], memory: Memory) -> str:
-    return str(claim.get("sensitivity") or memory.labels().default)
+def _label(claim: Mapping[str, Any], memory: Memory, client: str) -> str:
+    """A written item's label: the one the client gave, else the client's own default, else the deployment's."""
+    return str(claim.get("sensitivity") or client_default(memory.config("scopes"), client))
 
 
 def _quarantine(call: _Call, claim: Mapping[str, Any], routed: Routed, policies: Mapping[str, Any]) -> Written:
@@ -192,7 +193,7 @@ def _quarantine(call: _Call, claim: Mapping[str, Any], routed: Routed, policies:
     record: dict[str, Any] = {
         "id": new_id("qua", call.at), "type": "quarantine", "statement": claim["statement"], "source_kind": source,
         "expires_at": (call.now.date() + timedelta(days=ttl)).isoformat(), "review": "pending",
-        "source_client": call.client, "recorded_at": call.now.isoformat(), "sensitivity": _label(claim, call.memory)}
+        "source_client": call.client, "recorded_at": call.now.isoformat(), "sensitivity": _label(claim, call.memory, call.client)}
     if routed.check is Check.NO_INSTRUCTION_PATTERN:
         record.update(flag="instruction_pattern", family=routed.reason.split(", ")[0])
     if claim.get("subject") and claim.get("predicate") and claim.get("value") not in (None, ""):
@@ -209,7 +210,7 @@ def _quarantine(call: _Call, claim: Mapping[str, Any], routed: Routed, policies:
 def _pin_request(call: _Call, claim: Mapping[str, Any]) -> Written:
     record = {"id": new_id("prq", call.at), "type": "pin_request", "statement": claim["statement"],
               "user_quote": claim["user_quote"], "requested_by": call.client, "requested_at": call.now.isoformat(),
-              "review": "pending", "sensitivity": _label(claim, call.memory)}
+              "review": "pending", "sensitivity": _label(claim, call.memory, call.client)}
     entry = {"route": Route.PIN_REQUEST.value, "id": record["id"], "type": "pin_request", "status": PENDING_COMMIT,
              "message": "Filed for the user's review; nothing is pinned until the user approves it in memory_review."}
     return Written(entry, (call.op("pin_request", record),))
@@ -235,7 +236,7 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
         "cardinality": key.cardinality, "value": claim["value"], "statement": claim["statement"],
         "attribution": "derived" if inferred else "user-stated", "source_client": call.client,
         "trust": "client-inferred" if inferred else "first-party", "valid_from": valid_from.isoformat(),
-        "recorded_at": call.now.isoformat(), "sensitivity": _label(claim, call.memory)}
+        "recorded_at": call.now.isoformat(), "sensitivity": _label(claim, call.memory, call.client)}
     if claim.get("user_quote"):
         record["user_quote"] = claim["user_quote"]
     if claim.get("attachments"):
