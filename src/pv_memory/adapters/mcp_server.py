@@ -254,10 +254,10 @@ async def memory_configure(handle: str, change: list[dict[str, Any]], user_quote
 
 @mcp.prompt(name="onboarding", title="Set up memory",
             description="A guided conversation that asks how you want to use memory and turns each answer into a "
-                        "configuration proposal you approve. Pass the handle from memory_context.")
-async def onboarding_prompt(handle: str, ctx: Context | None = None) -> str:
+                        "configuration proposal you approve. Pass this client's name, as in memory_context.")
+async def onboarding_prompt(client: str, ctx: Context | None = None) -> str:
     try:
-        return onboarding.prompt(memory(), _client(handle, ctx))
+        return onboarding.prompt(memory(), _identify(ctx, client))
     except Refused as e:
         return f"{e.refusal.message} {e.refusal.instruction}"
 

@@ -35,3 +35,12 @@ containers. A separate Claude Code session, connected with the token, acted as `
 Onboarding was not reported as pending because the test vault's `policies.md` had been edited to a one-minute flush
 interval before the run: to pv-memory that is a hand edit, which correctly ends the pending state. The pending state
 is covered by `test_onboarding__onboarding_status__fresh_deployment_flagged`.
+
+## Follow-up fixes before a live onboarding test (2026-12-11)
+
+- **The prompt takes the client's name, not a handle.** In Claude Code an MCP prompt is a slash command
+  (`/mcp__<server>__onboarding`); asking for a handle meant calling `memory_context` first and pasting its result. The
+  prompt now takes `client`, and the call's bearer token must allow it, as for every tool.
+- **Clients are told what `onboarding: "pending"` means.** The generated instructions of a client that may configure
+  say to offer the onboarding prompt when `memory_context` reports it pending
+  (`test_instructions__generated_from_config__onboarding_offered_by_clients_that_may_configure`).

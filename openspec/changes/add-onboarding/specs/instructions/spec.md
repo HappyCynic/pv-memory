@@ -34,3 +34,8 @@ THE SYSTEM SHALL generate each client's account-level instructions from that cli
 - **WHEN** instructions are generated for a client with `built_in_memory: keep_out`, one with the setting absent, and one with `built_in_memory: allowed`
 - **THEN** the first two tell the client to keep personal facts out of its built-in memory, and the third has no such step and still names pv-memory as the system of record
 - Proof: `test_instructions__generated_from_config__built_in_memory_follows_scope`
+
+#### Scenario: Onboarding offered by clients that may configure
+- **WHEN** instructions are generated for a client that may record verdicts and for one that may not
+- **THEN** only the first tells the agent to offer the `onboarding` prompt, naming the client, when `memory_context` reports `onboarding: "pending"`
+- Proof: `test_instructions__generated_from_config__onboarding_offered_by_clients_that_may_configure`

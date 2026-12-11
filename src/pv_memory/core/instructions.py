@@ -87,6 +87,7 @@ def _steps(client: str, scope: Mapping[str, Any], authorities: Mapping[str, Any]
             "When the user says \"let's review memory\", call memory_review and ask one question per item. "
             "Record each answer with memory_verdict and the rev you showed; never infer a verdict."
         )
+        steps.append(f"If memory_context says onboarding: pending, offer the onboarding prompt (client: {client}).")
     if scope.get("built_in_memory", "keep_out") == "keep_out":  # ADR-002: the user's choice per client
         steps.append("Keep personal facts out of built-in memory.")
     return steps

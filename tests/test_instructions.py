@@ -105,3 +105,14 @@ def test_instructions__generated_from_config__built_in_memory_follows_scope():
     assert "Keep personal facts out of built-in memory." in texts["a"]
     assert "Keep personal facts out of built-in memory." in texts["b"]
     assert "built-in memory" not in texts["c"] and "system of record" in texts["c"]
+
+
+def test_instructions__generated_from_config__onboarding_offered_by_clients_that_may_configure():
+    from pv_memory.core.instructions import render
+
+    base = {"write_mode": "direct", "may_write": ["semantic"], "read_labels": ["general"]}
+    scopes = {"clients": {"judge": {**base, "verdicts": True}, "other": {**base, "verdicts": False}}}
+    judge = render("judge", scopes, {"domains": {}}).text
+    other = render("other", scopes, {"domains": {}}).text
+    assert "onboarding: pending" in judge and "onboarding prompt (client: judge)" in judge
+    assert "onboarding" not in other

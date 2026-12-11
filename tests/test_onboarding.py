@@ -67,11 +67,12 @@ def test_onboarding__onboarding_prompt__served_with_the_callers_token(vault, tmp
     (tmp_path / "data").mkdir()
     monkeypatch.setattr(mcp_server, "_memory", None)
     bearer("t", ["claude"])
-    import json
-    handle = json.loads(asyncio.run(mcp_server.mcp.call_tool("memory_context", {"client": "claude"}))
-                        .content[0].text)["handle"]
-    result = asyncio.run(mcp_server.mcp.get_prompt("onboarding", {"handle": handle}))
+    result = asyncio.run(mcp_server.mcp.get_prompt("onboarding", {"client": "claude"}))
     assert "memory_configure" in result.messages[0].content.text
+    bearer("other", ["muse"])
+    bearer.use("other")  # a token that does not allow claude
+    refused = asyncio.run(mcp_server.mcp.get_prompt("onboarding", {"client": "claude"}))
+    assert "does not allow the client 'claude'" in refused.messages[0].content.text
 
 
 def test_records__shipped_content__onboarding_marker_matches_the_template():
