@@ -13,7 +13,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 3 | `add-recall-and-authority` | 1 | 2 | Archived 2026-11-17 |
 | 4 | `add-read-tools` | 1 | 3 | Archived 2026-11-19; Phase 1 gate met |
 | 5 | `add-memory-write-path` | 2 | 4 | Archived 2026-12-08 (Phase 2 slice 1 of 3) |
-| 5a | `add-client-scopes` | 2 | 5 | Outline (Phase 2 slice 2 of 3) |
+| 5a | `add-bearer-tokens` | 2 | 5 | Proposed 2026-12-08 (Phase 2 slice 2 of 3) |
 | 5b | `add-client-integrations` | 2 | 5 | Outline (Phase 2 slice 3 of 3) |
 | 6 | `add-onboarding` (may split) | 2 | 4, 5 | Proposed 2026-11-19; implement after 5 is archived |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
@@ -53,7 +53,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 
 - **Changes (split decided 2026-11-19):**
   1. `add-memory-write-path` (archived 2026-12-08; see `openspec/changes/archive/2026-12-08-add-memory-write-path/`): the write path, per-client credentials and write scopes.
-  2. `add-client-scopes` (outline): task scopes with expiry, and OAuth 2.1 bearer validation.
+  2. `add-bearer-tokens` (proposed; see `openspec/changes/add-bearer-tokens/`): every call authenticated with a bearer token whose allow list bounds the client names it may claim (ADR-020). Renamed from `add-client-scopes` on 2026-12-08, when task scopes and OAuth in pv-memory were dropped.
   3. `add-client-integrations` (outline): `_inbox/` ingestion, the Claude Code plugin hooks, connecting further clients, and the optional dashboard install.
 
   Then `add-onboarding` (proposed; see `openspec/changes/add-onboarding/`).
@@ -66,7 +66,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
   - The port's write half: `apply(changeset)` against base revisions, a stale base reported as a conflict; the flusher writes and moves on for `writes: conditional` backends, and checks, writes and verifies for `check_then_write` backends; the obsidian codec gains encoding, and a round-trip test joins the conformance suite
   - Tools: `memory_remember`, `memory_log_episode`, `memory_feedback`, `memory_supersede`, `memory_checkpoint`, `memory_verdict`
   - `memory_verdict` approves skills and pins: it writes `status`, `approved_at` and `approved_rev` (from `approvals.approvable_text`) for the revision the user saw. Until then nothing can re-approve, so recall withholds lapsed skills and returns lapsed pins flagged `approval: lapsed`, and `vault-check` warns about both (decided 2026-11-17). Revisit whether lapsed pins should be withheld like skills once re-approval exists
-  - Client scopes from the scopes config; a client self-identifies, and a scope may name an optional credential (ADR-006). Task scopes expire (8 h default, 72 h max) in `add-client-scopes`
+  - Client scopes from the scopes config; a client self-identifies, and each call's bearer token must allow that client (ADR-020, `add-bearer-tokens`). Task scopes were dropped on 2026-12-08
   - Routing: semantic, pinned request, procedural proposal, quarantine, override with ratification
   - Secret scrubber at write time; instruction-pattern detector; canonicalizer hook
   - Conflict queue: three-way, field-by-field comparison in core; overlapping field edits wait for the user via `memory_review`

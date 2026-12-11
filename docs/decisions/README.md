@@ -9,7 +9,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-003 | Consolidation and extraction model | Local on the server host; API model for quality | Phase 4; Files track | Proposed |
 | ADR-004 | Embedding model | Local; API | Phase 1 | Accepted |
 | ADR-005 | Obsidian backend sync | Files mode (an outside service syncs the vault folder); git mode (the container syncs with a Git remote); encrypted mode (git mode with a Fit-encrypted remote) | Phase 0 | Accepted |
-| ADR-006 | Low-trust client tier (e.g. Muse) | Separate credential on the same server; separate server instance | Phase 2 | Accepted |
+| ADR-006 | Low-trust client tier (e.g. Muse) | Separate credential on the same server; separate server instance | Phase 2 | Accepted; credential part superseded by ADR-020 |
 | ADR-007 | Hard purge and sensitive store | Monthly or on demand; encrypt a sensitive store or not | Phase 3 | Proposed |
 | ADR-008 | Work store | None; a separate store under an employer-approved account | Any | Proposed |
 | ADR-009 | Transcript archive | Run the 60-day trial; skip; choose capture sources | Optional track | Proposed |
@@ -23,6 +23,7 @@ Each decision blocks the phase listed. Record the choice here (status, date, rat
 | ADR-017 | Decay in current-mode recall | τ drops cold claims from default recall, as designed; current semantic claims never decay out of recall, and decay only ranks and tiers; a floor or exempt classes; seeded usage history for imports | Phase 1; Phase 3 | Accepted |
 | ADR-018 | Answer threshold across embedders | One threshold for every embedder; a threshold calibrated per embedder on labelled probes; rank fusion for ordering with a separate abstention check | Phase 1 | Accepted |
 | ADR-019 | Canonicalizer model | The cross-encoder (threshold 0.9) is the default when the fastembed extra is installed, else exact matching; configurable | Phase 2 | Accepted |
+| ADR-020 | Client authentication | Every call carries a bearer token from the server config file; the token lists the client names a call may claim; no OAuth in pv-memory | Phase 2 | Accepted |
 
 ## Recorded decisions
 
@@ -117,11 +118,18 @@ Evidence gathered for decisions that are still open. None of these picks an opti
 - Consequences: the fixed line "Keep personal facts out of built-in memory." in `core/instructions.py` becomes generated from the scope. The scope gains a field for it, specified in `add-onboarding`.
 
 ### ADR-006: Low-trust client tier
-- Status: Accepted
+- Status: Accepted; the credential part (a per-scope `credential_ref` that decides the client) superseded by ADR-020 on 2026-12-08
 - Date: 2026-11-19
 - Decision: Isolation is enforced by the MCP server, through each client's scope, never by running a separate deployment. A client self-identifies by name. A deployment may give a client its own bearer credential for strong isolation, and is not required to: when a scope names a credential, a call claiming that client must present it, and a call presenting it acts as that client whatever name it claims.
 - Rationale: one server keeps one rules engine and one audit trail; per-client credentials let a deployment harden the clients it trusts least, or most, without forcing every deployment to manage tokens.
 - Consequences: `credential_ref` in the scopes config becomes optional. A client without one is identified by its name alone, which guards against mistakes, not against a hostile caller; the write path specifies both cases (`add-memory-write-path`).
+
+### ADR-020: Client authentication
+- Status: Accepted
+- Date: 2026-12-08
+- Decision: pv-memory checks a bearer token on every HTTP request except `GET /healthz`, and does no OAuth. Tokens are configured like pv-icloud's and pv-grocy's: a per-deployment server config file (`config/pv-memory.yaml`, or `PV_MEMORY_CONFIG`) lists each token by label, its SHA-256 and the client names it allows. A client names itself independently of its token; a call whose token does not allow the client it claims is refused.
+- Rationale: deployments put an MCP gateway in front that signs users in (OAuth) and sends each server a bearer token; pv-memory should work the same way as the deployment's other servers. An allow list per token lets a deployment choose at deployment time between one gateway per client, each with its own token, and a shared gateway whose token allows a set of clients.
+- Consequences: no unauthenticated tool call; the server refuses to start without a valid token file. `credential_ref` and its environment secrets are removed from the scopes config, and a token no longer decides the client (supersedes that part of ADR-006; isolation is still enforced by the server through each client's scope). `PV_MEMORY_TOKEN_ISSUER` and `PV_MEMORY_TOKEN_AUDIENCE` are dropped. Task scopes, planned for the same slice, were dropped at the same time. Specified in `add-bearer-tokens`.
 
 ### ADR-019: Canonicalizer model
 - Status: Accepted

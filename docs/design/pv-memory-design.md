@@ -571,7 +571,7 @@ Every component is a thin front end over pv-memory-core, the library that owns e
 
 Eight protocol choices make the tools portable:
 
-- **Handles, not sessions.** The 2026-07-28 revision removed protocol sessions, and servers now pass server-minted handles as ordinary tool arguments. memory_context returns that handle. Until Phase 2 ties clients to credentials, the handle is also how the server knows the client, so the scoped read tools refuse without one.
+- **Handles, not sessions.** The 2026-07-28 revision removed protocol sessions, and servers now pass server-minted handles as ordinary tool arguments. memory_context returns that handle, and the handle is how the server knows the client on later calls, so the scoped read tools refuse without one. Each call's bearer token must still allow the handle's client (ADR-020).
 - **Confirmation without elicitation.** memory_forget first returns a preview and a confirm token, and a second call with the token executes. This works on clients that never render elicitation.
 - **Annotations are hints only.** Clients treat tool annotations as untrusted, so pv-memory enforces every permission itself. ChatGPT may still ask the user before write actions.
 - **The protocol lives in four places.** It sits in the server instructions, is repeated in each tool description, ships as an Agent Skill, and is generated per client as account-level instructions, because not every client surfaces server instructions.
@@ -949,8 +949,8 @@ An authenticating gateway or the server itself authenticates the user, pv-memory
 
 | Threat | Control |
 | --- | --- |
-| Unauthenticated access | A client names itself on each call, and the server enforces its scope on every call (ADR-006). A deployment may bind any client to a bearer credential with `credential_ref`; calls claiming that client must then present it, and a credential decides the client whatever name a call claims. Validating OAuth 2.1 bearer tokens (issuer and audience) under the MCP authorization spec arrives with `add-client-scopes`. Deployments may add a gateway or proxy in front; that layer is deployment-specific |
-| A lower-trust client writing bad data | Each client acts within its scope, optionally bound to its own credential (ADR-006); a low-trust client can be scoped to quarantine-only writes, and isolation is enforced by the server, not by separate deployments |
+| Unauthenticated access | Every HTTP request except `GET /healthz` carries a bearer token whose SHA-256 is listed in the server config file, or gets 401 (ADR-020). A client names itself on each call, and a call may claim only the client names its token lists; the server then enforces that client's scope. pv-memory does no OAuth: a gateway in front may sign users in and send one of these tokens, one per client or one shared by several. That layer is deployment-specific |
+| A lower-trust client writing bad data | Each client acts within its scope, and a token can be limited to that one client (ADR-020); a low-trust client can be scoped to quarantine-only writes, and isolation is enforced by the server, not by separate deployments (ADR-006) |
 | Prompt injection through email, web, documents or files | Quarantine by provenance; deterministic instruction-pattern detection in four families (see Write path), including on extracted file text; recalled items returned as attributed data; procedures only from the user |
 | Memory text sent to an outside model | A provider receives a data class (statements, queries, episodes, file text) only with consent recorded for that provider and class; labels above General never leave without a separate opt-in; an item without provenance is refused. Applies to any API embedder (ADR-004) or consolidation model (ADR-003), adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/ai/decide/egress.ts)'s egress gate |
 | Poisoning that spreads through consolidation | The sleep cycle promotes only first-party evidence; canaries run in every eval; derived trust never exceeds its weakest source |
@@ -977,12 +977,12 @@ Read scopes are configuration, not code: recall checks each record's label again
 | Client | Writes | May write | Records verdicts |
 | --- | --- | --- | --- |
 | Claude | Direct | Semantic, episodes, references, checkpoints, attachments; proposals for pins and skills | Yes, with the revision shown |
-| Claude Code | Direct; sub-agent task scopes expire after 8 hours by default, 72 at most | Same as Claude | Yes |
+| Claude Code | Direct | Same as Claude | Yes |
 | ChatGPT | Direct, or none when the user makes it read-only (ADR-001) | Same as Claude | Yes |
 | Gemini | Direct | Semantic, episodes, checkpoints | No |
 | Low-trust client, such as Muse | Quarantine only | Quarantine | No |
 
-Scopes, their expiry defaults and their trailers are adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/using/with-claude.md)'s agent scopes. Like kanbanr's, they guard against mistakes and casual crossings, not a hostile client. Identity is the name a client claims, or the credential it presents where the deployment binds one (ADR-006), and every write is attributed, so an unattributed change stands out.
+Scopes and their trailers are adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/using/with-claude.md)'s agent scopes. Like kanbanr's, they guard against mistakes and casual crossings, not a hostile client. Identity is the name a client claims, within the names its bearer token allows (ADR-020), and every write is attributed, so an unattributed change stands out.
 
 | Level | Effect | Reversible | Typical trigger |
 | --- | --- | --- | --- |
