@@ -37,9 +37,9 @@ The same flag gates reading the configuration (`memory_config`), proposing (`mem
 *Alternative considered:* carrying proposals in an optional field of `memory_remember`; not chosen, by decision. The names are this design's choice and can change before the contract test is written.
 
 ### 4. A proposal is a list of operations, not a replacement file
-A change is a list of operations, each `{op: set | add | remove, path, value}`, where `path` addresses a config and a key, such as `scopes/clients/chatgpt/read_labels` or `scopes/labels/kids`, plus one `relabel` operation `{op: relabel, from, to, records}`. The proposal records the configuration revision it was made against.
+A change is a list of operations, each `{op: set | add | remove, key, value}`, where `key` addresses a config and a key path (named `key`, not `path`, because the contract keeps backend-like identifiers out), such as `scopes/clients/chatgpt/read_labels` or `scopes/labels/kids`, plus one `relabel` operation `{op: relabel, from, to, records}`. The proposal records the configuration revision it was made against.
 - **Why:** each operation can be validated on its own, stated in plain language in the review item, and checked against the current configuration at approval time.
-- **Revision:** the item's revision is `content_rev` over the operations and the base configuration revision, so any change to the targeted configuration between showing and approving makes the verdict stale.
+- **Revision:** the item's revision is `content_rev` over the operations and what each operation's target (its key, or for a relabel the label list) holds now, so a change to anything the proposal touches between showing and approving makes the verdict stale, while approving another proposal that touches other keys does not (changed 2026-12-11 after the end-to-end run, where a whole-configuration revision forced re-approval after every approval). Approval re-validates the whole configuration either way.
 - *Alternative:* whole-file replacement; rejected because the user would have to review a YAML diff and a concurrent hand edit would be silently overwritten (no silent merges).
 
 ### 5. Validation runs twice and goes through the rules engine
@@ -95,6 +95,11 @@ The onboarding prompt asks about it for each client, beside the client's restric
 - **The label list lives in `_system/scopes.md` (decided 2026-12-11).** A `labels:` block beside `clients:`, with each label's `name` and `description` and a `default`. Labels exist to be granted, so the list sits with the `read_labels` that name them: a typo in a client's `read_labels` is caught within one file, and a proposal that adds a label and grants it edits one config as one approval. The block is optional; without it the template's six labels apply, so existing stores need no new file. Alternatives: a new `_system/labels.md` (tidier as the list grows, but every label change touches two files and a missing fourth config needs special handling) and `policies.md` (tuning values, the calibration job's file). Operation paths address it as `scopes/labels/<name>`.
 - **One change, not split (decided 2026-12-11).** The task list stays at 15 tasks in one change and one PR.
 - **The contract additions are confirmed (2026-12-11):** `memory_config`, `memory_configure`, and `config_change` as one more value of `memory_review`'s `kinds`.
+- **Config notes are rewritten with ruamel.yaml (decided 2026-12-11).** An approved change rewrites only the fenced `yaml` block of `_system/<config>.md`, round-trip, so comments, key order and quoting survive and a one-line change is a one-line diff; hand-aligned spacing inside flow mappings is not kept. ruamel.yaml is a new dependency and runs locally.
+- **Configuration proposals take `approve`, `change`, `reject` and `skip` (2026-12-11).** `change` approves a revised list of operations given in the verdict's `change` field; `reject` closes the proposal (without it a proposal could only stay pending).
+- **Operations name their target with `key`, not `path` (2026-12-11),** because the contract test keeps backend-like identifiers out of tool inputs.
+- **Relabel moves claims only (2026-12-11).** Claims are superseded by relabelled copies; a pin, reference or other record still carrying the label is named in the refusal for the user to relabel in the notes app, since only claims have a supersession link. Superseded claims no longer count toward `label_in_use`.
+- **Configuration conflicts are compared leaf by leaf.** A hand edit to another key of the same config merges; the same key changed both ways is held and listed as a conflict, as for records.
 
 ## Open Questions
 

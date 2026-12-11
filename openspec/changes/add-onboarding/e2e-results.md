@@ -1,0 +1,37 @@
+# End-to-end results (task 6.1)
+
+Run 2026-12-11 against a local Docker deployment (Docker Desktop on macOS) in files mode, with synthetic vaults copied
+from `vault-templates/`, no `.env`, a server config file with one token allowing `claude-code`, and one synthetic claim
+labelled `work` ("Jane leads the Atlas project at Acme Corp"). The data volume was read only from inside the
+containers. A separate Claude Code session, connected with the token, acted as `claude-code`.
+
+## What happened
+
+| Step | Result |
+| --- | --- |
+| `memory_context` | No `onboarding` field (see "Test setup" below) |
+| `memory_recall` "Which project does Jane lead?" | Abstained: `claude-code` could not read `work` |
+| The `onboarding` prompt | Not fetched by the session (this Claude Code session exposes no MCP prompts). Fetched over HTTP instead: `prompts/list` lists `onboarding` with a `handle` argument, and `prompts/get` returns the generated text with the revision, topics, clients, labels and domains |
+| `memory_configure` ×2 | Two proposals filed, each with the user's words: add label `kids` ("About the children"), and add `work` to `claude-code`'s read labels. A first attempt sending the label's value as an object was refused with `config_invalid`, and refiled correctly |
+| `memory_review` | Both listed as `config_change` with revisions; the second flagged as widening its own client's access |
+| The user approved both | The first applied. The second was refused with `stale_revision` and applied after the user approved it again (see "Found and fixed") |
+| `memory_config` | `kids` among the labels; `claude-code` reads `work` |
+| `memory_recall` again | Returned "Jane leads the Atlas project at Acme Corp", with no restart |
+| The vault | `_system/scopes.md` rewritten in place: only the changed lines differ, comments and prose kept, and the onboarding marker removed |
+| The ledger | One changeset with both config changes, each naming the proposal, `proposed_by`, `approved_by` and the user's quote |
+
+## Found and fixed
+
+- **Approving one proposal made the other stale.** A proposal's revision included the whole configuration's revision,
+  so any approval changed every other pending proposal's revision, even one touching other keys. Onboarding files
+  many proposals, so the user would have had to re-approve after every approval. The revision now covers the
+  operations and what their targets hold now; approval still re-validates the whole configuration
+  (`test_configuration__approval_applies_the_change__other_proposals_stay_current`).
+- **A comment orphaned by the marker's removal.** The template explained `onboarding_template_rev` in a comment above
+  it, which stayed behind when the first approval removed the marker. The explanation moved into the note's prose.
+
+## Test setup, not a defect
+
+Onboarding was not reported as pending because the test vault's `policies.md` had been edited to a one-minute flush
+interval before the run: to pv-memory that is a hand edit, which correctly ends the pending state. The pending state
+is covered by `test_onboarding__onboarding_status__fresh_deployment_flagged`.
