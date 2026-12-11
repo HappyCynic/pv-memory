@@ -1,11 +1,11 @@
 # Tasks: add-onboarding
 
-Starts only after `add-read-tools` and `add-memory-write-path` are archived. Before task 1.1, re-base the deltas in `specs/` on `openspec/specs/` as they are then, and re-run `openspec validate add-onboarding --strict`. If this list grows past about ten tasks per slice when re-based, split it (SPEC.md).
+Starts only after `add-read-tools` and `add-memory-write-path` are archived. The deltas in `specs/` were re-based on `openspec/specs/` on 2026-12-11 (after `add-bearer-tokens`), and `openspec validate add-onboarding --strict` passes. If this list grows past about ten tasks per slice when re-based, split it (SPEC.md).
 
 ## 1. Labels as deployment data
 
-- [ ] 1.1 User step: choose where the label list lives (design Open Questions: `scopes.md`, `policies.md` or a new `_system/labels.md`) and record the decision with its date in design.md. Verify: design.md has no open question left.
-- [ ] 1.2 Add the label list (`{name, description}` entries plus `default`) to `schemas/config.schema.json` and the template at the chosen location; replace the label enums in `read_labels` and in `schemas/records.schema.json` with the label-name pattern; fall back to the six template labels when a store has no list. Tests: `test_records__deployment_label_list__template_list_loads`, `test_records__deployment_label_list__deployment_adds_a_label`, `test_records__shipped_content__templates_conform`.
+- [x] 1.1 User step: choose where the label list lives (design Open Questions: `scopes.md`, `policies.md` or a new `_system/labels.md`) and record the decision with its date in design.md. Verify: design.md has no open question left.
+- [ ] 1.2 Add the label list (`{name, description}` entries plus `default`) to `schemas/config.schema.json` and the template's `_system/scopes.md` as a `labels:` block (decided 2026-12-11); replace the label enums in `read_labels` and in `schemas/records.schema.json` with the label-name pattern; fall back to the six template labels when a store has no list. Tests: `test_records__deployment_label_list__template_list_loads`, `test_records__deployment_label_list__deployment_adds_a_label`, `test_records__shipped_content__templates_conform`.
 - [ ] 1.3 Replace the `Sensitivity` enum with label strings; cross-check `read_labels` and `default` against the list at store open; make a record with an undefined label unusable (`label_undefined`, error) instead of reading as personal, and read a missing label as the deployment's default. Tests: `test_records__deployment_label_list__undefined_read_label_refused`, `test_records__undefined_record_labels_skipped__unknown_label_skipped`, `test_recall__quarantine_and_scope_exclusion__*`.
 - [ ] 1.4 Generated instructions and the probe runner use the deployment's labels and default instead of `PIN_DEFAULT_SENSITIVITY` and the enum. Tests: `test_instructions__*`, `uv run pv-memory probes` scores unchanged on the template.
 - [ ] 1.5 Add the optional `built_in_memory` setting (`keep_out` | `allowed`) to client scopes in `schemas/config.schema.json`; set `allowed` on `claude` in the template to show it; generate the built-in memory step in `core/instructions.py` from the setting, reading an absent setting as `keep_out`, instead of the fixed line (ADR-002). Tests: `test_instructions__generated_from_config__*`, `test_records__shipped_content__templates_conform`.
@@ -23,11 +23,11 @@ Starts only after `add-read-tools` and `add-memory-write-path` are archived. Bef
 
 ## 4. Tools and contract
 
-- [ ] 4.1 Add `memory_config` and `memory_configure` to `schemas/tools.v1.json` with the approval rule in their descriptions, add `config_change` to `memory_review`'s `kinds`, refresh the snapshot, and serve both tools from `adapters/mcp_server.py` as thin calls into core. Tests: `test_tool_contract__configuration_tools__*`, `test_tool_contract__configuration_review_items__config_change_in_review`, `test_configuration__read_configuration__*`, `test_tool_contract__complete_v1__contract_shape`.
+- [ ] 4.1 Add `memory_config` and `memory_configure` to `schemas/tools.v1.json` with the approval rule in their descriptions, add `config_change` to `memory_review`'s `kinds`, refresh the snapshot, and serve both tools from `adapters/mcp_server.py` as thin calls into core. Tests: `test_tool_contract__configuration_tools__*`, `test_tool_contract__configuration_review_items__config_change_in_review`, `test_recall__review_queue__configuration_proposals_after_pin_requests`, `test_configuration__read_configuration__*`, `test_tool_contract__complete_v1__contract_shape`.
 
 ## 5. Onboarding
 
-- [ ] 5.1 Generate the `onboarding` MCP prompt from the configuration and the client's scope in core, and serve it; low-trust clients get the short refusal text. Tests: `test_onboarding__onboarding_prompt__*`.
+- [ ] 5.1 Generate the `onboarding` MCP prompt from the configuration and the client's scope in core, and serve it; low-trust clients get the short refusal text. When it covers adding a client, it tells the user that the client also needs a token listing it in the server config file (ADR-020). Tests: `test_onboarding__onboarding_prompt__*`.
 - [ ] 5.2 Ship the onboarding marker in the template, remove it on the first applied configuration change or detected hand edit, and report `onboarding: "pending"` from `memory_context` while it is present. Tests: `test_onboarding__onboarding_status__*`.
 - [ ] 5.3 Write `docs/quick-start.md` (image, compose files per sync mode, `.env`, stores, first client, hand-off to onboarding); trim `README.md` and `docs/setup-obsidian.md` to link to it; update the design doc's Client integration and Security sections for configuration through proposals. Tests: `test_onboarding__deployment_quick_start__*`.
 
