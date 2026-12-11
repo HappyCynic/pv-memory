@@ -1,0 +1,19 @@
+# pv-memory server configuration TEMPLATE. Copy to config/pv-memory.yaml (git-ignored) and fill in,
+# or point PV_MEMORY_CONFIG at your copy. The real file is per deployment.
+# Not secret: it holds SHA-256 hashes of bearer tokens, never the tokens (ADR-020).
+#
+# Every request to the MCP endpoint must carry `Authorization: Bearer <token>`; only GET /healthz is open.
+# A client still names itself (memory_context's `client`); the token's `clients` list is the set of names
+# a call with that token may claim. One gateway per client: one token per client. A shared gateway: one
+# token listing several clients. pv-memory does no OAuth; a gateway in front may.
+#
+# Generate a token and its hash:
+#   uv run pv-memory hash-token
+
+tokens:
+  - label: shared-gateway
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+    clients: [claude, chatgpt, gemini]
+  - label: laptop
+    sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+    clients: [claude-code]

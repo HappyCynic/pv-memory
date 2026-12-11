@@ -10,13 +10,14 @@ from pv_memory.adapters import mcp_server
 
 
 @pytest.fixture
-def served(vault: Path, tmp_path: Path, monkeypatch):
+def served(vault: Path, tmp_path: Path, monkeypatch, bearer):
     """The server's memory opened from settings, over a files-mode copy of the template vault."""
     monkeypatch.delenv("PV_MEMORY_OBSIDIAN_SYNC", raising=False)
     monkeypatch.setenv("PV_MEMORY_CORE_STORE", str(vault))
     monkeypatch.setenv("PV_MEMORY_DATA_DIR", str(tmp_path / "data"))
     (tmp_path / "data").mkdir()
     monkeypatch.setattr(mcp_server, "_memory", None)
+    bearer()  # a token allowing every template client, as a deployment's gateway would send
     return vault
 
 

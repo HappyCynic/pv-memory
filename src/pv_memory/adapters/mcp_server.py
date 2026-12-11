@@ -5,22 +5,29 @@ stateless JSON responses. Write tools call core's write path (Phase 2); memory_f
 Tool names, titles, descriptions, annotations and input schemas come from the contract in
 schemas/tools.v1.json, so clients see exactly the frozen schema; each tool's parameters match it,
 which the contract tests check.
-Scoped reads take the handle memory_context returns, which names the client it was minted for. Identity is
-resolved in core (ADR-006): the adapter passes the bearer value of the Authorization header with the claimed client.
+Every HTTP request except GET /healthz must carry a bearer token from the server config file (ADR-020); the
+middleware answers 401 otherwise, before any MCP handler runs. A client names itself, and core checks that the
+call's token allows that name (core/identity.py). Scoped reads take the handle memory_context returns, which names
+the client it was minted for.
 """
 from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
+import sys
 from collections.abc import Callable
 from datetime import date
 from typing import Any
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
-from pv_memory.core import identity, recall, verdicts, writes
+from pv_memory.core import access, identity, recall, verdicts, writes
 from pv_memory.core.contract import load_contract
 from pv_memory.core.instructions import for_vault
 from pv_memory.core.recall import Memory, Refused
@@ -31,6 +38,9 @@ CONTRACT = load_contract("v1")
 _TOOLS = {t["name"]: t for t in CONTRACT["tools"]}
 mcp = MCPServer("pv_memory_mcp", instructions=CONTRACT["instructions"], version=CONTRACT["version"])
 _memory: Memory | None = None
+_tokens: access.TokenTable | None = None
+HEALTH_PATH = "/healthz"
+log = logging.getLogger("pv_memory.server")
 
 
 def memory() -> Memory:
@@ -75,9 +85,24 @@ def _headers(ctx: Context | None) -> Any:
         return None
 
 
+def bearer_of(headers: Any) -> str | None:
+    """The bearer value of an Authorization header, or None."""
+    if not headers:
+        return None
+    value = next((v for k, v in headers.items() if k.lower() == "authorization"), "")
+    scheme, _, token = str(value).partition(" ")
+    return (token.strip() or None) if scheme.lower() == "bearer" else None
+
+
+def _allowed(ctx: Context | None) -> frozenset[str] | None:
+    """The client names the call's token allows, or None when no configured token reached this call."""
+    found = _tokens.resolve(bearer_of(_headers(ctx))) if _tokens is not None else None
+    return found.clients if found is not None else None
+
+
 def _identify(ctx: Context | None, claimed: str) -> str:
-    """The client this call acts as: decided by core from the claimed name and the bearer credential."""
-    return identity.resolve(memory().config("scopes"), claimed=claimed, bearer=identity.bearer_of(_headers(ctx)))
+    """The client this call acts as: the claimed name, when the call's token allows it (core decides)."""
+    return identity.resolve(claimed=claimed, allowed=_allowed(ctx))
 
 
 def _client(handle: str | None, ctx: Context | None = None) -> str:
@@ -215,17 +240,56 @@ async def memory_verdict(id: str, rev: str, verdict: str, change: str | None = N
                                                verdict=verdict, change=change, note=note, handle=handle))
 
 
+@mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)
+async def healthz(request: Request) -> Response:
+    """Open to container health checks; says nothing about tokens, clients or memory."""
+    return JSONResponse({"status": "ok"})
+
+
+class BearerAuth:
+    """Refuses every HTTP request but GET /healthz unless it carries a configured bearer token (ADR-020)."""
+
+    def __init__(self, app: ASGIApp, tokens: access.TokenTable):
+        self.app, self.tokens = app, tokens
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or (scope.get("path") == HEALTH_PATH and scope.get("method") == "GET"):
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope.get("headers") or []}
+        if self.tokens.resolve(bearer_of(headers)) is None:
+            body = json.dumps({"error": "unauthorized"}).encode()
+            await send({"type": "http.response.start", "status": 401,
+                        "headers": [(b"content-type", b"application/json"),
+                                    (b"content-length", str(len(body)).encode()),
+                                    (b"www-authenticate", b'Bearer realm="pv-memory"')]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.app(scope, receive, send)
+
+
+def app(tokens: access.TokenTable, host: str = "127.0.0.1") -> ASGIApp:
+    """The served app: Streamable HTTP with stateless JSON responses, behind the bearer middleware."""
+    global _tokens
+    _tokens = tokens
+    inner = mcp.streamable_http_app(stateless_http=True, json_response=True, host=host)
+    return BearerAuth(inner, tokens)
+
+
 def main() -> None:
-    # Open the stores and update the index at startup, so a bad store fails before serving, and name any
-    # credential secret a scope needs that is not set.
-    identity.report_missing(memory().config("scopes"))
-    mcp.run(
-        transport="streamable-http",
-        host=os.environ.get("PV_MEMORY_HOST", "0.0.0.0"),
-        port=int(os.environ.get("PV_MEMORY_PORT", "8080")),
-        stateless_http=True,
-        json_response=True,
-    )
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    try:  # the token file first: without it nothing may be served
+        tokens = access.load()
+    except access.ConfigError as e:
+        sys.exit(f"pv-memory: {e}")
+    # Open the stores and update the index at startup, so a bad store fails before serving.
+    for label, client in tokens.unknown_clients(memory().config("scopes")):
+        log.warning("token %s allows %s, which the scopes config does not define; calls claiming it are refused",
+                    label, client)
+    host = os.environ.get("PV_MEMORY_HOST", "0.0.0.0")
+    uvicorn.run(app(tokens, host), host=host, port=int(os.environ.get("PV_MEMORY_PORT", "8080")))
 
 
 if __name__ == "__main__":

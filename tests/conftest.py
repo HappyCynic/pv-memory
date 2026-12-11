@@ -173,3 +173,37 @@ def memory_for(root: Path, episodes: Path | None = None):
     index = Index()
     indexing.rebuild(index, root.name, open_store(None, root))
     return Memory(index, Journal(), store=root.name, episodes=open_store(None, episodes) if episodes else None)
+
+
+TEMPLATE_CLIENTS = ("claude", "claude-code", "chatgpt", "gemini", "muse")
+
+
+@pytest.fixture
+def bearer(monkeypatch):
+    """Bind bearer tokens for in-process tool calls, as the HTTP path would (ADR-020).
+
+    `bearer(token, clients)` configures a token allowing `clients`; `bearer.use(token)` makes later calls present it
+    (None: no token). The first token bound is the one presented until `use` changes it."""
+    import hashlib
+
+    from pv_memory.adapters import mcp_server
+    from pv_memory.core import access
+
+    class Bearer:
+        def __init__(self):
+            self.entries, self.current = [], None
+
+        def __call__(self, token: str = "test-token", clients=TEMPLATE_CLIENTS) -> str:
+            self.entries.append({"label": f"t{len(self.entries)}", "clients": list(clients),
+                                 "sha256": hashlib.sha256(token.encode()).hexdigest()})
+            monkeypatch.setattr(mcp_server, "_tokens", access.parse({"tokens": self.entries}))
+            if self.current is None:
+                self.use(token)
+            return token
+
+        def use(self, token: str | None) -> None:
+            self.current = token
+            monkeypatch.setattr(mcp_server, "_headers",
+                                lambda ctx: {"Authorization": f"Bearer {token}"} if token else None)
+
+    return Bearer()

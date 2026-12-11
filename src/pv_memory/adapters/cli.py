@@ -21,6 +21,8 @@ def main(argv: list[str] | None = None) -> int:
     schedule.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
     schedule.add_argument("--once", action="store_true", help="Run one pass and exit")
     sub.add_parser("serve", help="Run the MCP server (Phase 1)")
+    sub.add_parser("hash-token", help="Print a new bearer token and its SHA-256 for config/pv-memory.yaml; reads no "
+                   "config and starts nothing")
     instr = sub.add_parser("instructions", help="Generate a client's account-level instructions from config and memory")
     instr.add_argument("path", help="Location of the core store")
     instr.add_argument("--client", required=True, help="Client name from the scopes config")
@@ -59,6 +61,13 @@ def main(argv: list[str] | None = None) -> int:
                 watcher.watch(args.backend, args.paths)
             except KeyboardInterrupt:
                 print("stopped")
+        return 0
+    if args.cmd == "hash-token":
+        from pv_memory.core.access import new_token
+
+        token, digest = new_token()
+        print(f"token: {token}")
+        print(f"sha256: {digest}")
         return 0
     if args.cmd == "schedule":
         import logging

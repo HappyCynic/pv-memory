@@ -52,3 +52,10 @@ def test_deploy__example_compose__guide_names_mounted_secrets():
     named = set(re.findall(r"/run/secrets/(\w+)", GUIDE.read_text()))
     assert named, "the setup guide names no secrets"
     assert named <= set(git["secrets"]) | {"encryption_password"}
+
+
+def test_deploy__example_compose__server_reads_the_token_config():
+    server = _compose("docker-compose.yml")["services"]["pv-memory"]
+    assert "../config/pv-memory.yaml:/app/config/pv-memory.yaml:ro" in server["volumes"]
+    assert "/healthz" in " ".join(server["healthcheck"]["test"])
+    assert "volumes" not in _compose("docker-compose.git.yml")["services"]["pv-memory-scheduler"]
