@@ -308,7 +308,16 @@ def describe(memory: Memory, client: str) -> dict[str, Any]:
             "default_label": labels.default, "clients": scopes.get("clients") or {},
             "authorities": current.configs["authorities"].get("domains") or {},
             "recall": current.configs["policies"].get("recall") or {},
-            "committer": current.configs["policies"].get("committer") or {}}
+            "committer": current.configs["policies"].get("committer") or {},
+            "onboarding_guide": _guide(memory, client)}
+
+
+def _guide(memory: Memory, client: str) -> str:
+    """The onboarding questions, the same text as the `onboarding` prompt, so an agent that cannot fetch MCP prompts
+    can run onboarding at any time."""
+    from pv_memory.core import onboarding
+
+    return onboarding.prompt(memory, client)
 
 
 def _ops(change: Any) -> list[dict[str, Any]]:

@@ -57,3 +57,11 @@ The user ran onboarding live against a fresh deployment of the template.
   `memory_context` now carries `onboarding_hint` with the pending status: what it means, to offer the `onboarding`
   prompt with the client's name, that it sets up clients, labels and access rather than remembering facts, and that
   each client needs a token listing it.
+- **Agents cannot always fetch MCP prompts.** In Claude Code only the user can start a prompt (as a slash command);
+  asked to "start the onboarding flow" after the first approved change had ended the pending state, the agent found
+  no way to the questions and fell back to collecting facts. `memory_config` now also returns `onboarding_guide`, the
+  same generated text as the prompt, so any client that may configure can run onboarding at any time, and
+  `onboarding_hint` points to it (`test_onboarding__onboarding_prompt__guide_in_memory_config`).
+- **Observed, not changed:** the approved proposal carried the user's quote "go", the user's word, but a thin record of
+  what was asked for. The quote check only requires the user's words; the statement in the review item and ledger
+  says what changed.

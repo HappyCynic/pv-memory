@@ -86,7 +86,7 @@ def test_records__shipped_content__onboarding_marker_matches_the_template():
 def test_onboarding__onboarding_status__fresh_deployment_flagged(mem):
     ctx = recall.context(mem, client="claude").to_dict()
     assert ctx["onboarding"] == "pending"
-    assert "`onboarding` prompt" in ctx["onboarding_hint"] and "'claude'" in ctx["onboarding_hint"]
+    assert "onboarding_guide" in ctx["onboarding_hint"] and "'claude'" in ctx["onboarding_hint"]
     assert "not about remembering facts" in ctx["onboarding_hint"] and "bearer token" in ctx["onboarding_hint"]
     assert "onboarding" not in recall.context(mem, client="muse").to_dict()  # may not configure
 
@@ -102,3 +102,11 @@ def test_onboarding__onboarding_status__hand_edit_ends_onboarding(mem):
     scopes["clients"]["gemini"]["read_labels"] = ["general"]
     mem.index.put_config(mem.store, "scopes", scopes)
     assert "onboarding" not in recall.context(mem, client="claude").to_dict()
+
+
+def test_onboarding__onboarding_prompt__guide_in_memory_config(mem):
+    """Found in the live test (2026-12-11): agents in some clients cannot fetch MCP prompts, so memory_config carries
+    the same guide, and onboarding can be run again after the template's configuration has changed."""
+    approve_kids(mem)
+    guide = configuration.describe(mem, "claude")["onboarding_guide"]
+    assert guide == onboarding.prompt(mem, "claude") and "- kids: About the children." in guide

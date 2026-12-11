@@ -659,7 +659,7 @@
     {
       "name": "memory_config",
       "title": "Read the configuration",
-      "description": "Read the deployment's configuration a user may change: the sensitivity labels with their descriptions and the default, each client's scope, the authority registry and the recall policies, with the configuration's revision. Only clients that may record verdicts may read it.",
+      "description": "Read the deployment's configuration a user may change: the sensitivity labels with their descriptions and the default, each client's scope, the authority registry and the recall policies, with the configuration's revision, and the onboarding guide: the questions to ask the user, one at a time, to set up or change memory. Only clients that may record verdicts may read it.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,

@@ -99,10 +99,10 @@ def prompt(memory: Memory, client: str) -> str:
 def hint(client: str) -> str:
     """What `onboarding: pending` asks of the agent, carried with it in memory_context."""
     return (f"This deployment still has the template's configuration. Offer the user the onboarding conversation: "
-            f"get the `onboarding` prompt with client {client!r} (or call memory_config) and ask its questions one at "
-            "a time; each answer becomes a memory_configure proposal the user approves in memory_review. This sets up "
-            "clients, labels and access; it is not about remembering facts. Each client also needs a bearer token "
-            "that lists its name, set by whoever runs the server.")
+            f"call memory_config and follow its onboarding_guide (the same text as the `onboarding` prompt, client "
+            f"{client!r}), asking its questions one at a time; each answer becomes a memory_configure proposal the "
+            "user approves in memory_review. This sets up clients, labels and access; it is not about remembering "
+            "facts. Each client also needs a bearer token that lists its name, set by whoever runs the server.")
 
 
 def status(memory: Memory, client: str) -> str | None:
