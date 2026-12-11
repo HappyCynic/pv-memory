@@ -243,3 +243,48 @@ def file_path(record: dict[str, Any], encrypted: bool = False) -> str:
     if record_type == "semantic" and not encrypted:
         return f"{folder}/{record['subject']}--{record['predicate']}--{record_id[-6:]}.md"
     return f"{folder}/{record_id}.md"
+
+
+# Config files: the fenced yaml block of a `_system/` note, rewritten in place with comments kept.
+
+_YAML_BLOCK = re.compile(r"(```yaml\n)(.*?)(```)", re.DOTALL)
+
+
+def _merge(node: Any, value: Any) -> Any:
+    """`value`, applied onto a round-trip node so its comments, order and quoting survive where content is unchanged."""
+    from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+    if isinstance(node, CommentedMap) and isinstance(value, dict):
+        for key in [k for k in node if k not in value]:
+            del node[key]
+        for key, item in value.items():
+            node[key] = _merge(node[key], item) if key in node else item
+        return node
+    if isinstance(node, CommentedSeq) and isinstance(value, list):
+        if list(node) == value:
+            return node
+        node.clear()
+        node.extend(value)
+        return node
+    return node if node == value else value
+
+
+def rewrite_config(text: str, data: dict[str, Any]) -> str:
+    """A `_system/` config note with its first yaml block set to `data`. Everything outside the block, and the
+    comments, key order and quoting of values that did not change, stays as it was."""
+    import io
+
+    from ruamel.yaml import YAML
+
+    m = _YAML_BLOCK.search(text)
+    if not m:
+        raise ValueError("the config note has no ```yaml block to rewrite")
+    rt = YAML()
+    rt.preserve_quotes = True
+    rt.width = 1 << 20
+    rt.indent(mapping=2, sequence=4, offset=2)
+    node = rt.load(m.group(2)) or {}
+    node = _merge(node, data)
+    out = io.StringIO()
+    rt.dump(node, out)
+    return text[:m.start(2)] + out.getvalue() + text[m.end(2):]

@@ -589,7 +589,8 @@
                 "skill_proposal",
                 "pin_request",
                 "conflict",
-                "override"
+                "override",
+                "config_change"
               ]
             }
           },
@@ -651,6 +652,99 @@
           "id",
           "rev",
           "verdict"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_config",
+      "title": "Read the configuration",
+      "description": "Read the deployment's configuration a user may change: the sensitivity labels with their descriptions and the default, each client's scope, the authority registry and the recall policies, with the configuration's revision. Only clients that may record verdicts may read it.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "description": "Handle returned by memory_context."
+          }
+        },
+        "required": [
+          "handle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_configure",
+      "title": "Propose a configuration change",
+      "description": "Propose a configuration change as a list of operations, with the user's own words asking for it. This never applies a change by itself: the proposal is filed as a pending item, and only the user's approval through memory_review and memory_verdict applies it. Never infer approval from conversation.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "description": "Handle returned by memory_context."
+          },
+          "change": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "op"
+              ],
+              "properties": {
+                "op": {
+                  "enum": [
+                    "set",
+                    "add",
+                    "remove",
+                    "relabel"
+                  ]
+                },
+                "value": {
+                  "description": "The value to set, add or remove."
+                },
+                "from": {
+                  "type": "string",
+                  "description": "relabel: the label records carry now."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "relabel: the label to move them to."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "A config and a key path, such as scopes/clients/chatgpt/read_labels or scopes/labels/kids."
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "The operations, applied in order."
+          },
+          "user_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The user's exact words asking for this change."
+          }
+        },
+        "required": [
+          "handle",
+          "change",
+          "user_quote"
         ],
         "additionalProperties": false
       }

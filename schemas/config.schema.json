@@ -246,14 +246,8 @@
             "blob_labels": {
               "type": "array",
               "items": {
-                "enum": [
-                  "general",
-                  "personal",
-                  "family",
-                  "health",
-                  "finance",
-                  "work"
-                ]
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
               }
             }
           }
@@ -309,15 +303,10 @@
               "read_labels": {
                 "type": "array",
                 "items": {
-                  "enum": [
-                    "general",
-                    "personal",
-                    "family",
-                    "health",
-                    "finance",
-                    "work"
-                  ]
-                }
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                },
+                "description": "Labels this client may read; each must be defined in `labels`."
               },
               "verdicts": {
                 "type": "boolean"
@@ -333,6 +322,13 @@
                 "type": "integer",
                 "minimum": 200,
                 "description": "Character budget for this client's generated account-level instructions."
+              },
+              "built_in_memory": {
+                "enum": [
+                  "keep_out",
+                  "allowed"
+                ],
+                "description": "ADR-002: whether this client may also keep facts about the user in its own built-in memory. keep_out (the default) tells it not to; allowed says nothing against it. Set during onboarding."
               }
             }
           }
@@ -347,6 +343,29 @@
               "type": "integer"
             }
           }
+        },
+        "labels": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The deployment's sensitivity labels: each name with a description the onboarding conversation shows the user. Optional; without it the six built-in labels apply."
+        },
+        "default_label": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "The label an unlabelled record reads as; must be defined in `labels`. Default personal."
+        },
+        "onboarding_template_rev": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$",
+          "description": "Shipped by the template: the revision of the template's own configs. While the configs still match it, memory_context reports onboarding: pending; the first approved configuration change removes it."
         }
       }
     },

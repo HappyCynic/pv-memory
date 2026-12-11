@@ -29,9 +29,11 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from pv_memory.core import indexing, records, supersession, text
+from pv_memory.core import labels as label_list
 from pv_memory.core.activation import activation, base_level
 from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev, record_approval
 from pv_memory.core.authority import Registry
+from pv_memory.core.labels import Labels
 from pv_memory.core.rules import Refusal, read_engine
 from pv_memory.core.types import MemoryType, RecallMode, Review, Signal
 from pv_memory.storage.canonicalizers import Canonicalizer
@@ -93,6 +95,10 @@ class Memory:
 
     def registry(self) -> Registry:
         return Registry.from_config(self.config("authorities"))
+
+    def labels(self) -> Labels:
+        """The deployment's sensitivity labels, from the scopes config (the built-in six when it defines none)."""
+        return label_list.from_scopes(self.config("scopes"))
 
     def read_labels(self, client: str) -> frozenset[str]:
         clients = self.config("scopes").get("clients") or {}
@@ -236,6 +242,7 @@ def _readable(memory: Memory, snapshot: _Snapshot, ids: Iterable[str], *, read_l
     """Items that pass the read gate, of the requested memory types."""
     engine, gate = read_engine()
     wanted = set(types) if types else None
+    labels = memory.labels()
     out = []
     for rid in ids:
         row = snapshot.rows[rid]
@@ -243,7 +250,8 @@ def _readable(memory: Memory, snapshot: _Snapshot, ids: Iterable[str], *, read_l
         if kind is None or (wanted is not None and kind.value not in wanted):
             continue
         ctx = {"record_id": rid, "window": snapshot.windows.get(rid), "at": at,
-               "quarantined": kind is MemoryType.QUARANTINE or held(row.item.record), "label": records.sensitivity_of(row.item.record).value,
+               "quarantined": kind is MemoryType.QUARANTINE or held(row.item.record), "label": labels.of(row.item.record),
+               "label_defined": labels.defines(labels.of(row.item.record)),
                "read_labels": read_labels, "suppressed": memory.suppressed,
                "predicate": row.item.record.get("predicate"), "blocked_predicates": blocked,
                "approval": record_approval(row.item.record).value if kind in APPROVED_TYPES else None,
@@ -376,11 +384,15 @@ class Context:
     budget_used_tokens: int
     left_out: int
     topic: str | None = None
+    onboarding: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {"handle": self.handle, "topic": self.topic, "pinned": self.pinned, "hot_claims": self.hot_claims,
-                "handoffs": self.handoffs, "authority": self.authority, "pending_review": self.pending_review,
-                "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
+        out = {"handle": self.handle, "topic": self.topic, "pinned": self.pinned, "hot_claims": self.hot_claims,
+               "handoffs": self.handoffs, "authority": self.authority, "pending_review": self.pending_review,
+               "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
+        if self.onboarding:
+            out["onboarding"] = self.onboarding
+        return out
 
 
 def context(memory: Memory, *, client: str, topic: str | None = None, budget_tokens: int | None = None,
@@ -423,7 +435,14 @@ def context(memory: Memory, *, client: str, topic: str | None = None, budget_tok
         float(str(c["saved_at"])), UTC).isoformat()} for c in memory.journal.checkpoints(now.timestamp() - ttl * 3600)]
     return Context(handle.handle, [i for i in items if i["id"] in pinned_ids],
                    [i for i in items if i["id"] not in pinned_ids], handoffs=handoffs, authority=registry.summary(),
-                   pending_review=pending, budget_used_tokens=used, left_out=left_out, topic=topic)
+                   pending_review=pending, budget_used_tokens=used, left_out=left_out, topic=topic,
+                   onboarding=_onboarding_status(memory, client))
+
+
+def _onboarding_status(memory: Memory, client: str) -> str | None:
+    from pv_memory.core import onboarding
+
+    return onboarding.status(memory, client)
 
 
 def _unknown(reason: str) -> dict[str, str]:
@@ -488,11 +507,12 @@ NOT_FOUND = "No record with this id is available to this client. It may not exis
 # Verdicts memory_verdict accepts for each kind of pending item.
 VERDICTS = {"conflict": ("approve", "reject", "change", "skip"), "quarantine": ("approve", "reject", "skip"),
             "override": ("ratify", "reject", "skip"), "pin_request": ("approve", "change", "reject", "skip"),
-            "skill_proposal": ("approve", "change", "skip"), "feedback": ("approve", "change", "skip")}
+            "skill_proposal": ("approve", "change", "skip"), "feedback": ("approve", "change", "skip"),
+            "config_change": ("approve", "change", "reject", "skip")}
 # A journal event that settles a record's wrong or contradicted signal: the user reviewed it.
 REVIEWED = "reviewed"
 # The review queue's order (recall spec: Review queue).
-REVIEW_ORDER = ("conflict", "quarantine", "override", "pin_request", "feedback", "skill_proposal")
+REVIEW_ORDER = ("conflict", "quarantine", "override", "pin_request", "config_change", "feedback", "skill_proposal")
 
 
 def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] = (),
@@ -541,7 +561,7 @@ ATTACHMENT_FIELDS = ("id", "name", "mime_type", "size", "digest", "extraction")
 def _attachment(memory: Memory, attachment_id: str, labels: frozenset[str]) -> dict[str, Any]:
     """An attachment's metadata, or only its id when it is missing or outside the client's read labels."""
     row = memory.index.get(memory.store, attachment_id)
-    if row is None or records.sensitivity_of(row.item.record).value not in labels:
+    if row is None or memory.labels().of(row.item.record) not in labels:
         return {"id": attachment_id, "found": False}
     record = row.item.record
     return {k: record[k] for k in ATTACHMENT_FIELDS if record.get(k) is not None}
@@ -572,12 +592,13 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
     contradicted, and proposed skills by name. Each carries the revision a verdict must quote and the verdicts the
     client's scope allows."""
     labels = memory.read_labels(client)
+    deployment = memory.labels()
     may_judge = bool((memory.config("scopes").get("clients") or {}).get(client, {}).get("verdicts"))
     wanted = set(kinds) if kinds else set(REVIEW_ORDER)
     pending: list[tuple[int, str, str, dict[str, Any]]] = []
     for rid, row in _Snapshot(memory).rows.items():
         record = row.item.record
-        if rid in memory.suppressed or records.sensitivity_of(record).value not in labels:
+        if rid in memory.suppressed or deployment.of(record) not in labels:
             continue
         found = _pending_kind(record, records.memory_type_of(record))
         if found is None or found[0] not in wanted:
@@ -591,7 +612,7 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
         rows = _Snapshot(memory).rows
         for c in memory.wal.conflicts():
             target = rows.get(c.record_id)
-            if target is None or records.sensitivity_of(target.item.record).value not in labels:
+            if target is None or deployment.of(target.item.record) not in labels:
                 continue
             item = {"id": c.conflict_id, "kind": "conflict", "record": c.record_id, "field": c.field,
                     "statement": f"{c.field} of {c.record_id}: you changed it to {c.user!r}; pv-memory would set "
@@ -599,13 +620,22 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
                     "base": c.base, "user": c.user, "ours": c.ours, "rev": conflict_rev(c),
                     "verdicts": list(VERDICTS.get("conflict", ())) if may_judge else []}
             pending.append((REVIEW_ORDER.index("conflict"), f"{c.created_at:020.6f}", c.conflict_id, item))
+    if "config_change" in wanted and memory.wal is not None:
+        from pv_memory.core import configuration
+
+        current = configuration.snapshot(memory)
+        for proposal in memory.wal.proposals():
+            item = {**configuration.review_item(memory, proposal, current),
+                    "verdicts": list(VERDICTS["config_change"]) if may_judge else []}
+            pending.append((REVIEW_ORDER.index("config_change"), str(proposal["id"]), proposal["id"],
+                            {k: v for k, v in item.items() if v not in (None, "")}))
     if "feedback" in wanted:
         rows = _Snapshot(memory).rows
         latest = memory.journal.latest(memory.store, (*USE_KINDS, *DISTRUST_KINDS, REVIEWED))
         for rid, (kind, at, by) in latest.items():
             flagged = rows.get(rid)
             if kind not in DISTRUST_KINDS or flagged is None or rid in memory.suppressed or \
-                    records.sensitivity_of(flagged.item.record).value not in labels:
+                    deployment.of(flagged.item.record) not in labels:
                 continue
             record = flagged.item.record
             item = {"id": rid, "kind": "feedback", "signal": kind, "client": by,

@@ -8,8 +8,10 @@ from pv_memory.core.contract import load_contract
 EXPECTED = {
     "memory_context", "memory_recall", "memory_search", "memory_get", "memory_remember", "memory_log_episode", "memory_feedback",
     "memory_supersede", "memory_forget", "memory_checkpoint", "memory_why", "memory_review", "memory_verdict",
+    "memory_config", "memory_configure",
 }
-READ_ONLY = {"memory_context", "memory_recall", "memory_search", "memory_get", "memory_why", "memory_review"}
+READ_ONLY = {"memory_context", "memory_recall", "memory_search", "memory_get", "memory_why", "memory_review",
+             "memory_config"}
 
 
 def test_tool_contract__complete_v1__contract_shape():

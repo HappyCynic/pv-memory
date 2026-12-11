@@ -24,6 +24,7 @@ from pv_memory.storage.backends.obsidian.codec import (
     file_path,
     first_yaml_block,
     parse_frontmatter,
+    rewrite_config,
 )
 from pv_memory.storage.backends.obsidian.vault import EncryptedClone, FileWatch, GitClone, UnknownCommit, Vault
 from pv_memory.storage.port import (
@@ -203,6 +204,10 @@ class ObsidianStore:
                 {k: v for k, v in append.log.items() if k not in ("body", "sections")})
             key = str(append.entry.get("block_id") or append.entry.get("op_id"))
             expected[key] = (path, self._write(path, append_entry(text, dict(append.entry), str(append.log.get("type")))))
+        for config in changeset.configs:
+            path = f"_system/{config.name}.md"
+            text = self._config_text(config.name)
+            expected[f"config:{config.name}"] = (path, self._write(path, rewrite_config(text, dict(config.data))))
         lost = tuple(rid for rid, (path, data) in expected.items()
                      if not (self.vault.root / path).is_file() or (self.vault.root / path).read_bytes() != data)
         commit, moved = self._after_write(changeset, [path for path, _ in expected.values()]) if expected \

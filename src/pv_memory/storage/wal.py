@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS conflicts (
   conflict_id TEXT PRIMARY KEY, op_id TEXT NOT NULL, store TEXT NOT NULL, record_id TEXT NOT NULL,
   field TEXT NOT NULL, base TEXT, user TEXT, ours TEXT, status TEXT NOT NULL, created_at REAL NOT NULL,
   verdict TEXT, settled_at REAL);
+CREATE TABLE IF NOT EXISTS proposals (
+  proposal_id TEXT PRIMARY KEY, body TEXT NOT NULL, status TEXT NOT NULL, created_at REAL NOT NULL,
+  closed_at REAL);
 CREATE TABLE IF NOT EXISTS receipts (
   client TEXT NOT NULL, tool TEXT NOT NULL, client_ref TEXT NOT NULL, receipt TEXT NOT NULL, created_at REAL NOT NULL,
   PRIMARY KEY (client, tool, client_ref));
@@ -185,6 +188,24 @@ class Wal:
     def settle(self, conflict_id: str, verdict: str, at: float) -> None:
         self.db.execute("UPDATE conflicts SET status = 'settled', verdict = ?, settled_at = ? WHERE conflict_id = ?",
                         (verdict, at, conflict_id))
+
+    def add_proposal(self, proposal: Mapping[str, Any], at: float) -> None:
+        """A configuration proposal waiting for the user's verdict (add-onboarding)."""
+        self.db.execute("INSERT INTO proposals VALUES (?, ?, 'pending', ?, NULL)",
+                        (proposal["id"], json.dumps(proposal, sort_keys=True, default=str), at))
+
+    def proposal(self, proposal_id: str) -> dict[str, Any] | None:
+        row = self.db.execute("SELECT body, status FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+        return {**json.loads(row[0]), "status": row[1]} if row else None
+
+    def proposals(self, status: str = "pending") -> list[dict[str, Any]]:
+        rows = self.db.execute("SELECT body, status FROM proposals WHERE status = ? ORDER BY created_at, proposal_id",
+                               (status,))
+        return [{**json.loads(body), "status": s} for body, s in rows]
+
+    def close_proposal(self, proposal_id: str, status: str, at: float) -> None:
+        self.db.execute("UPDATE proposals SET status = ?, closed_at = ? WHERE proposal_id = ?",
+                        (status, at, proposal_id))
 
     def count(self, status: str = PENDING) -> int:
         return int(self.db.execute("SELECT COUNT(*) FROM ops WHERE status = ?", (status,)).fetchone()[0])

@@ -27,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from pv_memory.core import access, identity, recall, verdicts, writes
+from pv_memory.core import access, configuration, identity, onboarding, recall, verdicts, writes
 from pv_memory.core.contract import load_contract
 from pv_memory.core.instructions import for_vault
 from pv_memory.core.recall import Memory, Refused
@@ -238,6 +238,28 @@ async def memory_verdict(id: str, rev: str, verdict: str, change: str | None = N
                          ctx: Context | None = None) -> dict[str, Any]:
     return _refusable(lambda: verdicts.verdict(memory(), client=_client(handle, ctx), item_id=id, rev=rev,
                                                verdict=verdict, change=change, note=note, handle=handle))
+
+
+@_tool("memory_config")
+async def memory_config(handle: str, ctx: Context | None = None) -> dict[str, Any]:
+    return _refusable(lambda: configuration.describe(memory(), _client(handle, ctx)))
+
+
+@_tool("memory_configure")
+async def memory_configure(handle: str, change: list[dict[str, Any]], user_quote: str,
+                           ctx: Context | None = None) -> dict[str, Any]:
+    return _refusable(lambda: configuration.propose(memory(), client=_client(handle, ctx), handle=handle,
+                                                    change=change, user_quote=user_quote))
+
+
+@mcp.prompt(name="onboarding", title="Set up memory",
+            description="A guided conversation that asks how you want to use memory and turns each answer into a "
+                        "configuration proposal you approve. Pass the handle from memory_context.")
+async def onboarding_prompt(handle: str, ctx: Context | None = None) -> str:
+    try:
+        return onboarding.prompt(memory(), _client(handle, ctx))
+    except Refused as e:
+        return f"{e.refusal.message} {e.refusal.instruction}"
 
 
 @mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)

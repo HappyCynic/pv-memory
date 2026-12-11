@@ -21,7 +21,7 @@ from pv_memory.core import conflicts, indexing, recall
 from pv_memory.core.rules import Check
 from pv_memory.storage.index import Index
 from pv_memory.storage.journal import Journal
-from pv_memory.storage.port import Append, Applied, Changeset, Create, Edit, RecordNotFound, Store
+from pv_memory.storage.port import Append, Applied, Changeset, ConfigWrite, Create, Edit, RecordNotFound, Store
 from pv_memory.storage.system import SystemStore
 from pv_memory.storage.wal import HELD, PENDING, Conflict, Op, Wal
 
@@ -90,8 +90,16 @@ def trailers(ops: Sequence[Op]) -> tuple[tuple[str, str], ...]:
 def _activity(ops: Sequence[Op], now: datetime) -> Append:
     entries = [{"op_id": op.op_id, "time": datetime.fromtimestamp(op.created_at, UTC).strftime("%H:%M"),
                 "client": op.client, "kind": op.kind, "record_id": op.record_id,
-                "statement": op.record.get("statement") or op.record.get("summary")} for op in ops]
+                "statement": op.record.get("statement") or op.record.get("summary") or _config_line(op)}
+               for op in ops]
     return Append({"type": "activity", "date": now.date().isoformat()}, {"op_id": ops[0].op_id, "lines": entries})
+
+
+def _config_line(op: Op) -> str | None:
+    if op.kind != "config":
+        return None
+    return (f"{op.record['config']} config changed by proposal {op.record.get('proposal')} from "
+            f"{op.record.get('proposed_by')}, approved through {op.record.get('approved_by')}")
 
 
 class _Plan:
@@ -101,6 +109,7 @@ class _Plan:
         self.creates: dict[str, dict[str, Any]] = {}
         self.edits: dict[str, tuple[dict[str, Any], str]] = {}
         self.appends: list[Append] = []
+        self.configs: dict[str, dict[str, Any]] = {}
         self.ops: list[Op] = []
         self.conflicts: list[Conflict] = []
         self.held: list[str] = []
@@ -111,6 +120,18 @@ def _plan(store: Store, ops: Sequence[Op], at: float) -> _Plan:
     for op in ops:
         if op.kind == "episode":
             plan.appends.append(Append(op.record.get("log") or {}, op.record.get("entry") or {}))
+            plan.ops.append(op)
+            continue
+        if op.kind == "config":  # a configuration change, compared leaf by leaf with the config as it is now
+            name = str(op.record["config"])
+            current = plan.configs.get(name) or store.read_config(name)
+            merged, clashes = conflicts.compare_config(op.base_record or {}, op.record["data"], current)
+            if clashes:
+                plan.held.append(op.op_id)
+                plan.conflicts += [Conflict(f"cfl-{op.op_id[4:]}-{c.field}", op.op_id, op.store, op.record_id,
+                                            c.field, c.base, c.user, c.ours, "open", at) for c in clashes]
+                continue
+            plan.configs[name] = merged
             plan.ops.append(op)
             continue
         if op.fields is None:
@@ -162,7 +183,8 @@ def flush_store(name: str, store: Store, ops: Sequence[Op], *, wal: Wal, index: 
         appends.append(_activity(plan.ops, now))
     changeset = Changeset(tuple(Create(r) for r in plan.creates.values()),
                           tuple(Edit(rid, f, rev) for rid, (f, rev) in plan.edits.items() if f),
-                          tuple(appends), summary(plan.ops), trailers(plan.ops))
+                          tuple(appends), tuple(ConfigWrite(n, d) for n, d in plan.configs.items()),
+                          summary(plan.ops), trailers(plan.ops))
     applied = store.apply(changeset)
     lost = set(applied.lost)
     if lost:  # check_then_write: the store no longer holds what was written; the user settles it
@@ -190,6 +212,9 @@ def _record(name: str, done: Sequence[Op], applied: Applied, *, wal: Wal, index:
     rows = [{"at": now.isoformat(), "store": name, "commit": applied.commit, "op_ids": [op.op_id for op in done],
              "refs": sorted({r for op in done for r in op.refs}), "clients": sorted({op.client for op in done}),
              "scopes": sorted({op.scope for op in done}), "on_behalf_of": on_behalf_of(),
+             "configs": [{"config": op.record["config"], "proposal": op.record.get("proposal"),
+                          "proposed_by": op.record.get("proposed_by"), "approved_by": op.record.get("approved_by"),
+                          "user_quote": op.record.get("user_quote")} for op in done if op.kind == "config"],
              "records": [{"id": op.record_id, "kind": op.kind, "fields": list(op.fields) if op.fields else "created",
                           "hash": applied.revisions.get(op.record_id) or
                           applied.revisions.get(str(op.record.get("entry", {}).get("block_id")))}
@@ -198,6 +223,9 @@ def _record(name: str, done: Sequence[Op], applied: Applied, *, wal: Wal, index:
     result.ledger_commit = system.commit(summary(done), trailers(done))
     result.commit = applied.commit
     for op in done:
+        if op.kind == "config":  # the config as the store now holds it, live on the next call
+            index.put_config(name, str(op.record["config"]), store.read_config(str(op.record["config"])))
+            continue
         if op.kind == "episode":
             continue
         try:

@@ -76,3 +76,49 @@ def compare(base: Mapping[str, Any], pending: Mapping[str, Any], current: Mappin
             conflicts.append(FieldConflict(name, get_field(base, name), get_field(current, name),
                                            get_field(pending, name)))
     return Comparison(write, tuple(conflicts))
+
+
+_MISSING = object()
+
+
+def _leaves(data: Any, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], Any]:
+    """Every leaf of nested mappings by its key path; lists and scalars are leaves."""
+    if isinstance(data, Mapping) and data:
+        out: dict[tuple[str, ...], Any] = {}
+        for key, value in data.items():
+            out.update(_leaves(value, (*prefix, str(key))))
+        return out
+    return {prefix: data}
+
+
+def _put(target: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
+    node = target
+    for key in path[:-1]:
+        if not isinstance(node.get(key), dict):
+            node[key] = {}
+        node = node[key]
+    if value is _MISSING:
+        node.pop(path[-1], None)
+    else:
+        node[path[-1]] = value
+
+
+def compare_config(base: Mapping[str, Any], ours: Mapping[str, Any],
+                   current: Mapping[str, Any]) -> tuple[dict[str, Any], tuple[FieldConflict, ...]]:
+    """A config change compared three ways, leaf by leaf: the merged config to write (the store's current config
+    with our changed leaves on top), and the leaves both sides changed differently, which wait for the user."""
+    import copy
+
+    was, mine, now = _leaves(base), _leaves(ours), _leaves(current)
+    merged: dict[str, Any] = copy.deepcopy(dict(current))
+    conflicts = []
+    for path in sorted(set(was) | set(mine)):
+        b, o, c = was.get(path, _MISSING), mine.get(path, _MISSING), now.get(path, _MISSING)
+        if o == b or c == o:
+            continue
+        if c == b:
+            _put(merged, path, o)
+        else:
+            conflicts.append(FieldConflict(".".join(path), None if b is _MISSING else b,
+                                           None if c is _MISSING else c, None if o is _MISSING else o))
+    return merged, tuple(conflicts)

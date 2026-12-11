@@ -27,6 +27,11 @@ class Check(StrEnum):
     APPROVAL_CURRENT = "approval_current"
     EVAL_NON_INFERIOR = "eval_non_inferior"
     TOKEN_ALLOWS_CLIENT = "token_allows_client"
+    LABEL_DEFINED = "label_defined"
+    CONFIG_NOT_PERMITTED = "config_not_permitted"
+    CONFIG_INVALID = "config_invalid"
+    LABEL_IN_USE = "label_in_use"
+    LABEL_IS_DEFAULT = "label_is_default"
     SCHEMA_VALID = "schema_valid"
     ATTACHMENTS_EXIST = "attachments_exist"
     STALE_REVISION = "stale_revision"
@@ -133,6 +138,12 @@ def _in_read_scope(ctx: Mapping[str, Any]) -> Result:
     return Result(Check.IN_READ_SCOPE, Outcome.PASS)
 
 
+def _label_defined(ctx: Mapping[str, Any]) -> Result:
+    if ctx.get("label_defined") is False:
+        return Result(Check.LABEL_DEFINED, Outcome.BLOCK, f"label {ctx.get('label')} is not defined by this deployment")
+    return Result(Check.LABEL_DEFINED, Outcome.PASS)
+
+
 def _not_suppressed(ctx: Mapping[str, Any]) -> Result:
     if ctx.get("record_id") in ctx.get("suppressed", ()):
         return Result(Check.NOT_SUPPRESSED, Outcome.BLOCK, "the user suppressed this item")
@@ -161,6 +172,7 @@ READ_CHECKS: Mapping[Check, CheckFn] = {
     Check.VALID_NOW: _valid_now,
     Check.NOT_QUARANTINED: _not_quarantined,
     Check.IN_READ_SCOPE: _in_read_scope,
+    Check.LABEL_DEFINED: _label_defined,
     Check.NOT_SUPPRESSED: _not_suppressed,
     Check.NOT_MASTERED: _not_mastered,
     Check.APPROVAL_CURRENT: _approval_current,
@@ -171,7 +183,7 @@ def read_engine() -> tuple[RulesEngine, Gate]:
     """The engine and gate every recalled item passes, in every mode. Historical mode passes VALID_NOW by
     leaving `at` unset, so one gate serves all modes."""
     engine = RulesEngine(READ_CHECKS)
-    return engine, engine.gate("recall", ["valid_now", "not_quarantined", "in_read_scope", "not_suppressed",
+    return engine, engine.gate("recall", ["valid_now", "not_quarantined", "label_defined", "in_read_scope", "not_suppressed",
                                           "not_mastered", "approval_current"])
 
 
