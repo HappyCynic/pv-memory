@@ -145,12 +145,22 @@ class Append:
 
 
 @dataclass(frozen=True)
+class ConfigWrite:
+    """A named config's new contents (`scopes`, `authorities` or `policies`), written in the backend's own format.
+    Core has already compared it with the store's current config, so the backend writes it as given."""
+
+    name: str
+    data: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
 class Changeset:
     """What one flush writes to one store, as one unit, with the commit message and trailers that attribute it."""
 
     creates: tuple[Create, ...] = ()
     edits: tuple[Edit, ...] = ()
     appends: tuple[Append, ...] = ()
+    configs: tuple[ConfigWrite, ...] = ()
     message: str = ""
     trailers: tuple[tuple[str, str], ...] = ()
 

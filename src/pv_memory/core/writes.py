@@ -19,11 +19,12 @@ from jsonschema import Draft202012Validator
 from pv_memory.core import canonical, identity, indexing, patterns, recall, records
 from pv_memory.core.authority import hint
 from pv_memory.core.contract import load_contract
+from pv_memory.core.labels import Labels, client_default
 from pv_memory.core.recall import PENDING_COMMIT, Memory, Refused
 from pv_memory.core.routing import Route, Routed, needs, route
 from pv_memory.core.rules import Check, Refusal, episode_engine, write_engine
 from pv_memory.core.scrubber import find_secrets
-from pv_memory.core.types import DEFAULT_SENSITIVITY, MemoryType, Sensitivity
+from pv_memory.core.types import MemoryType
 from pv_memory.storage.index import Index
 from pv_memory.storage.port import record_id_of
 from pv_memory.storage.wal import OPEN, Op, Wal, default_location
@@ -70,13 +71,13 @@ def _known_attachments(memory: Memory, ids: Sequence[str]) -> frozenset[str]:
                      and row.item.record_type == "attachment")
 
 
-def _schema_errors(claim: Mapping[str, Any], keyed: bool) -> list[str]:
+def _schema_errors(claim: Mapping[str, Any], keyed: bool, labels: Labels) -> list[str]:
     errors = [f"{'/'.join(str(p) for p in e.absolute_path) or 'claim'}: {e.message}"
               for e in _claim_validator().iter_errors(claim)]
     if keyed and any(claim.get(f) in (None, "") for f in ("subject", "predicate", "value")):
         errors.append("a claim stored as the user's fact needs subject, predicate and value")
     label = claim.get("sensitivity")
-    if label is not None and label not in Sensitivity.__members__.values():
+    if label is not None and not labels.defines(str(label)):
         errors.append(f"sensitivity {label!r} is not a label this deployment defines")
     return errors
 
@@ -94,7 +95,7 @@ def _context(memory: Memory, claim: Mapping[str, Any], scope: Mapping[str, Any])
     predicate = canonical.predicate_key(str(claim["predicate"])) if claim.get("predicate") else None
     text = " ".join(str(claim.get(f) or "") for f in ("statement", "value"))
     return {
-        "schema_errors": _schema_errors(claim, keyed),
+        "schema_errors": _schema_errors(claim, keyed, memory.labels()),
         "secret_kinds": _secret_kinds(claim),
         "predicate": predicate, "blocked_predicates": memory.registry().blocked_predicates,
         "write_mode": write_mode, "may_write": tuple(scope.get("may_write") or ()), "needs": needs(write_mode, pin),
@@ -181,8 +182,9 @@ class _Call:
                   base_record=dict(base.item.record) if base is not None else None)
 
 
-def _label(claim: Mapping[str, Any]) -> str:
-    return str(claim.get("sensitivity") or DEFAULT_SENSITIVITY.value)
+def _label(claim: Mapping[str, Any], memory: Memory, client: str) -> str:
+    """A written item's label: the one the client gave, else the client's own default, else the deployment's."""
+    return str(claim.get("sensitivity") or client_default(memory.config("scopes"), client))
 
 
 def _quarantine(call: _Call, claim: Mapping[str, Any], routed: Routed, policies: Mapping[str, Any]) -> Written:
@@ -191,7 +193,7 @@ def _quarantine(call: _Call, claim: Mapping[str, Any], routed: Routed, policies:
     record: dict[str, Any] = {
         "id": new_id("qua", call.at), "type": "quarantine", "statement": claim["statement"], "source_kind": source,
         "expires_at": (call.now.date() + timedelta(days=ttl)).isoformat(), "review": "pending",
-        "source_client": call.client, "recorded_at": call.now.isoformat(), "sensitivity": _label(claim)}
+        "source_client": call.client, "recorded_at": call.now.isoformat(), "sensitivity": _label(claim, call.memory, call.client)}
     if routed.check is Check.NO_INSTRUCTION_PATTERN:
         record.update(flag="instruction_pattern", family=routed.reason.split(", ")[0])
     if claim.get("subject") and claim.get("predicate") and claim.get("value") not in (None, ""):
@@ -208,7 +210,7 @@ def _quarantine(call: _Call, claim: Mapping[str, Any], routed: Routed, policies:
 def _pin_request(call: _Call, claim: Mapping[str, Any]) -> Written:
     record = {"id": new_id("prq", call.at), "type": "pin_request", "statement": claim["statement"],
               "user_quote": claim["user_quote"], "requested_by": call.client, "requested_at": call.now.isoformat(),
-              "review": "pending", "sensitivity": _label(claim)}
+              "review": "pending", "sensitivity": _label(claim, call.memory, call.client)}
     entry = {"route": Route.PIN_REQUEST.value, "id": record["id"], "type": "pin_request", "status": PENDING_COMMIT,
              "message": "Filed for the user's review; nothing is pinned until the user approves it in memory_review."}
     return Written(entry, (call.op("pin_request", record),))
@@ -234,7 +236,7 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
         "cardinality": key.cardinality, "value": claim["value"], "statement": claim["statement"],
         "attribution": "derived" if inferred else "user-stated", "source_client": call.client,
         "trust": "client-inferred" if inferred else "first-party", "valid_from": valid_from.isoformat(),
-        "recorded_at": call.now.isoformat(), "sensitivity": _label(claim)}
+        "recorded_at": call.now.isoformat(), "sensitivity": _label(claim, call.memory, call.client)}
     if claim.get("user_quote"):
         record["user_quote"] = claim["user_quote"]
     if claim.get("attachments"):
@@ -263,6 +265,9 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
 def overlay(index: Index, ops: Sequence[Op]) -> None:
     """Put logged operations' records in the index, marked pending_commit."""
     for op in ops:
+        if op.kind == "config":  # a configuration change is live on the next call
+            index.put_config(op.store, str(op.record["config"]), dict(op.record["data"]))
+            continue
         indexing.index_record(index, op.store, op.record, f"pending:{op.op_id}", PENDING_COMMIT)
 
 
@@ -333,7 +338,7 @@ def supersede(memory: Memory, *, client: str, old_id: str, value: Any, user_quot
         f"{record.get('subject')} {str(record.get('predicate')).replace('_', ' ')} {value}"
     claim = {"statement": statement, "subject": record.get("subject"), "predicate": record.get("predicate"),
              "value": value, "cardinality": "one", "source_kind": "user_stated", "user_quote": user_quote,
-             "sensitivity": record.get("sensitivity") or DEFAULT_SENSITIVITY.value}
+             "sensitivity": record.get("sensitivity") or memory.labels().default}
     if valid_from:
         claim["valid_from"] = valid_from
     ref = f"supersede:{old_id}:{canonical.value_key(value)}"

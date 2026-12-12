@@ -18,10 +18,10 @@ Configuring pv-memory today means hand-editing three YAML blocks in `_system/` (
 
 ## Placement and decisions
 
-- Phase 2, after `add-memory-write-path`: proposals need the write path and client credentials, so a client cannot grant itself labels (decided 2026-11-19). This change is written now to capture the design; implementation starts after the write path is archived, and its deltas are re-based then.
+- Phase 2, after `add-memory-write-path` and `add-bearer-tokens`: proposals need the write path and authenticated calls, so a client cannot grant itself labels (decided 2026-11-19; re-based on the specs 2026-12-11). Every call carries a bearer token whose allow list bounds the client names it may claim (ADR-020); tokens live in the server config file, which no proposal can change.
 - Clients whose scope has `verdicts: true` may propose configuration changes; others are refused (decided 2026-11-19).
 - Configuration travels over new tools rather than fields on existing ones (decided 2026-11-19).
-- Where the label list lives is open; see design.md.
+- The label list lives in `_system/scopes.md`, as a `labels:` block beside the clients (decided 2026-12-11).
 
 ## Capabilities
 

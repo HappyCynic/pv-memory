@@ -81,3 +81,38 @@ def test_instructions__generated_from_config__template_vault_fits_every_client()
     for client in ("claude", "claude-code", "chatgpt", "gemini", "muse"):
         result = for_vault("obsidian", Path("vault-templates/mem-core"), client)
         assert result.fits, (client, len(result.text))
+
+
+def test_instructions__pins_from_memory__unlabelled_pin_uses_the_deployment_default():
+    from pv_memory.core.instructions import render
+
+    scopes = {"labels": {"general": "g", "family": "f"}, "default_label": "family",
+              "clients": {"gemini": {"write_mode": "direct", "may_write": ["semantic"], "read_labels": ["family"],
+                                     "verdicts": False}}}
+    pins = [{"id": "pin-01JB00000001", "statement": "Call me Jane"},
+            {"id": "pin-01JB00000002", "statement": "Never on Sundays", "sensitivity": "legal"}]
+    text = render("gemini", scopes, {"domains": {}}, pins).text
+    assert "Call me Jane" in text and "Never on Sundays" not in text
+
+
+def test_instructions__generated_from_config__built_in_memory_follows_scope():
+    from pv_memory.core.instructions import render
+
+    base = {"write_mode": "direct", "may_write": ["semantic"], "read_labels": ["general"], "verdicts": False}
+    scopes = {"clients": {"a": {**base, "built_in_memory": "keep_out"}, "b": dict(base),
+                          "c": {**base, "built_in_memory": "allowed"}}}
+    texts = {c: render(c, scopes, {"domains": {}}).text for c in ("a", "b", "c")}
+    assert "Keep personal facts out of built-in memory." in texts["a"]
+    assert "Keep personal facts out of built-in memory." in texts["b"]
+    assert "built-in memory" not in texts["c"] and "system of record" in texts["c"]
+
+
+def test_instructions__generated_from_config__onboarding_offered_by_clients_that_may_configure():
+    from pv_memory.core.instructions import render
+
+    base = {"write_mode": "direct", "may_write": ["semantic"], "read_labels": ["general"]}
+    scopes = {"clients": {"judge": {**base, "verdicts": True}, "other": {**base, "verdicts": False}}}
+    judge = render("judge", scopes, {"domains": {}}).text
+    other = render("other", scopes, {"domains": {}}).text
+    assert "onboarding: pending" in judge and "onboarding prompt (client: judge)" in judge
+    assert "onboarding" not in other

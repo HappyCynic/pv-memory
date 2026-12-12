@@ -56,17 +56,7 @@ class Tier(StrEnum):
     DORMANT = "dormant"
 
 
-class Sensitivity(StrEnum):
-    GENERAL = "general"
-    PERSONAL = "personal"
-    FAMILY = "family"
-    HEALTH = "health"
-    FINANCE = "finance"
-    WORK = "work"
-
-
-# A record without a sensitivity label is read as personal, so a client scoped to general items never sees it.
-DEFAULT_SENSITIVITY = Sensitivity.PERSONAL
+# Sensitivity labels are deployment data, not a closed vocabulary: see core/labels.py.
 
 
 class RecallMode(StrEnum):

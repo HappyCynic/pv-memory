@@ -71,11 +71,16 @@ def verdict(memory: Memory, *, client: str, item_id: str, rev: str, verdict: str
                        f"these clients may: {', '.join(judges) or 'none'}.", judges,
                        "Ask the user to review memory from one of those clients. Do not work around this limit.")
     call = _Call(memory, client, (handle or f"verdict:{item_id}",), now)
+    if item_id.startswith("cfg-"):
+        from pv_memory.core import configuration
+
+        return configuration.decide(memory, client=client, proposal_id=item_id, rev=rev, verdict=verdict,
+                                    change=change, handle=handle, now=now)
     if item_id.startswith("cfl-"):
         return _conflict(memory, call, item_id, rev, verdict, change)
     row = memory.index.get(memory.store, item_id)
     labels = memory.read_labels(client)
-    if row is None or records.sensitivity_of(row.item.record).value not in labels:
+    if row is None or memory.labels().of(row.item.record) not in labels:
         return _refuse("not_found", f"No pending item {item_id} is available to {client}.", ("memory_review",),
                        "Call memory_review for the current items. Do not work around this limit.")
     record = row.item.record

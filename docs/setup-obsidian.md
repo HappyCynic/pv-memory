@@ -1,6 +1,6 @@
 # Setting up the Obsidian backend
 
-This guide sets up the three vaults the obsidian backend uses on the server, in any of its three sync modes, and measures the Phase 0 gate. How the vaults reach your own devices is your choice of sync service or Git client; this guide covers only the server side. Design sections: Obsidian backend (vault topology, sync modes); Storage backends (logical stores and tiering). Decision: ADR-005.
+Start with the [quick start](quick-start.md); this guide adds the backend's detail. It sets up the three vaults the obsidian backend uses on the server, in any of its three sync modes, and measures the Phase 0 gate. How the vaults reach your own devices is your choice of sync service or Git client; this guide covers only the server side. Design sections: Obsidian backend (vault topology, sync modes); Storage backends (logical stores and tiering). Decision: ADR-005.
 
 ## 1. Choose a sync mode
 
@@ -43,7 +43,7 @@ git -C /data/stores/mem-system init -b main && git -C /data/stores/mem-system ad
 
 mem-system is a local Git repo in every mode, because pv-memory's ledger is its commit history. It needs no sync service; a remote is optional, for backup.
 
-Before the vaults go anywhere, open `mem-core/_system/scopes.md` and `mem-core/_system/authorities.md` and set the clients and domain masters your deployment uses. Then check the core vault:
+Leave the `_system/` configs (clients, labels, domain masters, policies) as the template has them: the onboarding conversation changes them through proposals you approve (see the quick start, step 7). Hand edits still work, and are validated the same way. Check the core vault:
 
 ```bash
 uv run pv-memory vault-check /data/stores/mem-core
@@ -75,7 +75,7 @@ git -C /data/stores/mem-core config core.sshCommand \
   "ssh -i /run/secrets/mem_core_deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/known_hosts"
 ```
 
-pv-memory follows the remote's `main` branch. It does not read `PV_MEMORY_CORE_REPO` or `PV_MEMORY_EPISODES_REPO` yet; the clone's own remote is what it fetches.
+pv-memory follows the remote's `main` branch, and uses each clone's own remote.
 
 The server only fast-forwards. If its clone has diverged from the remote, the watcher logs a failed pass and leaves the files alone until someone resolves it.
 

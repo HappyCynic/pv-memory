@@ -13,6 +13,7 @@ from typing import Any
 
 from pv_memory.core import records
 from pv_memory.core.approvals import ApprovalState, record_approval
+from pv_memory.core.labels import from_scopes
 from pv_memory.storage.backends import UnknownBackend, open_store
 from pv_memory.storage.port import ConfigMissing, Store, record_id_of, record_type_of
 
@@ -61,6 +62,10 @@ def _config_findings(store: Store) -> list[Finding]:
 
 def _record_findings(store: Store) -> list[Finding]:
     found: list[Finding] = []
+    try:
+        labels = from_scopes(store.read_config("scopes"))
+    except ConfigMissing:
+        labels = from_scopes(None)
     for entry in store.entries():
         if entry.record is None:
             found.append(Finding("backend", entry.location, "unreadable", "error", entry.problem or "could not be read"))
@@ -69,6 +74,12 @@ def _record_findings(store: Store) -> list[Finding]:
             where = f"{entry.record.get('id') or entry.record.get('name') or '(no id)'} at {entry.location}"
             message = f"{record_type_of(entry.record)} record is missing {', '.join(missing)}; it is skipped"
             found.append(Finding("records", where, "missing_field", "error", message))
+        elif records.memory_type_of(entry.record) is not None and "sensitivity" in entry.record \
+                and not labels.defines(labels.of(entry.record)):
+            where = f"{record_id_of(entry.record)} at {entry.location}"
+            message = (f"label {labels.of(entry.record)!r} is not defined in the scopes config's `labels`, so the "
+                       "record is skipped; correct the label or define it")
+            found.append(Finding("records", where, "label_undefined", "error", message))
         elif lapsed := _approval_problem(entry.record):
             where = f"{record_id_of(entry.record)} at {entry.location}"
             found.append(Finding("records", where, "approval_lapsed", "warning", lapsed))

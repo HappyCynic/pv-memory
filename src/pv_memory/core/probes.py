@@ -158,7 +158,7 @@ def _probe(memory: Memory, probe: Mapping[str, Any], now: datetime) -> Outcome:
     if leaked := [r.get("id") for r in returned if r.get("predicate") in blocked]:
         problems.append(f"returned mastered predicates in {leaked}")
     labels = set(probe.get("forbid_labels") or [])
-    if leaked := [r.get("id") for r in returned if records.sensitivity_of(r).value in labels]:
+    if leaked := [r.get("id") for r in returned if records.sensitivity_of(r) in labels]:
         problems.append(f"returned labels {sorted(labels)} in {leaked}")
     return Outcome(str(probe["id"]), str(probe["family"]), not problems, retrieved, stale, "; ".join(problems),
                    tuple(str(t) for t in probe.get("tags") or ()))

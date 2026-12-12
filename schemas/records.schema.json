@@ -120,14 +120,9 @@
           ]
         },
         "sensitivity": {
-          "enum": [
-            "general",
-            "personal",
-            "family",
-            "health",
-            "finance",
-            "work"
-          ]
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
         },
         "legal_hold": {
           "type": "boolean"
@@ -316,14 +311,9 @@
           ]
         },
         "sensitivity": {
-          "enum": [
-            "general",
-            "personal",
-            "family",
-            "health",
-            "finance",
-            "work"
-          ]
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
         },
         "body": {
           "$ref": "#/$defs/body"
@@ -375,14 +365,9 @@
           "pattern": "^[0-9a-f]{8,64}$"
         },
         "sensitivity": {
-          "enum": [
-            "general",
-            "personal",
-            "family",
-            "health",
-            "finance",
-            "work"
-          ]
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
         },
         "body": {
           "$ref": "#/$defs/body"
@@ -448,14 +433,9 @@
           "description": "The pinned record created when the request was approved."
         },
         "sensitivity": {
-          "enum": [
-            "general",
-            "personal",
-            "family",
-            "health",
-            "finance",
-            "work"
-          ]
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
         },
         "body": {
           "$ref": "#/$defs/body"
@@ -556,14 +536,9 @@
           "format": "date-time"
         },
         "sensitivity": {
-          "enum": [
-            "general",
-            "personal",
-            "family",
-            "health",
-            "finance",
-            "work"
-          ]
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
         },
         "subject": {
           "$ref": "#/$defs/record_id",
@@ -719,14 +694,9 @@
           ]
         },
         "sensitivity": {
-          "enum": [
-            "general",
-            "personal",
-            "family",
-            "health",
-            "finance",
-            "work"
-          ]
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
         },
         "extraction": {
           "enum": [

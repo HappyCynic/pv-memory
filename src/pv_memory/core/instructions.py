@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any
 
 from pv_memory.core.approvals import ApprovalState, record_approval
+from pv_memory.core.labels import from_scopes
 from pv_memory.core.preflight import open_checked, usable_records
 from pv_memory.storage.port import Store
 
 DEFAULT_MAX_CHARS = 1500
-PIN_DEFAULT_SENSITIVITY = "personal"
 LAPSED_MARK = " (edited since the user approved it)"
 WRITE_MODES = ("direct", "proposal", "quarantine")
 
@@ -87,7 +87,9 @@ def _steps(client: str, scope: Mapping[str, Any], authorities: Mapping[str, Any]
             "When the user says \"let's review memory\", call memory_review and ask one question per item. "
             "Record each answer with memory_verdict and the rev you showed; never infer a verdict."
         )
-    steps.append("Keep personal facts out of built-in memory.")
+        steps.append(f"If memory_context says onboarding: pending, offer the onboarding prompt (client: {client}).")
+    if scope.get("built_in_memory", "keep_out") == "keep_out":  # ADR-002: the user's choice per client
+        steps.append("Keep personal facts out of built-in memory.")
     return steps
 
 
@@ -111,7 +113,9 @@ def render(
     lines += [f"{i}. {s}" for i, s in enumerate(_steps(client, scope, authorities, connector), 1)]
     text = "\n".join(lines)
 
-    readable = [p for p in pins if p.get("sensitivity", PIN_DEFAULT_SENSITIVITY) in labels and p.get("statement")]
+    deployment = from_scopes(scopes)  # an unlabelled pin reads as the deployment's default label
+    readable = [p for p in pins if deployment.of(p) in labels and deployment.defines(deployment.of(p))
+                and p.get("statement")]
     included = lapsed = 0
     if readable:
         header = "\nStanding constraints from pinned memory:"
@@ -135,3 +139,13 @@ def for_store(store: Store, client: str, connector: str = "pv-memory") -> Instru
 
 def for_vault(kind: str | None, location: str | Path, client: str, connector: str = "pv-memory") -> Instructions:
     return for_store(open_checked(kind, location), client, connector)
+
+
+def for_memory(memory: Any, client: str, connector: str = "pv-memory") -> Instructions:
+    """A client's instructions from the configuration and pins the server is serving now (the index), so an approved
+    change shows in them on the next call, before the flusher has written it to the store."""
+    from pv_memory.core import records as record_rules
+
+    pins = [row.item.record for row in memory.index.rows(memory.store)
+            if row.item.record_type == "pinned" and record_rules.usable(row.item.record)]
+    return render(client, memory.config("scopes"), memory.config("authorities"), pins, connector)

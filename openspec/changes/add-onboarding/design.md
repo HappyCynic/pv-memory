@@ -8,7 +8,7 @@ See proposal.md for why. The state this design starts from:
 - Sensitivity labels are a closed enum in three places: `core/types.Sensitivity`, `schemas/records.schema.json` and `schemas/config.schema.json` (`read_labels`). `records.sensitivity_of` maps an unknown label to `DEFAULT_SENSITIVITY` (personal), silently. The tools v1 contract already accepts any label name.
 - The read gate's `in_read_scope` check in `core/rules.py` tests membership of the record's label in the client's `read_labels`; nothing else in code special-cases a client or a label.
 - Pins and skills already have content-pinned approval (`approvals.approvable_text`, `content_rev`), and `memory_review` / `memory_verdict` already define the one-question review flow. This change adds a third kind of approvable item.
-- This change depends on `add-memory-write-path`, which supplies the write-ahead log, changesets with trailers, the port's write half, client credentials and `memory_verdict`. Anything below that relies on those pieces names them as given, not as work in this change.
+- This change depends on `add-memory-write-path`, which supplies the write-ahead log, changesets with trailers, the port's write half and `memory_verdict` with `stale_revision`, and on `add-bearer-tokens`, which authenticates every call with a bearer token that allows a set of client names (ADR-020). Anything below that relies on those pieces names them as given, not as work in this change.
 
 ## Goals / Non-Goals
 
@@ -19,14 +19,14 @@ See proposal.md for why. The state this design starts from:
 
 **Non-Goals:**
 - Configuring backends, sync modes, credentials, ports or anything in `.env`. Those stay in the deployment quick start, because they must be right before any client can connect.
-- Creating clients' credentials. A proposal can add a client's scope; the credential it names is still created by the deployment.
+- Tokens. A proposal can add a client's scope, but a call can claim that client only through a token whose allow list names it, and tokens live in the server config file (`config/pv-memory.yaml`), outside every store, where no proposal reaches (ADR-020). The onboarding prompt tells the user to add the new client to a token.
 - Residency (ADR-011) and the work store (ADR-008); both stay open decisions.
 - Editing records' content through configuration. A relabel is the only record change a configuration proposal makes.
 
 ## Decisions
 
 ### 1. Placement: Phase 2, after the write path (decided 2026-11-19)
-Proposals are writes and must be attributed to an authenticated client. Before Phase 2, any caller can claim any client name, so a configuration tool would let an unauthenticated caller file proposals in a trusted client's name. The change is written now; at implementation its deltas are re-based on the specs as they are then, and `tool-contract` must already be archived.
+Proposals are writes and must be attributed to an authenticated client. Before Phase 2, any caller could claim any client name; now every call carries a bearer token that allows only the names its allow list holds (ADR-020), so a proposal is filed by a client the deployment let in under that name. The deltas were re-based on the specs on 2026-12-11, after `add-memory-write-path` and `add-bearer-tokens` were archived.
 
 ### 2. Who may configure: clients with `verdicts: true` (decided 2026-11-19)
 The same flag gates reading the configuration (`memory_config`), proposing (`memory_configure`) and the `onboarding` prompt (confirmed 2026-11-19). No new scope flag. A client that may record verdicts is already one the user trusts to carry approvals, and a client that may not would only reach configuration through a user who can use another client.
@@ -37,13 +37,13 @@ The same flag gates reading the configuration (`memory_config`), proposing (`mem
 *Alternative considered:* carrying proposals in an optional field of `memory_remember`; not chosen, by decision. The names are this design's choice and can change before the contract test is written.
 
 ### 4. A proposal is a list of operations, not a replacement file
-A change is a list of operations, each `{op: set | add | remove, path, value}`, where `path` addresses a config and a key, such as `scopes/clients/chatgpt/read_labels` or `labels/kids`, plus one `relabel` operation `{op: relabel, from, to, records}`. The proposal records the configuration revision it was made against.
+A change is a list of operations, each `{op: set | add | remove, key, value}`, where `key` addresses a config and a key path (named `key`, not `path`, because the contract keeps backend-like identifiers out), such as `scopes/clients/chatgpt/read_labels` or `scopes/labels/kids`, plus one `relabel` operation `{op: relabel, from, to, records}`. The proposal records the configuration revision it was made against.
 - **Why:** each operation can be validated on its own, stated in plain language in the review item, and checked against the current configuration at approval time.
-- **Revision:** the item's revision is `content_rev` over the operations and the base configuration revision, so any change to the targeted configuration between showing and approving makes the verdict stale.
+- **Revision:** the item's revision is `content_rev` over the operations and what each operation's target (its key, or for a relabel the label list) holds now, so a change to anything the proposal touches between showing and approving makes the verdict stale, while approving another proposal that touches other keys does not (changed 2026-12-11 after the end-to-end run, where a whole-configuration revision forced re-approval after every approval). Approval re-validates the whole configuration either way.
 - *Alternative:* whole-file replacement; rejected because the user would have to review a YAML diff and a concurrent hand edit would be silently overwritten (no silent merges).
 
 ### 5. Validation runs twice and goes through the rules engine
-New checks join the closed vocabulary in `core/rules.py`: `config_not_permitted`, `config_invalid`, `has_user_quote` (existing), `label_in_use`, `label_is_default`, `stale_revision` (added with `memory_verdict` by the write path) and `label_defined` (the read gate's check that a record's label exists). A proposal is validated when it is filed and again, against the configuration as it is then, when it is approved. Validation applies the operations to a copy and runs `records.config_problems` and the cross-config checks on the result, so a proposal can never leave the store unopenable.
+New checks join the closed vocabulary in `core/rules.py`: `config_not_permitted`, `config_invalid`, `has_user_quote` (existing), `label_in_use`, `label_is_default`, `stale_revision` (existing, from the write path) and `label_defined` (the read gate's check that a record's label exists). A proposal is validated when it is filed and again, against the configuration as it is then, when it is approved. Validation applies the operations to a copy and runs `records.config_problems` and the cross-config checks on the result, so a proposal can never leave the store unopenable.
 
 ### 6. Relabels supersede (decided 2026-11-19)
 Records are never rewritten in place, so approving a relabel writes, for each listed record, a new record with the same content and the new label that supersedes the old one (a new claim id for claims). A relabel request is one review item that lists every record it changes (decided 2026-11-19). Two consequences:
@@ -90,6 +90,20 @@ The onboarding prompt asks about it for each client, beside the client's restric
 - The template ships the explicit list and the onboarding marker.
 - Rollback: a deployment can delete the label list to return to the six built-in labels, as long as no record uses another label.
 
+## Decisions made at implementation
+
+- **The label list lives in `_system/scopes.md` (decided 2026-12-11).** A `labels:` block beside `clients:`, with each label's `name` and `description` and a `default`. Labels exist to be granted, so the list sits with the `read_labels` that name them: a typo in a client's `read_labels` is caught within one file, and a proposal that adds a label and grants it edits one config as one approval. The block is optional; without it the template's six labels apply, so existing stores need no new file. Alternatives: a new `_system/labels.md` (tidier as the list grows, but every label change touches two files and a missing fourth config needs special handling) and `policies.md` (tuning values, the calibration job's file). Operation paths address it as `scopes/labels/<name>`.
+- **One change, not split (decided 2026-12-11).** The task list stays at 15 tasks in one change and one PR.
+- **The contract additions are confirmed (2026-12-11):** `memory_config`, `memory_configure`, and `config_change` as one more value of `memory_review`'s `kinds`.
+- **Config notes are rewritten with ruamel.yaml (decided 2026-12-11).** An approved change rewrites only the fenced `yaml` block of `_system/<config>.md`, round-trip, so comments, key order and quoting survive and a one-line change is a one-line diff; hand-aligned spacing inside flow mappings is not kept. ruamel.yaml is a new dependency and runs locally.
+- **Configuration proposals take `approve`, `change`, `reject` and `skip` (2026-12-11).** `change` approves a revised list of operations given in the verdict's `change` field; `reject` closes the proposal (without it a proposal could only stay pending).
+- **Operations name their target with `key`, not `path` (2026-12-11),** because the contract test keeps backend-like identifiers out of tool inputs.
+- **Relabel moves claims only (2026-12-11).** Claims are superseded by relabelled copies; a pin, reference or other record still carrying the label is named in the refusal for the user to relabel in the notes app, since only claims have a supersession link. Superseded claims no longer count toward `label_in_use`.
+- **Configuration conflicts are compared leaf by leaf.** A hand edit to another key of the same config merges; the same key changed both ways is held and listed as a conflict, as for records.
+
+- **Onboarding ends by installing each client's instructions (2026-12-11, at the user's request).** The guide's last topic gives the user each client's generated account-level instructions to paste, listing `memory://instructions/<client>` with its revision, since a resource template is not listed by clients; it says to reinstall when a change affects that client. The server renders that resource from the live configuration (the index), so an approved change shows before the flush; the CLI still renders from the store. The index keeps each config's own key order, so generated text follows the order the user wrote.
+- **`memory_config` carries the onboarding guide** (2026-12-11), because agents in some clients cannot fetch MCP prompts.
+
 ## Open Questions
 
-- **Where the label list lives** (open, user's call): a `labels` block in `scopes.md`, in `policies.md`, or a new `_system/labels.md` config. The specs and tasks are written against "the deployment's label list" and hold for any of the three; task 2 settles it before code.
+- None.

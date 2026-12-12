@@ -27,12 +27,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from pv_memory.core import access, identity, recall, verdicts, writes
+from pv_memory.core import access, configuration, identity, onboarding, recall, verdicts, writes
 from pv_memory.core.contract import load_contract
-from pv_memory.core.instructions import for_vault
+from pv_memory.core.instructions import for_memory
 from pv_memory.core.recall import Memory, Refused
 from pv_memory.core.rules import Refusal, phase_not_enabled
-from pv_memory.core.sync import core_location, serving
+from pv_memory.core.sync import serving
 
 CONTRACT = load_contract("v1")
 _TOOLS = {t["name"]: t for t in CONTRACT["tools"]}
@@ -169,8 +169,8 @@ async def memory_review(kinds: list[str] | None = None, limit: int = 1, handle: 
 @mcp.resource("memory://instructions/{client}", mime_type="application/json",
               description="A client's generated account-level instructions with their revision, as the "
                           "`pv-memory instructions` CLI prints them.")
-def instructions(client: str) -> str:
-    result = for_vault(None, core_location(), client)
+async def instructions(client: str) -> str:  # async: runs on the loop's thread, which owns the index connection
+    result = for_memory(memory(), client)
     return json.dumps({"client": client, "rev": result.rev, "text": result.text, "chars": len(result.text),
                        "max_chars": result.max_chars, "fits": result.fits, "pins_included": result.pins_included,
                        "pins_dropped": result.pins_dropped, "pins_lapsed": result.pins_lapsed})
@@ -238,6 +238,28 @@ async def memory_verdict(id: str, rev: str, verdict: str, change: str | None = N
                          ctx: Context | None = None) -> dict[str, Any]:
     return _refusable(lambda: verdicts.verdict(memory(), client=_client(handle, ctx), item_id=id, rev=rev,
                                                verdict=verdict, change=change, note=note, handle=handle))
+
+
+@_tool("memory_config")
+async def memory_config(handle: str, ctx: Context | None = None) -> dict[str, Any]:
+    return _refusable(lambda: configuration.describe(memory(), _client(handle, ctx)))
+
+
+@_tool("memory_configure")
+async def memory_configure(handle: str, change: list[dict[str, Any]], user_quote: str,
+                           ctx: Context | None = None) -> dict[str, Any]:
+    return _refusable(lambda: configuration.propose(memory(), client=_client(handle, ctx), handle=handle,
+                                                    change=change, user_quote=user_quote))
+
+
+@mcp.prompt(name="onboarding", title="Set up memory",
+            description="A guided conversation that asks how you want to use memory and turns each answer into a "
+                        "configuration proposal you approve. Pass this client's name, as in memory_context.")
+async def onboarding_prompt(client: str, ctx: Context | None = None) -> str:
+    try:
+        return onboarding.prompt(memory(), _identify(ctx, client))
+    except Refused as e:
+        return f"{e.refusal.message} {e.refusal.instruction}"
 
 
 @mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)
