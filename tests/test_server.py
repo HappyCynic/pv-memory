@@ -105,6 +105,12 @@ def test_instructions__revision_and_surfaces__resource_matches_cli(served, capsy
     assert resource["fits"] and resource["client"] == "claude"
 
 
+def test_instructions__revision_and_surfaces__resource_served_after_tools(served):
+    """The resource is read on the server's own thread, after tools have opened the index there."""
+    call("memory_context", client="claude")
+    assert _resource("memory://instructions/claude")["client"] == "claude"
+
+
 def test_instructions__revision_and_surfaces__over_budget_fails_cli(served, capsys):
     from pv_memory.adapters.cli import main
 

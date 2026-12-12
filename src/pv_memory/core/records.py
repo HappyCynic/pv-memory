@@ -69,6 +69,35 @@ def config_problems(name: str, config: Mapping[str, Any]) -> list[tuple[str, str
     return found
 
 
+def config_key_problem(key: str) -> tuple[str, str] | None:
+    """(path, message) when a configuration key names a setting config.schema.json does not define, so a change to
+    it would be accepted and then never read. Free-form maps (clients, labels, domains) take any name."""
+    defs = _schema("config")["$defs"]
+    parts = [p for p in key.split("/") if p]
+    if not parts or parts[0] not in defs or parts[0] == "server":
+        return key or "(empty)", "not a configuration; the configurations are scopes, authorities, policies"
+    node: Any = defs[parts[0]]
+    for i, part in enumerate(parts[1:], start=1):
+        while isinstance(node, dict) and "$ref" in node:
+            node = defs[node["$ref"].rsplit("/", 1)[-1]]
+        if not isinstance(node, dict) or node.get("type") not in (None, "object"):
+            return None  # inside a value (a list or a scalar): left to schema validation
+        properties = node.get("properties") or {}
+        if part in properties:
+            node = properties[part]
+            continue
+        pattern = next((v for p, v in (node.get("patternProperties") or {}).items() if re.search(p, part)), None)
+        extra = node.get("additionalProperties")
+        if pattern is not None or isinstance(extra, dict):
+            node = pattern if pattern is not None else extra
+            continue
+        if extra is True or not properties:
+            return None
+        here = "/".join(parts[:i])
+        return "/".join(parts[: i + 1]), f"not a setting; {here} holds {', '.join(sorted(properties))}"
+    return None
+
+
 def missing_fields(record: Mapping[str, Any]) -> list[str]:
     """Required fields a known record type lacks. Unknown types (notes, READMEs, hubs) are not records."""
     definition = RECORD_DEFS.get(record_type_of(record) or "")

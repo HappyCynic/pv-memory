@@ -85,3 +85,23 @@ The user ran onboarding live against a fresh deployment of the template.
   `memory://instructions/<client>` with its current revision and says to reinstall when a change affects that client.
   The resource now renders from the live configuration, so an approved change shows before the flush
   (`test_onboarding__onboarding_prompt__account_instructions_listed`).
+
+## Second live run (2026-12-11, from template state)
+
+Onboarding ran start to finish as `claude-code`: three clients kept, ChatGPT read-only, the Claude app quarantined,
+approvals off for both, built-in memory set per client, `work` replaced by `pearson` with a relabel, read labels,
+domain owners, and a 3,000-token answer budget, each as an approved proposal. Findings:
+
+- **A change to a key nothing reads was accepted.** The agent set `authorities/email/...` instead of
+  `authorities/domains/email/...`; the config schema leaves its top-level objects open, so the proposal passed and the
+  approved values sat unread. The user had to approve a second proposal to remove them. Fixed: an operation whose key
+  the schema does not define is refused under `config_invalid`, naming the key and the settings defined there
+  (`test_configuration__propose_a_change__unknown_key_refused`). Free-form maps (clients, labels, domains) still take
+  any name. The schema itself is unchanged, so existing configs still load.
+- **The instructions resource failed** with SQLite's "objects created in a thread can only be used in that same
+  thread": the SDK runs a synchronous resource in a worker thread, but the index connection belongs to the loop's
+  thread, where the async tools opened it. The agent fell back to the CLI, which reads the store and so showed
+  instructions from before the committer's next batch. Fixed: the resource is async like the tools
+  (`test_instructions__revision_and_surfaces__resource_served_after_tools`, which fails against the old handler).
+- Not a bug: approvals say changes reach the store "within about 5 minutes". The flusher runs every 15 seconds but
+  commits in batches on `committer.interval_minutes`; the server reads the approved change at once.

@@ -169,7 +169,7 @@ async def memory_review(kinds: list[str] | None = None, limit: int = 1, handle: 
 @mcp.resource("memory://instructions/{client}", mime_type="application/json",
               description="A client's generated account-level instructions with their revision, as the "
                           "`pv-memory instructions` CLI prints them.")
-def instructions(client: str) -> str:
+async def instructions(client: str) -> str:  # async: runs on the loop's thread, which owns the index connection
     result = for_memory(memory(), client)
     return json.dumps({"client": client, "rev": result.rev, "text": result.text, "chars": len(result.text),
                        "max_chars": result.max_chars, "fits": result.fits, "pins_included": result.pins_included,

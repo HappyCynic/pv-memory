@@ -32,6 +32,11 @@ WHEN a client whose scope has `verdicts: true` calls `memory_configure` with a c
 - **THEN** it is refused with rule `config_invalid`, naming the client's `read_labels` path and the undefined label, and nothing is filed
 - Proof: `test_configuration__propose_a_change__invalid_change_refused`
 
+#### Scenario: Unknown key refused
+- **WHEN** an operation's key names a setting the config schema does not define, such as `authorities/email` instead of `authorities/domains/email`
+- **THEN** the proposal is refused under `config_invalid`, naming the key and listing the settings defined at that level, and nothing is filed
+- Proof: `test_configuration__propose_a_change__unknown_key_refused`
+
 #### Scenario: Missing quote refused
 - **WHEN** a proposal carries no `user_quote`
 - **THEN** it is refused with rule `has_user_quote`, and nothing is filed

@@ -228,6 +228,9 @@ def check(memory: Memory, client: str, operations: Sequence[Mapping[str, Any]], 
             problems += [(f"{name}/{p}", m) for p, m in records.config_problems(name, after[name])]
     except OperationError as e:
         after, problems = current.configs, [(e.path, str(e).split(": ", 1)[-1])]
+    unknown = [bad for op in operations if op.get("op") != "relabel"
+               and (bad := records.config_key_problem(str(op.get("key") or "")))]
+    problems = unknown + problems  # an unknown key is the first thing to fix
     before_labels, after_labels = label_list.from_scopes(scopes), label_list.from_scopes(after["scopes"])
     in_use = _labels_in_use(memory)
     relabels: dict[str, list[str]] = {}

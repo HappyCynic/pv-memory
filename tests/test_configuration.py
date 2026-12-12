@@ -97,6 +97,14 @@ def test_configuration__propose_a_change__invalid_change_refused(dep):
     assert "'legal'" in refused["message"] and dep.wal.proposals() == []
 
 
+def test_configuration__propose_a_change__unknown_key_refused(dep):
+    refused = dep.propose([{"op": "set", "key": "authorities/email/master", "value": "pim-server"}])
+    assert refused["rule"] == "config_invalid" and "authorities/email" in refused["message"]
+    assert "domains" in refused["message"] and dep.wal.proposals() == []
+    ok = dep.propose([{"op": "set", "key": "authorities/domains/email/master", "value": "mail-app"}])
+    assert "id" in ok
+
+
 def test_configuration__propose_a_change__missing_quote_refused(dep):
     assert dep.propose(quote="")["rule"] == "has_user_quote" and dep.wal.proposals() == []
 
