@@ -78,3 +78,10 @@ The user ran onboarding live against a fresh deployment of the template.
   request: a client's scope may set `default_label`, which its unlabelled writes take; it must be one of the client's
   read labels (`test_records__client_default_label__*`). The onboarding prompt shows it and asks about it under
   "who may read what".
+- **Onboarding never told the user to install each client's account-level instructions,** although they are generated
+  from that client's scope, labels and pins and change whenever onboarding changes them. The session also reported
+  "no resources", because clients do not list resource templates such as `memory://instructions/{client}`. Fixed at the
+  user's request: the last topic installs each client's instructions, and the guide lists each client's
+  `memory://instructions/<client>` with its current revision and says to reinstall when a change affects that client.
+  The resource now renders from the live configuration, so an approved change shows before the flush
+  (`test_onboarding__onboarding_prompt__account_instructions_listed`).
