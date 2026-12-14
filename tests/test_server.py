@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The MCP server: settings, the handle rule and results passed through from core, called in process."""
 import asyncio
 import json

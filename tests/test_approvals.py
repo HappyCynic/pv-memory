@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 from pv_memory.core.approvals import ApprovalState, approval_state, content_rev, verdict_allowed
 
 TEXT = "Never book flights with overnight layovers"

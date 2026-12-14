@@ -3,6 +3,10 @@ name = "pv-memory"
 version = "0.1.0"
 description = "A memory system for LLM agents that forgets well: pluggable notes-app storage, starting with Obsidian, behind one MCP server."
 requires-python = ">=3.12"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Happy Cynic Software LLC", email = "pv-memory@happycynic.com" }]
 dependencies = [
   "mcp>=2",
   "pydantic>=2",
@@ -13,6 +17,9 @@ dependencies = [
   "cryptography>=44",
   "ruamel-yaml>=0.19.1",
 ]
+
+[project.urls]
+Repository = "https://github.com/HappyCynic/pv-memory"
 
 [project.scripts]
 pv-memory = "pv_memory.adapters.cli:main"

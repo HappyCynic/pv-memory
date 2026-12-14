@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Storage: reading the server config file (config/pv-memory.yaml). It is YAML, so it is parsed here, not in core;
 core validates what comes back (core/access.py)."""
 from __future__ import annotations

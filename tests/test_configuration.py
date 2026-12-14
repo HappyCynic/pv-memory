@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Configuration through proposals (add-onboarding): read, propose, approve, apply live, and labels as data."""
 import json
 import re

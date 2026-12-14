@@ -1,4 +1,9 @@
-# Build-time checks: tests (including conformance and architecture tests), lint, types and OpenSpec validation.
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# Build-time checks: tests (including conformance, architecture and repo-policy tests), lint,
+# types and OpenSpec validation. Actions are pinned to commit SHAs (version in the comment);
+# Dependabot keeps them current.
 name: CI
 
 on:
@@ -18,8 +23,8 @@ jobs:
     name: Tests, lint and types
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
           enable-cache: true
@@ -32,8 +37,8 @@ jobs:
     name: OpenSpec validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
       - run: npm install -g @fission-ai/openspec@1.17.0

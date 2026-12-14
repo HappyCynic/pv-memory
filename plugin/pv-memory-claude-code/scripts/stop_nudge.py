@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
 """Stop hook: nudge a memory write when the user said something durable and nothing was recorded.
 
 Reads the hook input on stdin. Blocks the stop once, with a reason Claude sees, only when

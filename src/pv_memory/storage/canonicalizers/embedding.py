@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """An embedding canonicalizer: nearest candidate by cosine similarity, through the fastembed extra (ADR-019 candidate).
 
 Subjects are compared with entity ids read as words (jane-doe as "jane doe"), predicates with predicate keys read as

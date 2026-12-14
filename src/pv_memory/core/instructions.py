@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Account-level client instructions, generated from configuration and memory.
 
 Nothing deployment-specific ships in the repo: the client's scope decides the variant, the

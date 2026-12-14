@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Client identity and scopes (ADR-001, ADR-020): a client names itself, its bearer token must allow that name, and
 the server enforces every client's write scope alike."""
 import asyncio

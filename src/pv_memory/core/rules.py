@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The one rules engine, adapted from kanbanr's readiness engine.
 
 Every gate asks the same question: what does this item lack against a list of checks?

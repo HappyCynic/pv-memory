@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Store watcher: every 2 minutes, bring each store up to date, log how late changes arrived, and index them.
 Calls core."""
 from __future__ import annotations

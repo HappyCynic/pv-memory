@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Access: bearer tokens from the server config file, each allowing a set of client names (ADR-020).
 
 The server config file (config/pv-memory.yaml, or the path in PV_MEMORY_CONFIG) is per deployment and outside every

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Client instructions are generated from configuration and memory, never shipped as fixed text."""
 from pathlib import Path
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The deployment quick start stays in step with the settings the code reads (add-onboarding)."""
 import re
 from pathlib import Path

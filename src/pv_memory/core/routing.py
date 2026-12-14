@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Routing: where an item that went through the write gate goes (design: Write path, routing table).
 
 Routing reads the gate's decision and adds no checks of its own: every block is a refusal naming its check

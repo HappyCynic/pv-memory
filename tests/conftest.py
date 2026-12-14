@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared fixtures: a disposable copy of the mem-core template and synthetic claims."""
 import shutil
 from pathlib import Path

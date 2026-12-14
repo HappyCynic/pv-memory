@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Sensitivity labels as deployment data (add-onboarding): the `labels` block of the scopes config.
 
 Each label has a name and a description the onboarding conversation shows the user; `default_label` is the label an

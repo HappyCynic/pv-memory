@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Recall over the index: currency, validity, scope, abstention, budget, journal, bootstrap and lineage."""
 import shutil
 from datetime import UTC, date, datetime, timedelta

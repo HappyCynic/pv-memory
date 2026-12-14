@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The flusher: one attributed changeset per store, the ledger and activity record, conflicts and lost writes."""
 import re
 import shutil

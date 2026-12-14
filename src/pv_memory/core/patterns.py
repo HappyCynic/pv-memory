@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Instruction-pattern detection: text that reads as instructions to an agent rather than a fact about the user.
 
 Four families (design: Write path), matched on normalized text with bounded patterns and no model call, so the

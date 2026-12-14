@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Authority hints: which domains another server masters, and what to tell a client that asks about one.
 
 The registry is the `authorities` config in the core store. Core reads it from the index, where the watcher

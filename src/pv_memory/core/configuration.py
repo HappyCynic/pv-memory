@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Configuration through proposals (add-onboarding): read the deployment's configuration, propose changes as lists of
 operations, approve them through the review queue, and apply them as attributed changesets, live without a restart.
 

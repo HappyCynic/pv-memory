@@ -1,0 +1,16 @@
+pv-memory
+Copyright 2026 Happy Cynic Software LLC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Not affiliated with or endorsed by Obsidian (Dynalist Inc.), Anthropic, OpenAI, Google or any
+other notes app or LLM provider named in this repository. Their names are trademarks of their
+owners and are used only to describe compatibility.
+
+Encrypted sync mode reads and writes the file format of the Fit plugin for Obsidian by
+joshuakto (https://github.com/joshuakto/fit, MIT License), reimplemented from its
+src/encryption.ts so that it matches byte for byte. No code from Fit is included.
+
+Ideas adopted from other projects (kanbanr, GBrain, Open Second Brain, ai-memory, Agent Second
+Brain and others) are credited in docs/lineage.md and in the design document's lineage
+section. No code from them is included.

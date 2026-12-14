@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Obsidian codec: canonical records to and from Markdown with flat YAML frontmatter.
 
 The only place Obsidian's native format is parsed. Core sees canonical fields and record ids.

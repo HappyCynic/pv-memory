@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Conflicts: three-way, field-by-field comparison at flush time, the same on every backend (design: Write path).
 
 pv-memory only creates records or edits machine-owned fields. Each pending field edit keeps the record it was made

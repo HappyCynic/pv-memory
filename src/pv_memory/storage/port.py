@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The storage port: the only surface core uses to reach a notes app.
 
 Phase 0 shipped the read half; Phase 1 adds single-record reads and the change feed; Phase 2 adds the write half,

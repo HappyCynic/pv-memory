@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate the canonicalization evaluation set for ADR-019 (add-memory-write-path task 5.2).
 
 A synthetic store's entities and predicate vocabulary, and incoming claims whose subject and predicate a

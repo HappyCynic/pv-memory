@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """CLI front end. Thin: every rule lives in core."""
 from __future__ import annotations
 

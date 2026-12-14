@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Storage: the system store (mem-system), a local Git repo in every sync mode, whatever the core backend.
 
 It holds server-side state that must survive a rebuild but is not memory content: the changeset ledger

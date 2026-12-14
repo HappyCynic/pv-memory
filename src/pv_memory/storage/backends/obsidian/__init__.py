@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """obsidian backend: the reference implementation of the storage port.
 
 Records are Markdown files with flat YAML frontmatter in an Obsidian vault folder. In files mode an
