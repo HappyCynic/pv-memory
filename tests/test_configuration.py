@@ -283,7 +283,7 @@ def test_recall__review_queue__configuration_proposals_after_pin_requests(dep):
         "user_quote": "Pin this"}], handle="ctx-claude", now=NOW)
     dep.propose()
     kinds = [i["kind"] for i in recall.review(dep.memory, client="claude", limit=10)["items"]]
-    assert kinds == ["pin_request", "config_change", "skill_proposal"]
+    assert kinds == ["pin_request", "config_change"]
 
 
 def test_configuration__shipped__copy_of_template_unchanged(tmp_path):

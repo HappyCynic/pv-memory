@@ -328,7 +328,7 @@ def test_recall__context_bootstrap__handle_returned(vault):
     assert {"pinned", "hot_claims", "handoffs", "authority", "pending_review", "handle"} <= set(ctx)
     assert [p["id"] for p in ctx["pinned"]] == ["pin-01JB00000001"]
     assert [c["id"] for c in ctx["hot_claims"]] == [NEW_ID]
-    assert ctx["handoffs"] == [] and ctx["pending_review"] == 2  # the quarantine item and the template's proposed skill
+    assert ctx["handoffs"] == [] and ctx["pending_review"] == 1  # the quarantine item
     assert {"domain": "pantry", "server": "inventory-server", "read_tools": ["stock_list"]} in ctx["authority"]
     assert recall.by_client(memory, ctx["handle"]) == "claude"
     with pytest.raises(Refused):

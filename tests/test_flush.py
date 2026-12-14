@@ -482,11 +482,11 @@ def test_conflicts__conflict_review__conflict_verdicts_are_the_contracts(dep):
 
 
 def test_recall__context_bootstrap__pending_review_counts_every_kind(dep):
-    """memory_context's pending_review counts what memory_review lists: here the template's proposed skill, a pin
-    request and a held inference (found in the end-to-end run, 2026-12-08)."""
+    """memory_context's pending_review counts what memory_review lists: here a pin
+    request and a held inference (found in the end-to-end run, 2026-12-08); the template ships nothing pending."""
     before = recall.context(dep.memory, client="claude", now=NOW).to_dict()["pending_review"]
-    assert before == len(_review(dep)) == 1  # the template's grocery-logging skill proposal
+    assert before == len(_review(dep)) == 0
     dep.remember(claim(statement="Never book me on red-eye flights", pin_request=True, user_quote="Pin this"))
     dep.remember(claim("tea", predicate="likes", statement="Jane likes tea", source_kind="client_inferred",
                        user_quote=None, override_reason="She ordered tea"), ref="r2")
-    assert recall.context(dep.memory, client="claude", now=NOW).to_dict()["pending_review"] == 3
+    assert recall.context(dep.memory, client="claude", now=NOW).to_dict()["pending_review"] == 2

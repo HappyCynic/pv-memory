@@ -144,11 +144,18 @@ def test_storage_port__apply_a_changeset__stale_base_reported(vault, write_claim
 
 
 def test_storage_port__apply_a_changeset__round_trip(tmp_path):
+    import shutil
+
+    from conftest import write_skill
+
     from pv_memory.storage.backends.obsidian.codec import decode, encode
     from pv_memory.storage.port import record_type_of
 
+    core = tmp_path / "mem-core"
+    shutil.copytree("vault-templates/mem-core", core)
+    write_skill(core)  # the templates ship no skill, so add one to cover procedural records
     count, seen = 0, set()
-    for template in ("vault-templates/mem-core", "vault-templates/mem-episodes", "vault-templates/mem-system"):
+    for template in (core, "vault-templates/mem-episodes", "vault-templates/mem-system"):
         for entry in open_store(None, template).entries():
             if entry.record is None or record_type_of(entry.record) in (None, "system-config"):
                 continue
@@ -157,7 +164,7 @@ def test_storage_port__apply_a_changeset__round_trip(tmp_path):
     for record in (_new_claim("A"), {**_new_claim("B"), "body": "Notes the user wrote.\n"}):
         assert decode(encode(record)) == ({**record, "body": ""} if "body" not in record else record)
         count += 1
-    assert "grocery-logging" in seen and count == 2
+    assert "trip-packing" in seen and count == 2
 
 
 def test_storage_port__body_text_untouched__user_field_edit_refused(vault):

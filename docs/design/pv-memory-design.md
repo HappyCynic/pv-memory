@@ -352,8 +352,8 @@ Records separate meaning from format. The canonical record is a flat set of type
 
 ```yaml
 ---
-name: grocery-logging
-description: How to record groceries and pantry changes. Use when the user mentions buying, using up or running out of food.
+name: trip-packing
+description: How to suggest a packing list for the user's trips. Use when a trip is booked or the user asks what to pack.
 metadata:
   pv_type: procedural
   version: 1.2.0
@@ -361,7 +361,7 @@ metadata:
   approved_at: 2026-10-15
   approved_rev: 3b7e0a91      # lapses when SKILL.md changes
 ---
-Always send stock changes to the pantry master named in the authority registry. Never store quantities in memory.
+Read the trip's dates and destination from the travel master named in the authority registry before suggesting a list.
 ```
 
 **Semantic claim**, in canonical form:

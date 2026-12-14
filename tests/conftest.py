@@ -165,6 +165,19 @@ def note_text(fields: dict, body: str = "") -> str:
     return "---\n" + "\n".join(f"{k}: {v}" for k, v in fields.items() if v is not None) + "\n---\n" + body
 
 
+def write_skill(root: Path, name: str = "trip-packing", status: str = "proposed", **metadata: str) -> Path:
+    """A synthetic procedural record (Agent Skills format) in a vault copy; the templates ship none."""
+    path = root / "20-procedural" / name / "SKILL.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    extra = "".join(f"\n  {k}: {v}" for k, v in metadata.items())
+    path.write_text(
+        f"---\nname: {name}\ndescription: How to pack for Jane Doe's trips. Use when a trip is booked.\n"
+        f"metadata:\n  pv_type: procedural\n  version: 0.1.0\n  status: {status}{extra}\n---\n"
+        "# Trip packing\n\n1. Check the trip's dates and destination before suggesting a list.\n",
+        encoding="utf-8")
+    return path
+
+
 def memory_for(root: Path, episodes: Path | None = None):
     """Core's view of a files-mode vault: indexed in memory, with a fresh journal."""
     from pv_memory.core import indexing
