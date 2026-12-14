@@ -3,6 +3,7 @@
 A memory system for LLM agents that forgets well. A notes app the user owns is the system of record, behind a pluggable storage port; Obsidian vaults are the first backend, synced by an outside service, through Git, or through Git encrypted in the Fit plugin's format, and Notion, Joplin, Logseq, OneNote, Anytype and AppFlowy are candidates. One MCP server exposes memory to Claude, ChatGPT, Gemini, Muse, Claude Code and other clients, and any existing MCP servers stay authoritative for their own domains. pv-memory is a community project: it ships a Docker image for any host, and each deployment keeps its own infrastructure in its own repo.
 
 - **Deploy:** [`docs/quick-start.md`](docs/quick-start.md), then configure memory by conversation through the `onboarding` prompt
+- **Connect clients:** [`docs/clients.md`](docs/clients.md) (Claude, Claude Code and the Claude Code plugin)
 - **Design:** [`docs/design/pv-memory-design.md`](docs/design/pv-memory-design.md)
 - **Runbook:** [`SPEC.md`](SPEC.md), five phases with measurable gates
 - **Working agreement for Claude Code:** [`CLAUDE.md`](CLAUDE.md)

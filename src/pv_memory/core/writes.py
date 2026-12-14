@@ -103,12 +103,29 @@ def _context(memory: Memory, claim: Mapping[str, Any], scope: Mapping[str, Any])
         "pattern_families": [h.family for h in patterns.detect(text)],
         "attachments": list(claim.get("attachments") or ()),
         "known_attachments": _known_attachments(memory, list(claim.get("attachments") or ())),
+        "inbox_quote_found": source == "user_inbox" and _in_pending_note(memory, claim.get("user_quote"), scope),
     }
+
+
+def _in_pending_note(memory: Memory, quote: Any, scope: Mapping[str, Any]) -> bool:
+    """Whether a quote, trimmed, is in an inbox note not yet settled that the writer's read labels include."""
+    words = str(quote or "").strip()
+    if not words:
+        return False
+    labels, readable = memory.labels(), set(scope.get("read_labels") or ())
+    return any(row.item.record_type == "inbox_note" and row.item.record.get("ingested") is not True
+               and labels.of(row.item.record) in readable and words in str(row.item.record.get("body") or "")
+               for row in memory.index.rows(memory.store))
 
 
 def _refusal(routed: Routed, client: str, scope: Mapping[str, Any], ctx: Mapping[str, Any]) -> Refusal:
     check, reason = routed.check, routed.reason
     may_write = tuple(scope.get("may_write") or ())
+    if check is Check.INBOX_QUOTE_FOUND:
+        return Refusal(rule=check.value, message="A user_inbox item must quote the user's own words from a pending "
+                       "inbox note this client can read; this quote is in none.", allowed=("memory_review",),
+                       instruction="Call memory_review with kinds [\"inbox\"] and quote the note's own words "
+                       "exactly. Do not label your own inferences as inbox content.")
     if check is Check.SCOPE_ALLOWS and reason == "read-only":
         return Refusal(rule=check.value, message=f"{client} is read-only here: its scope's write mode is none.",
                        allowed=("memory_recall", "memory_search", "memory_context"),

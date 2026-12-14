@@ -116,7 +116,7 @@ The d values are starting points, not findings. The monthly calibration job refi
 
 Approvals on pinned items and procedural skills are pinned to content, an idea adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/using/with-claude.md). Each stores `approved_rev`, the hash of the text the user approved, and any edit by a client, the sleep cycle or the user lapses it. Reverting to the approved text restores the approval, because approvals follow content, not edit history. The hash covers the canonical record, not the backend's bytes, so an approval survives on every backend and a backend's reformatting does not lapse it.
 
-Episodes carry one of four retention classes: ephemeral (30 days), standard (365 days), evidence (kept while any live claim cites it) and legal hold. Notes the user writes in the inbox collection become semantic claims with first-party trust. Files the user drops in the inbox become attachments. The inbox is also the fallback path for clients that cannot write.
+Episodes carry one of four retention classes: ephemeral (30 days), standard (365 days), evidence (kept while any live claim cites it) and legal hold. Notes the user writes in the inbox collection become semantic claims with first-party trust through review: each note not yet ingested is a pending `inbox` item, a client whose scope may write and record verdicts records its facts with `memory_remember` (`source_kind: user_inbox`, refused by `inbox_quote_found` unless the quote is in a pending note), and the user's verdict marks the note `ingested`. No model runs on the server for this. Files the user drops in the inbox become attachments. The inbox is also the fallback path for clients that cannot write.
 
 ```mermaid
 flowchart LR
@@ -1009,7 +1009,7 @@ A deployment is configured by conversation, not by editing files: the generated 
 | [Gemini](https://support.google.com/gemini/answer/13695044?hl=en) | Connected Apps → Custom apps, added on the web, OAuth required | Tool calls inside Spark tasks | Works on mobile after web setup | Personal account, US, English and Keep Activity on |
 | [Muse](https://parallel.ai/articles/meta-muse-custom-integrations.md) | Custom connector that Muse builds from the server details | Per the user's approval settings | Web, iOS, Android, desktop, WhatsApp | Meta does not review custom connectors |
 
-Plans change, so test writes from each client before relying on them. File uploads work only from clients that implement the file-uploads extension; the others use the inbox.
+Plans change, so test writes from each client before relying on them. File uploads work only from clients that implement the file-uploads extension; the others use the inbox. How to connect each client (address, bearer token, client name, generated instructions) is in `docs/clients.md`; Claude, whose custom connectors send a fixed `Authorization: Bearer` header, is covered first. Gemini's custom apps require OAuth, which pv-memory does not do (ADR-020), so Gemini connects through an OAuth-capable gateway that sends one of the deployment's tokens.
 
 Two systems of record drift apart, so personal facts stay out of each client's built-in memory. Built-in memory can still hold style and format preferences; in Claude, the Generate memory from chats setting controls it.
 

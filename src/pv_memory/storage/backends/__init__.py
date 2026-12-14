@@ -40,5 +40,10 @@ def open_store(kind: str | None, location: str | Path) -> Store:
         if sync not in SYNC_MODES:
             raise UnknownBackend(kind, f"unknown obsidian sync mode {sync!r} in PV_MEMORY_OBSIDIAN_SYNC; "
                                        f"available: {', '.join(SYNC_MODES)}")
-        return ObsidianStore(Path(location), sync, _encryption_password(kind) if sync == "encrypted" else None)
+        dashboards = os.environ.get("PV_MEMORY_OBSIDIAN_DASHBOARDS", "").strip()
+        if dashboards not in ("", "install"):
+            raise UnknownBackend(kind, f"unknown PV_MEMORY_OBSIDIAN_DASHBOARDS value {dashboards!r}; use install, "
+                                       "or leave it unset to install none")
+        return ObsidianStore(Path(location), sync, _encryption_password(kind) if sync == "encrypted" else None,
+                             dashboards=dashboards == "install")
     raise UnknownBackend(kind)

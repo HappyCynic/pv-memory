@@ -724,6 +724,36 @@
         }
       },
       "additionalProperties": true
+    },
+    "inbox_note": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "description": "A note the user wrote in the core store's inbox, in their own words. pv-memory sets only `ingested`, after the user settles the note in review; its text and label stay the user's.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^inb-[0-9a-f]{16}$",
+          "description": "Derived from the note's location in the store; it changes if the note is moved."
+        },
+        "type": {
+          "const": "inbox_note"
+        },
+        "ingested": {
+          "type": "boolean",
+          "description": "True once the user approved or rejected the note in review."
+        },
+        "sensitivity": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list; the deployment's default label when absent."
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        }
+      }
     }
   }
 }

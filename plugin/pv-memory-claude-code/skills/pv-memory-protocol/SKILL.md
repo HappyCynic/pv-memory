@@ -26,11 +26,12 @@ pv-memory holds the user's durable personal context in a notes app the user owns
 ## Reviews
 
 9. When the user says "let's review memory", call `memory_review` and ask one question per item: approve, change it, or skip. Record the answer with `memory_verdict`, passing the `rev` you showed. Never infer a verdict.
+10. Inbox notes (kind `inbox`) are things the user wrote down, including "Memory candidates" blocks pasted from read-only clients. For each one, record its durable facts with `memory_remember`, `source_kind: user_inbox`, quoting the note's own words in `user_quote`; then ask the user to approve (recorded as shown), reject (nothing worth keeping) or skip, and record that with `memory_verdict`. Only quote the note: an inference is not inbox content.
 
 ## Refusals
 
-10. If pv-memory refuses a call, tell the user the rule it named and what is allowed instead. Do not retry through other tools or rephrase to get around it.
+11. If pv-memory refuses a call, tell the user the rule it named and what is allowed instead. Do not retry through other tools or rephrase to get around it.
 
 ## Built-in memory
 
-11. Keep personal facts out of the client's built-in memory; pv-memory is the single record.
+12. Keep personal facts out of the client's built-in memory; pv-memory is the single record.

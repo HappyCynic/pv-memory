@@ -516,11 +516,12 @@ NOT_FOUND = "No record with this id is available to this client. It may not exis
 VERDICTS = {"conflict": ("approve", "reject", "change", "skip"), "quarantine": ("approve", "reject", "skip"),
             "override": ("ratify", "reject", "skip"), "pin_request": ("approve", "change", "reject", "skip"),
             "skill_proposal": ("approve", "change", "skip"), "feedback": ("approve", "change", "skip"),
-            "config_change": ("approve", "change", "reject", "skip")}
+            "config_change": ("approve", "change", "reject", "skip"), "inbox": ("approve", "reject", "skip")}
 # A journal event that settles a record's wrong or contradicted signal: the user reviewed it.
 REVIEWED = "reviewed"
 # The review queue's order (recall spec: Review queue).
-REVIEW_ORDER = ("conflict", "quarantine", "override", "pin_request", "config_change", "feedback", "skill_proposal")
+REVIEW_ORDER = ("conflict", "quarantine", "override", "pin_request", "config_change", "inbox", "feedback",
+                "skill_proposal")
 
 
 def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] = (),
@@ -596,8 +597,8 @@ def _pending_kind(record: Mapping[str, Any], kind: MemoryType | None) -> tuple[s
 
 def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, limit: int = 1) -> dict[str, Any]:
     """Pending items for the user to settle, within the client's read labels, in REVIEW_ORDER: conflicts,
-    quarantine items soonest to expire, inferences held for ratification, pin requests, records marked wrong or
-    contradicted, and proposed skills by name. Each carries the revision a verdict must quote and the verdicts the
+    quarantine items soonest to expire, inferences held for ratification, pin requests, configuration proposals,
+    inbox notes not yet ingested, records marked wrong or contradicted, and proposed skills by name. Each carries the revision a verdict must quote and the verdicts the
     client's scope allows."""
     labels = memory.read_labels(client)
     deployment = memory.labels()
@@ -637,6 +638,15 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
                     "verdicts": list(VERDICTS["config_change"]) if may_judge else []}
             pending.append((REVIEW_ORDER.index("config_change"), str(proposal["id"]), proposal["id"],
                             {k: v for k, v in item.items() if v not in (None, "")}))
+    if "inbox" in wanted:
+        for rid, row in _Snapshot(memory).rows.items():
+            note = row.item.record
+            if row.item.record_type != "inbox_note" or note.get("ingested") is True or rid in memory.suppressed \
+                    or deployment.of(note) not in labels:
+                continue
+            item = {"id": rid, "kind": "inbox", "statement": str(note.get("body") or "").strip(),
+                    "rev": row.item.revision, "verdicts": list(VERDICTS["inbox"]) if may_judge else []}
+            pending.append((REVIEW_ORDER.index("inbox"), rid, rid, item))
     if "feedback" in wanted:
         rows = _Snapshot(memory).rows
         latest = memory.journal.latest(memory.store, (*USE_KINDS, *DISTRUST_KINDS, REVIEWED))

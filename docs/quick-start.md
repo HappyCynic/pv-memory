@@ -38,6 +38,7 @@ Copy `.env.example` to `.env` at the repo root (it is git-ignored) and set what 
 | `PV_MEMORY_BACKEND` | Storage backend | `obsidian` |
 | `PV_MEMORY_OBSIDIAN_SYNC` | `files`, `git` or `encrypted` | `files` |
 | `PV_MEMORY_OBSIDIAN_ENCRYPTION_PASSWORD_FILE` | Encrypted mode: the password file | unset |
+| `PV_MEMORY_OBSIDIAN_DASHBOARDS` | `install` has the flusher add the four Obsidian Bases dashboards missing from `_system/dashboards/`; it never replaces one already there | unset (none installed) |
 | `PV_MEMORY_CONFIG` | The server config file with the bearer tokens | `config/pv-memory.yaml` (`/app/config/pv-memory.yaml` in the image) |
 | `PV_MEMORY_HOST`, `PV_MEMORY_PORT` | Where the server listens inside the container | `0.0.0.0`, `8080` |
 | `PV_MEMORY_BIND` | The host address the example compose file publishes the port on | `127.0.0.1` (loopback only) |
@@ -72,4 +73,4 @@ Use a client whose scope may record your approvals (`claude` or `claude-code` in
 
 ## 7. Configure memory by conversation
 
-In that client, start the `onboarding` prompt (or ask the agent to call `memory_context`; while the configuration is still the template's, it reports `onboarding: "pending"`). The agent asks one topic at a time how you want to use memory, turns each answer into a proposal, and asks you to approve it in `memory_review`. Nothing changes until you approve it. The last topic installs each client's account-level instructions: the agent gives you the text from `memory://instructions/<client>` to paste into that client's account, project or custom instructions, and does so again whenever a later change affects that client. From now on, configuration continues there.
+In that client, start the `onboarding` prompt (or ask the agent to call `memory_context`; while the configuration is still the template's, it reports `onboarding: "pending"`). The agent asks one topic at a time how you want to use memory, turns each answer into a proposal, and asks you to approve it in `memory_review`. Nothing changes until you approve it. The last topic installs each client's account-level instructions: the agent gives you the text from `memory://instructions/<client>` to paste into that client's account, project or custom instructions, and does so again whenever a later change affects that client. From now on, configuration continues there. To connect your other clients, see [clients.md](clients.md).

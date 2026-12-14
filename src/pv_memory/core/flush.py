@@ -62,6 +62,7 @@ class StoreResult:
 @dataclass
 class Flushed:
     stores: list[StoreResult]
+    views: list[str] = field(default_factory=list)  # dashboards installed in the core store by this flush
 
     def committed(self) -> list[str]:
         return [op for s in self.stores for op in s.committed]
@@ -280,9 +281,33 @@ def flush(*, wal: Wal, stores: Mapping[str, Store], index: Index, journal: Journ
             continue
         results.append(flush_store(name, store, ops, wal=wal, index=index, system=system, core_store=core_store,
                                    now=now))
+    views = install_views(stores, core_store=core_store, system=system, now=now)
     if drain_journal(journal, system):
         system.commit("pv-memory: access journal")
-    return Flushed(results)
+    return Flushed(results, views)
+
+
+VIEW_TRAILERS = (("Refs", "dashboards"), ("Client", "pv-memory"), ("Scope", "system"))
+
+
+def install_views(stores: Mapping[str, Store], *, core_store: str, system: SystemStore, now: datetime) -> list[str]:
+    """Install the dashboards the core store lacks, when its deployment opted in: one attributed changeset of their
+    own, recorded in the ledger. A dashboard the store already holds is never replaced."""
+    store = stores.get(core_store)
+    if store is None or not store.missing_views():
+        return []
+    store.fetch()
+    trailers = (*VIEW_TRAILERS, ("On-Behalf-Of", on_behalf_of()))
+    applied = store.apply(Changeset(message="pv-memory: install dashboards", trailers=trailers, views=True))
+    names = sorted(key.removeprefix("view:") for key in applied.revisions if key.startswith("view:"))
+    if names:
+        system.ensure()
+        system.append(f"ledger/{now.strftime('%Y-%m')}.jsonl", [{
+            "at": now.isoformat(), "store": core_store, "commit": applied.commit, "op_ids": [], "refs": ["dashboards"],
+            "clients": ["pv-memory"], "scopes": ["system"], "on_behalf_of": on_behalf_of(), "views": names}])
+        system.commit("pv-memory: install dashboards", trailers)
+        log.info("installed dashboards in %s: %s", core_store, ", ".join(names))
+    return names
 
 
 def run_if_due(memory: recall.Memory, stores: Mapping[str, Store], system: SystemStore,
@@ -292,6 +317,7 @@ def run_if_due(memory: recall.Memory, stores: Mapping[str, Store], system: Syste
     now = now or datetime.now(UTC)
     wal = memory.wal
     if wal is None or not due(wal, memory.config("policies"), now.timestamp()):
+        install_views(stores, core_store=memory.store, system=system, now=now)  # an idle deployment gets them too
         return None
     policies = memory.config("policies")
     ttl = float((((policies.get("types") or {}).get("working") or {}).get("ttl_hours")) or 72)
@@ -299,4 +325,4 @@ def run_if_due(memory: recall.Memory, stores: Mapping[str, Store], system: Syste
                  core_store=memory.store, now=now, checkpoint_ttl_hours=ttl)
 
 
-__all__ = ["Flushed", "due", "flush", "run_if_due", "thresholds"]
+__all__ = ["Flushed", "due", "flush", "install_views", "run_if_due", "thresholds"]

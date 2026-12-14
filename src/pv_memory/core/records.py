@@ -33,6 +33,7 @@ RECORD_DEFS = {
     "procedural": "procedural",
     "attachment": "attachment",
     "episode-log": "episode_file",
+    "inbox_note": "inbox_note",
 }
 
 

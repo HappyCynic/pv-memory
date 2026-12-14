@@ -571,7 +571,7 @@
     {
       "name": "memory_review",
       "title": "List pending reviews",
-      "description": "Walk pending items one at a time: quarantine, skill proposals, pin requests, conflicts and overrides. Each item carries its revision and allowed verdicts. Ask the user one question per item.",
+      "description": "Walk pending items one at a time: quarantine, skill proposals, pin requests, conflicts, overrides, configuration proposals and inbox notes. Each item carries its revision and allowed verdicts. Ask the user one question per item. For an inbox note, record its facts with memory_remember (source_kind user_inbox, quoting the note's own words) before recording the user's verdict.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -590,7 +590,8 @@
                 "pin_request",
                 "conflict",
                 "override",
-                "config_change"
+                "config_change",
+                "inbox"
               ]
             }
           },

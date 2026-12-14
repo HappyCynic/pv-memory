@@ -226,3 +226,42 @@ def test_obsidian__claim_naming__encrypted_mode_names_by_id():
     assert path == "10-semantic/claims/clm-01JB7T2K9Q4M2X.md" and "jane" not in path and "lives_in" not in path
     assert claim_name_problem("clm-01JB7T2K9Q4M2X.md", record["id"], encrypted=True) is None
     assert claim_name_problem("clm-01JB7T2K9Q4M2X.md", record["id"]) is not None
+
+
+# Dashboard install (add-client-integrations)
+
+def _dashboards_dep(tmp_path, vault, monkeypatch, setting):
+    from test_configuration import Deployment
+
+    if setting is None:
+        monkeypatch.delenv("PV_MEMORY_OBSIDIAN_DASHBOARDS", raising=False)
+    else:
+        monkeypatch.setenv("PV_MEMORY_OBSIDIAN_DASHBOARDS", setting)
+    return Deployment(tmp_path, vault, monkeypatch)
+
+
+def test_obsidian__dashboard_install__missing_dashboards_installed_when_opted_in(tmp_path, vault, monkeypatch):
+    folder = vault / "_system" / "dashboards"
+    folder.mkdir(parents=True)
+    (folder / "needs-review.base").write_text("filters: 'review == \"pending\"'\n# Jane's own edit\n", encoding="utf-8")
+    dep = _dashboards_dep(tmp_path, vault, monkeypatch, "install")
+    done = dep.flush()
+    assert done.views == ["broken-references.base", "changed-this-week.base", "current-claims.base"]
+    assert sorted(p.name for p in folder.iterdir()) == sorted([*done.views, "needs-review.base"])
+    assert "# Jane's own edit" in (folder / "needs-review.base").read_text(encoding="utf-8")
+    shipped = Path("src/pv_memory/storage/backends/obsidian/dashboards/current-claims.base").read_text()
+    assert (folder / "current-claims.base").read_text(encoding="utf-8") == shipped
+    message = subprocess.run(["git", "-C", str(dep.system.root), "log", "-1", "--format=%B"], capture_output=True,
+                             text=True, check=True).stdout
+    assert "Refs: dashboards" in message and "Client: pv-memory" in message
+    ledger = "".join(p.read_text() for p in (dep.system.root / "ledger").glob("*.jsonl"))
+    assert '"views": ["broken-references.base"' in ledger
+    assert dep.flush().views == []  # nothing left to install
+
+
+def test_obsidian__dashboard_install__nothing_installed_by_default(tmp_path, vault, monkeypatch):
+    dep = _dashboards_dep(tmp_path, vault, monkeypatch, None)
+    assert dep.flush().views == []
+    assert not (vault / "_system" / "dashboards").exists()
+    ledger = dep.system.root / "ledger"
+    assert not ledger.exists() or "dashboards" not in "".join(p.read_text() for p in ledger.glob("*.jsonl"))

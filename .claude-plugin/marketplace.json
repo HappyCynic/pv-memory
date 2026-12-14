@@ -1,0 +1,14 @@
+{
+  "name": "pv-memory",
+  "description": "The pv-memory plugin for Claude Code, installed straight from this repository.",
+  "owner": {
+    "name": "pv-memory contributors"
+  },
+  "plugins": [
+    {
+      "name": "pv-memory",
+      "source": "./plugin/pv-memory-claude-code",
+      "description": "Memory protocol skill plus SessionStart and Stop hooks that keep Claude Code reading from and writing to pv-memory."
+    }
+  ]
+}
