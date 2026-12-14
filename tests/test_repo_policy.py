@@ -69,3 +69,56 @@ def test_nothing_deployment_specific_is_committed() -> None:
         assert not private_ip.search(text), f"{path}: private IP address"
         # A deployment's host names; the project's own email addresses are fine.
         assert not re.search(r"[a-z0-9-]+\.happycynic\.com", text), f"{path}: host name"
+
+
+def _openspec_pin() -> str:
+    match = re.search(r"@fission-ai/openspec@(\d+\.\d+\.\d+)", (ROOT / "CLAUDE.md").read_text())
+    assert match, "CLAUDE.md must pin the OpenSpec version"
+    return match.group(1)
+
+
+def test_openspec_version_is_the_same_everywhere() -> None:
+    pin = _openspec_pin()
+    workflows = ROOT / ".github" / "workflows"
+    assert f"@fission-ai/openspec@{pin}" in (workflows / "ci.yml").read_text()
+    assert f"openspec_version: {pin}" in (workflows / "agent.yml").read_text()
+    generated = sorted((ROOT / ".claude").glob("skills/openspec-*/SKILL.md"))
+    generated += sorted((ROOT / ".claude" / "commands" / "opsx").glob("*.md"))
+    assert generated, "openspec init output is missing"
+    for path in generated:
+        versions = set(re.findall(r'generatedBy: "([^"]+)"', path.read_text()))
+        assert versions <= {pin}, (path, versions)
+
+
+def test_claude_md_describes_the_issue_workflow() -> None:
+    text = (ROOT / "CLAUDE.md").read_text()
+    for phrase in ("agent:propose", "agent:implement", "**draft**", "**Never** merge, approve", "## Before finishing"):
+        assert phrase in text, phrase
+    assert "Every code change includes tests" in text and "CHANGELOG.md" in text
+
+
+def test_agent_workflows_are_pinned_and_use_only_the_agent_environment() -> None:
+    """The issue pipeline and weekly maintenance (HappyCynic/.github actions) run from pinned
+    commits, on this project's toolchain, with the Claude token only from the `agent` environment."""
+    workflows = ROOT / ".github" / "workflows"
+    for name, action in (("agent.yml", "agent-sdlc"), ("maintenance.yml", "agent-maintenance")):
+        text = (workflows / name).read_text()
+        assert re.search(rf"uses: HappyCynic/\.github/actions/{action}@[0-9a-f]{{40}} ", text), name
+        assert "environment: agent" in text and "permissions: {}" in text, name
+        assert "uv python install 3.12 && uv sync --frozen --all-groups" in text, name
+        assert "secrets.CLAUDE_CODE_OAUTH_TOKEN" in text and text.count("secrets.") == 1, name
+    triggers = re.findall(r"github\.event\.label\.name == '([a-z:]+)'", (workflows / "agent.yml").read_text())
+    assert set(triggers) == {"agent:propose", "agent:implement"}
+
+
+def test_image_is_published_only_after_the_checks_pass() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    image = text[text.index("\n  image:") : text.index("\n  release:")]
+    assert "needs: [python, openspec]" in image and "file: deploy/Dockerfile" in image
+    assert "push: ${{ github.event_name != 'pull_request' }}" in image
+    # A release published from GitHub's release form already exists when its tag push gets
+    # here: the job adds the image notes to it, once, instead of failing to create it again.
+    release = text[text.index("\n  release:") :]
+    view = release.index('gh release view "$GITHUB_REF_NAME"')
+    assert view < release.index("gh release edit") and view < release.index("gh release create")
+    assert "^## Container image" in release

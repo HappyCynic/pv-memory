@@ -22,3 +22,5 @@ purge and consolidation (Phases 3 and 4 in [SPEC.md](SPEC.md)) are not built yet
 - Bearer tokens with per-token client allow lists.
 - Configuration by conversation (the `onboarding` prompt), and generated account-level
   instructions for each client.
+- Container image for linux/amd64 and linux/arm64, published to `ghcr.io/happycynic/pv-memory`
+  with an SBOM and build provenance.

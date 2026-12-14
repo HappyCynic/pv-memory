@@ -15,6 +15,8 @@ PV_MEMORY_EXTRAS=fastembed docker compose -f docker-compose.yml build
 
 `fastembed` adds local vector search and the default canonicalizer model (ADR-019); `fuzzy` adds the fuzzy canonicalizer. Leave `PV_MEMORY_EXTRAS` empty for the smallest image.
 
+CI also publishes an image without extras to `ghcr.io/happycynic/pv-memory`, tagged by version (from `v0.1.0` on), commit and branch, for linux/amd64 and linux/arm64. To use it, replace the `build:` block in `x-image` with `image: ghcr.io/happycynic/pv-memory@sha256:<digest>` in your deployment's own compose file; each release's notes give the digest.
+
 ## 2. Choose a sync mode and its compose files
 
 | Sync mode | Compose files | Secrets in `deploy/secrets/` |
