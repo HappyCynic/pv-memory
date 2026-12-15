@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+### Fixed
+
+- The container image now has a passwd entry for its runtime user (uid 10001), so git and
+  encrypted sync modes can reach SSH remotes; before, ssh exited with "No user exists for
+  uid 10001" ([#25](https://github.com/HappyCynic/pv-memory/issues/25)). The image's
+  default group is now 10001 as well.
+
+## [0.1.0] - 2026-12-14
+
 First public version. pv-memory is early: interfaces may change before 1.0, and forgetting,
 purge and consolidation (Phases 3 and 4 in [SPEC.md](SPEC.md)) are not built yet.
 
