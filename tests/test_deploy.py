@@ -57,6 +57,12 @@ def test_deploy__example_compose__guide_names_mounted_secrets():
     assert named <= set(git["secrets"]) | {"encryption_password"}
 
 
+def test_deploy__container_image__runs_as_a_user_it_creates():
+    dockerfile = (DEPLOY / "Dockerfile").read_text()
+    (uid,) = re.findall(r"^USER (\d+)\s*$", dockerfile, re.MULTILINE)
+    assert re.search(rf"useradd [^\n]*--uid {uid}\b", dockerfile), "ssh needs a passwd entry for the runtime uid"
+
+
 def test_deploy__example_compose__server_reads_the_token_config():
     server = _compose("docker-compose.yml")["services"]["pv-memory"]
     assert "../config/pv-memory.yaml:/app/config/pv-memory.yaml:ro" in server["volumes"]
