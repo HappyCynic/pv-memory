@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """ACT-R base-level activation with Petrov's (2006) hybrid approximation.
 
 B = ln( sum_{j<=k} t_j^-d + (n-k) * (t_n^(1-d) - t_k^(1-d)) / ((1-d) * (t_n - t_k)) )

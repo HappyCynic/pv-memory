@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
 """SessionStart hook: ask Claude to load pv-memory context before working.
 
 Prints hookSpecificOutput.additionalContext, which Claude Code adds to the session.

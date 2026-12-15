@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Server-copy sync: bring a store up to date and measure how late each revision arrived."""
 from __future__ import annotations
 

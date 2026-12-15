@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Onboarding (add-onboarding): the generated prompt and the pending status."""
 import asyncio
 import re

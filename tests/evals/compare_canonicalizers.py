@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Compare canonicalizers on the ADR-019 set (add-memory-write-path task 5.3).
 
 Runs tests/evals/canonicalization.yaml through core's canonicalizer hook with each candidate behind it: the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The example compose files agree with each other and with the setup guide."""
 import re
 from pathlib import Path

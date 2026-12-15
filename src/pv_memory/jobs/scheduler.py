@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Scheduler sidecar: runs the background jobs listed in the design's Jobs section as phases land. Calls core.
 
 Phase 2: the flusher every 15 seconds and the store watcher every 2 minutes, over the same open stores, index,

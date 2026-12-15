@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """File and Git access for the obsidian backend. Nothing outside this package imports it."""
 from __future__ import annotations
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """What goes into the search index, and keeping it current from each store's change feed.
 
 The index is a cache of canonical records from the port. Records that fail the required-field rule or

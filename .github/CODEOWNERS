@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# Everything needs review from the maintainer.
+*                         @mwklein
+
+# Listed explicitly so these stay owned even if the default above changes: CI and repository
+# settings, the container build, dependencies, the security policy, the frozen contract and
+# schemas, and the modules that guard every write (rules engine, scrubber, instruction
+# patterns, authentication).
+/.github/                 @mwklein
+/deploy/                  @mwklein
+/pyproject.toml           @mwklein
+/uv.lock                  @mwklein
+/SECURITY.md              @mwklein
+/schemas/                 @mwklein
+/src/pv_memory/core/rules.py    @mwklein
+/src/pv_memory/core/scrubber.py @mwklein
+/src/pv_memory/core/patterns.py @mwklein
+/src/pv_memory/core/access.py   @mwklein
+
+# Agent instructions and configuration: what the agent reads before it acts.
+/CLAUDE.md                @mwklein
+/.claude/                 @mwklein
+/openspec/config.yaml     @mwklein

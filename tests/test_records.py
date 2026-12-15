@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 import re
 from pathlib import Path
 
@@ -134,8 +137,8 @@ def test_records__memory_types__statements_and_labels():
     from pv_memory.core.records import created_at, sensitivity_of, statement_of
 
     assert statement_of({"type": "reference", "label": "Dentist visit", "gist": "Tuesday"}) == "Dentist visit: Tuesday"
-    assert statement_of({"name": "grocery-logging", "description": "How to log", "metadata": {"pv_type": "procedural"}}) \
-        == "grocery-logging: How to log"
+    assert statement_of({"name": "trip-packing", "description": "How to log", "metadata": {"pv_type": "procedural"}}) \
+        == "trip-packing: How to log"
     assert sensitivity_of({"sensitivity": "family"}) == "family"
     assert sensitivity_of({}) == "personal"  # unlabelled reads as the default, personal unless configured
     assert sensitivity_of({}, from_scopes({"labels": {"family": "x"}, "default_label": "family"})) == "family"
@@ -144,20 +147,21 @@ def test_records__memory_types__statements_and_labels():
 
 
 def test_records__approval_findings__lapsed_approvals_reported(vault, capsys):
-    from conftest import note_text
+    from conftest import note_text, write_skill
 
     from pv_memory.adapters.cli import main
 
-    assert check_store(None, vault) == []  # the template's skill is proposed, so it has no approval to lapse
+    write_skill(vault)
+    assert check_store(None, vault) == []  # a proposed skill has no approval to lapse
     (vault / "00-pinned" / "pin-01JB00000001.md").write_text(note_text({
         "id": "pin-01JB00000001", "type": "pinned", "statement": "Call me Jane", "user_quote": "Call me Jane",
         "pinned_at": "2026-01-01", "approved_by": "user", "approved_rev": "0123456789abcdef"}), encoding="utf-8")
-    skill = vault / "20-procedural" / "grocery-logging" / "SKILL.md"
+    skill = vault / "20-procedural" / "trip-packing" / "SKILL.md"
     proposed = skill.read_text(encoding="utf-8")
     skill.write_text(proposed.replace("status: proposed", "status: approved\n  approved_rev: 0123456789abcdef"),
                      encoding="utf-8")
     found = {f.location.split(" at ")[0]: f for f in check_store(None, vault)}
     assert {k: (f.rule, f.severity) for k, f in found.items()} == {
-        "pin-01JB00000001": ("approval_lapsed", "warning"), "grocery-logging": ("approval_lapsed", "warning")}
-    assert "withholds" in found["grocery-logging"].message and "flagged" in found["pin-01JB00000001"].message
+        "pin-01JB00000001": ("approval_lapsed", "warning"), "trip-packing": ("approval_lapsed", "warning")}
+    assert "withholds" in found["trip-packing"].message and "flagged" in found["pin-01JB00000001"].message
     assert main(["vault-check", str(vault)]) == 0  # a warning, not an error

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 from datetime import date, datetime
 
 from pv_memory.core.supersession import ClaimVersion, resolve

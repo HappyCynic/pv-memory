@@ -1,0 +1,10 @@
+# Only what the image needs; everything else (.env, data/, secrets, .venv) stays out of the build context.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!NOTICE
+!src/
+!schemas/
+**/__pycache__

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Storage: the access journal and context handles, in SQLite on the data volume.
 
 The design keeps the access journal in mem-system, written by one flusher (Phase 2) that drains a SQLite

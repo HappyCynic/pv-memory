@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Canonical record rules. Format-neutral: native formats are parsed by each backend's codec.
 
 Runtime rules guard against misbehavior on a real store: the schema stamp, config validation and

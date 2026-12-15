@@ -10,3 +10,4 @@ data/
 
 # Per-deployment server config (token hashes); config/pv-memory.example.yaml is the template.
 config/pv-memory.yaml
+.DS_Store

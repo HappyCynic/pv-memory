@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Access (ADR-020): bearer tokens from the server config file, each allowing a set of client names."""
 import hashlib
 import json

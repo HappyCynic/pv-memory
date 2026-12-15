@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Canonicalizers: optional models behind core's canonicalizer hook (ADR-019), one module per runtime.
 
 ADR-019 (accepted 2026-12-08): the cross-encoder is the default whenever its runtime, the fastembed extra, is

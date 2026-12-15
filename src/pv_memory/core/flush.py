@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The flush: carry the write-ahead log to the stores, one attributed changeset per store (design: Write path, 6).
 
 Called only by the flusher job in the scheduler, the one process that writes stores (an architecture test keeps

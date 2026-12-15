@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The canonicalizer hook: map a claim's subject to an entity and its predicate to the vocabulary at write time.
 
 The default is deterministic and model-free: subjects and predicates are normalized and matched exactly against

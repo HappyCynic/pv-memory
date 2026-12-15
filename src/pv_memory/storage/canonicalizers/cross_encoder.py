@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """A cross-encoder canonicalizer: a reranking model scores the incoming phrase against each candidate as a pair,
 through the existing fastembed extra. The default canonicalizer when that extra is installed (ADR-019). Model weights download once from Hugging Face into the
 model cache; claim text never leaves the host.

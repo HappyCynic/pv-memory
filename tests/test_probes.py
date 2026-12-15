@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The probe set and its runner: seeds are valid records, and the seeded run scores every family separately."""
 import pytest
 from evals import generate_household as household

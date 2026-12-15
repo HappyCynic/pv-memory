@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Storage backends, one package per notes app. Core reaches them only through `open_store`."""
 from __future__ import annotations
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The fastembed embedder: ONNX models on the CPU, with no PyTorch. Installed with the `pv-memory[fastembed]` extra.
 
 Model weights download once from Hugging Face into the model cache; statements and questions never leave the host.
