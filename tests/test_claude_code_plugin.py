@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The Claude Code plugin's hooks, run as Claude Code runs them: a subprocess fed JSON on stdin."""
 import json
 import os

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The client guide (docs/clients.md): what a user needs to connect each client, with nothing deployment-specific."""
 import re
 from pathlib import Path

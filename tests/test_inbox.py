@@ -1,5 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Inbox notes (spec: inbox). Synthetic notes only."""
 import pytest
+from conftest import write_skill
 from test_configuration import NOW, Deployment
 
 from pv_memory.core import recall
@@ -63,6 +67,7 @@ def test_inbox__pending_notes_reviewed__label_limits_the_queue(dep):
 
 def test_recall__inbox_notes_in_the_review_queue__inbox_notes_after_configuration_proposals(dep):
     _note(dep.vault, "tea.md", "Jane Doe prefers tea\n")
+    write_skill(dep.vault)  # the templates ship no skill, so add a proposed one
     dep.reopen()
     dep.propose()
     kinds = [i["kind"] for i in recall.review(dep.memory, client="claude", limit=10)["items"]]
