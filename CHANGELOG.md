@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- Tool calls no longer fail with "database is locked" while the scheduler writes a burst of
+  changes: the search index and the access journal, which the server and the scheduler share,
+  now use SQLite's WAL mode and a 30-second busy timeout, as the write-ahead log already did
+  ([#28](https://github.com/HappyCynic/pv-memory/issues/28)).
+
 ## [0.1.1] - 2026-12-15
 
 ### Fixed

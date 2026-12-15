@@ -47,7 +47,10 @@ class Handle:
 
 class Journal:
     def __init__(self, path: str | Path = ":memory:"):
-        self.db = sqlite3.connect(str(path))
+        # Shared on the data volume by the server and the scheduler: WAL and a busy timeout, as storage/wal.py does.
+        self.db = sqlite3.connect(str(path), timeout=30.0)
+        if str(path) != ":memory:":
+            self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
         self.db.commit()
 
