@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/python:1-3.12-bookworm
+FROM mcr.microsoft.com/devcontainers/python:3.15-bookworm
 # uv from its official image; pin a tested version when upgrading.
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /usr/local/bin/
 # The base image ships a Yarn apt source whose signing key has rotated, which makes every
