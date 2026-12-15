@@ -10,6 +10,7 @@ A memory system for LLM agents that forgets well. A notes app the user owns is t
 > Not affiliated with or endorsed by Obsidian, Anthropic, OpenAI, Google or any other product named here.
 
 - **Deploy:** [`docs/quick-start.md`](docs/quick-start.md), then configure memory by conversation through the `onboarding` prompt
+- **Connect clients:** [`docs/clients.md`](docs/clients.md) (Claude, Claude Code and the Claude Code plugin)
 - **Design:** [`docs/design/pv-memory-design.md`](docs/design/pv-memory-design.md)
 - **Runbook:** [`SPEC.md`](SPEC.md), five phases with measurable gates
 - **Decisions:** [`docs/decisions/README.md`](docs/decisions/README.md)

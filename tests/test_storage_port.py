@@ -180,3 +180,30 @@ def test_storage_port__body_text_untouched__user_field_edit_refused(vault):
     with pytest.raises(UserFieldEdit) as e:
         store.apply(Changeset(edits=(Edit("pin-01JB000000GE", {"statement": "Book red-eyes"}, rev),)))
     assert e.value.field == "statement" and pin.read_bytes() == before
+
+
+def test_storage_port__inbox_collection__ingested_is_the_only_machine_field(vault):
+    from pv_memory.storage.port import Changeset, Edit, UserFieldEdit
+
+    note = vault / "_inbox" / "tea.md"
+    note.write_text("Jane Doe prefers tea\n", encoding="utf-8")
+    store = open_store(None, vault)
+    (record,) = store.records("inbox_note")
+    _, rev = store.get(record["id"])
+    applied = store.apply(Changeset(edits=(Edit(record["id"], {"ingested": True}, rev),)))
+    assert record["id"] in applied.revisions and not applied.stale
+    text = note.read_text(encoding="utf-8")
+    assert text.endswith("---\nJane Doe prefers tea\n") and "ingested: true" in text
+    (after,) = store.records("inbox_note")
+    assert after["ingested"] is True and after["body"] == "Jane Doe prefers tea\n" and after["id"] == record["id"]
+    _, rev = store.get(record["id"])
+    with pytest.raises(UserFieldEdit) as e:
+        store.apply(Changeset(edits=(Edit(record["id"], {"body": "changed"}, rev),)))
+    assert e.value.field == "body" and "Jane Doe prefers tea" in note.read_text(encoding="utf-8")
+
+
+def test_storage_port__views_installed_through_a_changeset__off_by_default(vault, monkeypatch):
+    monkeypatch.delenv("PV_MEMORY_OBSIDIAN_DASHBOARDS", raising=False)
+    assert open_store(None, vault).missing_views() == []
+    monkeypatch.setenv("PV_MEMORY_OBSIDIAN_DASHBOARDS", "install")
+    assert len(open_store(None, vault).missing_views()) == 4

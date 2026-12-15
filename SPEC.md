@@ -14,8 +14,8 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 4 | `add-read-tools` | 1 | 3 | Archived 2026-11-19; Phase 1 gate met |
 | 5 | `add-memory-write-path` | 2 | 4 | Archived 2026-12-08 (Phase 2 slice 1 of 3) |
 | 5a | `add-bearer-tokens` | 2 | 5 | Archived 2026-12-11 (Phase 2 slice 2 of 3) |
-| 5b | `add-client-integrations` | 2 | 5 | Outline (Phase 2 slice 3 of 3) |
-| 6 | `add-onboarding` (may split) | 2 | 4, 5 | Proposed 2026-11-19; implement after 5 is archived |
+| 5b | `add-client-integrations` | 2 | 5 | Proposed 2026-12-14 (Phase 2 slice 3 of 3) |
+| 6 | `add-onboarding` | 2 | 4, 5 | Archived 2026-12-11 |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
 | 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
 
@@ -54,9 +54,9 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 - **Changes (split decided 2026-11-19):**
   1. `add-memory-write-path` (archived 2026-12-08; see `openspec/changes/archive/2026-12-08-add-memory-write-path/`): the write path, per-client credentials and write scopes.
   2. `add-bearer-tokens` (archived 2026-12-11; see `openspec/changes/archive/2026-12-11-add-bearer-tokens/`): every call authenticated with a bearer token whose allow list bounds the client names it may claim (ADR-020). Renamed from `add-client-scopes` on 2026-12-08, when task scopes and OAuth in pv-memory were dropped.
-  3. `add-client-integrations` (outline): `_inbox/` ingestion, the Claude Code plugin hooks, connecting further clients, and the optional dashboard install.
+  3. `add-client-integrations` (proposed 2026-12-14; see `openspec/changes/add-client-integrations/`): `_inbox/` triage by any client its scope permits, the Claude Code plugin, the client guide (`docs/clients.md`, Claude first) and the optional dashboard install.
 
-  Then `add-onboarding` (proposed; see `openspec/changes/add-onboarding/`).
+  `add-onboarding` came between slices 2 and 3 (archived 2026-12-11; see `openspec/changes/archive/2026-12-11-add-onboarding/`).
 - **Expected capabilities:** `write-path`, `scopes`, `conflicts`; adds to `storage-port`, `backends/obsidian`, `tool-contract`
 - **Design sections:** Write path; Security, privacy and purge (scopes); Client integration
 - **Outline:**
@@ -74,7 +74,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
   - `attachments` on `memory_remember` and `memory_log_episode` accept ids of existing attachment records only; bytes arrive with the Files track
   - Optional dashboard install by the flusher, only when the obsidian backend config opts in (`add-client-integrations`)
   - `_inbox/` ingestion as first-party claims; the Claude Code plugin with SessionStart and Stop hooks; further clients connected, each read-only or read-write by its scope (ADR-001) (`add-client-integrations`)
-- **Outcome:** write-ahead log, flusher (the committer in obsidian git and encrypted modes) with trailers, the changeset ledger and the activity file, write tools, client scopes, quarantine routing, secret scrubber, canonicalizer hook, conflict queue, `_inbox/` ingestion, the Claude Code plugin, and ChatGPT and Gemini connected.
+- **Outcome:** write-ahead log, flusher (the committer in obsidian git and encrypted modes) with trailers, the changeset ledger and the activity file, write tools, client scopes, quarantine routing, secret scrubber, canonicalizer hook, conflict queue, `_inbox/` ingestion, the Claude Code plugin, and clients connected by scope, live-tested with Claude.
 - **Decisions first:** ADR-001, ADR-002 and ADR-006, all accepted 2026-11-19. ADR-019 (canonicalizer model) is decided by measurement inside `add-memory-write-path`.
 - **Gate:** one week of real use with zero unresolved conflicts and quote discipline ≥ 90%, measured after the last Phase 2 slice.
 

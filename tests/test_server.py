@@ -124,3 +124,14 @@ def test_instructions__revision_and_surfaces__over_budget_fails_cli(served, caps
     assert main(["instructions", str(served), "--client", "claude"]) == 1
     out, err = capsys.readouterr()
     assert "Memory protocol" in out and f"{len(out.rstrip(chr(10)))}/200 chars" in err
+
+
+def test_tool_contract__inbox_review_items__inbox_note_in_review(served):
+    from pv_memory.core.contract import load_contract
+
+    (served / "_inbox" / "tea.md").write_text("Jane Doe prefers tea\n", encoding="utf-8")
+    review = {t["name"]: t for t in load_contract("v1")["tools"]}["memory_review"]
+    assert "inbox" in review["inputSchema"]["properties"]["kinds"]["items"]["enum"]
+    (item,) = call("memory_review", kinds=["inbox"], limit=10, handle=handle())["items"]
+    assert item["kind"] == "inbox" and item["statement"] == "Jane Doe prefers tea" and item["rev"]
+    assert item["id"].startswith("inb-") and item["verdicts"] == ["approve", "reject", "skip"]

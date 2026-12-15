@@ -119,3 +119,13 @@ def test_instructions__generated_from_config__onboarding_offered_by_clients_that
     other = render("other", scopes, {"domains": {}}).text
     assert "onboarding: pending" in judge and "onboarding prompt (client: judge)" in judge
     assert "onboarding" not in other
+
+
+def test_instructions__inbox_step__review_step_covers_the_inbox():
+    judge_only = {"write_mode": "none", "may_write": [], "read_labels": ["general"], "verdicts": True}
+    scopes = {"clients": {**SCOPES["clients"], "judge-only": judge_only}}
+    writer = render("writer", scopes, AUTHORITIES)
+    assert "user_inbox" in writer.text and writer.fits
+    for other in ("reader", "judge-only"):  # no verdicts, or verdicts but no writes: no inbox step
+        made = render(other, scopes, AUTHORITIES)
+        assert "user_inbox" not in made.text and made.fits

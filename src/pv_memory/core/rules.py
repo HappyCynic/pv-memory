@@ -39,6 +39,7 @@ class Check(StrEnum):
     ATTACHMENTS_EXIST = "attachments_exist"
     STALE_REVISION = "stale_revision"
     REFS_MISSING = "refs_missing"
+    INBOX_QUOTE_FOUND = "inbox_quote_found"
 
 
 class Outcome(StrEnum):
@@ -194,7 +195,8 @@ def read_engine() -> tuple[RulesEngine, Gate]:
 #   schema_errors: contract-schema problems; secret_kinds: what the scrubber found (never the values);
 #   predicate and blocked_predicates: the authority registry; write_mode, may_write and needs: the client's scope
 #   and the record kind the item needs; source_kind, user_quote: provenance; pattern_families: instruction
-#   patterns that fired; attachments and known_attachments: cited ids and the ids that exist.
+#   patterns that fired; attachments and known_attachments: cited ids and the ids that exist; inbox_quote_found:
+#   for a user_inbox item, whether its quote is in a pending inbox note the writer can read.
 
 USER_SOURCES = frozenset({"user_stated", "user_inbox"})
 FIRST_PARTY_SOURCES = frozenset({"user_stated", "user_inbox", "client_inferred"})
@@ -229,6 +231,14 @@ def _has_user_quote(ctx: Mapping[str, Any]) -> Result:
     return Result(Check.HAS_USER_QUOTE, Outcome.PASS)
 
 
+def _inbox_quote_found(ctx: Mapping[str, Any]) -> Result:
+    """`user_inbox` carries first-party trust, so its quote must be the user's own words from a pending inbox note,
+    never the agent's inference."""
+    if ctx.get("source_kind") == "user_inbox" and not ctx.get("inbox_quote_found"):
+        return Result(Check.INBOX_QUOTE_FOUND, Outcome.BLOCK, "the quote is in no pending inbox note")
+    return Result(Check.INBOX_QUOTE_FOUND, Outcome.PASS)
+
+
 def _first_party_source(ctx: Mapping[str, Any]) -> Result:
     if ctx.get("source_kind") not in FIRST_PARTY_SOURCES:
         return Result(Check.FIRST_PARTY_SOURCE, Outcome.BLOCK, f"source {ctx.get('source_kind')} is third-party")
@@ -255,6 +265,7 @@ WRITE_CHECKS: Mapping[Check, CheckFn] = {
     Check.NOT_MASTERED: _not_mastered,
     Check.SCOPE_ALLOWS: _scope_allows,
     Check.HAS_USER_QUOTE: _has_user_quote,
+    Check.INBOX_QUOTE_FOUND: _inbox_quote_found,
     Check.FIRST_PARTY_SOURCE: _first_party_source,
     Check.NO_INSTRUCTION_PATTERN: _no_instruction_pattern,
     Check.ATTACHMENTS_EXIST: _attachments_exist,
@@ -267,8 +278,8 @@ def write_engine() -> tuple[RulesEngine, Gate]:
     routing turns into a claim held for the user's ratification."""
     engine = RulesEngine(WRITE_CHECKS)
     return engine, engine.gate(
-        "write", ["schema_valid", "no_secret", "not_mastered", "scope_allows", "has_user_quote", "first_party_source",
-                  "no_instruction_pattern", "attachments_exist"],
+        "write", ["schema_valid", "no_secret", "not_mastered", "scope_allows", "has_user_quote", "inbox_quote_found",
+                  "first_party_source", "no_instruction_pattern", "attachments_exist"],
         warn_only=["first_party_source", "no_instruction_pattern"], overridable=["has_user_quote"])
 
 

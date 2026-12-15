@@ -7,6 +7,7 @@ The only place Obsidian's native format is parsed. Core sees canonical fields an
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any
 
@@ -56,6 +57,25 @@ def decode(text: str) -> dict[str, Any]:
     record["body"] = body
     if record.get("type") == "episode-log":
         record["sections"] = episode_sections(body)
+    return record
+
+
+INBOX = "_inbox/"
+
+
+def inbox_id(location: str) -> str:
+    """An inbox note's id: stable while the note keeps its path in the store."""
+    return "inb-" + hashlib.sha256(location.encode("utf-8")).hexdigest()[:16]
+
+
+def decode_at(location: str, text: str) -> dict[str, Any]:
+    """Decode a note found at `location`. A note the user writes in `_inbox/` (not its README, not a typed record)
+    is an inbox note: its text is the body, and its frontmatter may hold `sensitivity` and `ingested`."""
+    record = decode(text)
+    if location.startswith(INBOX) and location.endswith(".md") and location.rsplit("/", 1)[-1] != "README.md" \
+            and not record.get("type"):
+        record["type"] = "inbox_note"
+        record["id"] = inbox_id(location)
     return record
 
 
@@ -168,8 +188,10 @@ def edit_fields(text: str, record_type: str | None, fields: dict[str, Any]) -> s
     """Set or remove frontmatter fields in place. Every other line, and the body, stays byte for byte.
     A dotted name (`metadata.status`) is a field of a nested mapping, indented under its parent."""
     m = FRONTMATTER.match(text)
-    if not m:
-        raise ValueError("the note has no frontmatter to edit")
+    if not m:  # a note the user wrote without frontmatter (an inbox note): give it some, body untouched
+        text = "---\n---\n" + text
+        m = FRONTMATTER.match(text)
+        assert m is not None
     head = text[: m.start(1)]
     lines = m.group(1).splitlines(keepends=True)
     tail = text[m.end(1):]

@@ -10,7 +10,8 @@ pin to the content the user saw (`approved_rev`), and nothing is inferred from c
 pending.
 
 Kinds and their verdicts (recall.VERDICTS): quarantine items, held inferences (`ratify`), pin requests, skill
-proposals and lapsed skills or pins (re-approval), records flagged wrong or contradicted, and conflicts, which use
+proposals and lapsed skills or pins (re-approval), records flagged wrong or contradicted, inbox notes (`approve` or
+`reject` marks the note ingested), and conflicts, which use
 the tools v1 verdicts: `reject` keeps the user's edit, `approve` applies the pending value, `change` applies the
 user's value (decided 2026-12-07).
 """
@@ -41,6 +42,8 @@ def _refuse(rule: str, message: str, allowed: tuple[str, ...], instruction: str 
 def _kind(memory: Memory, record: Mapping[str, Any], record_id: str) -> str | None:
     """What kind of pending item a record is, for a verdict."""
     kind = records.memory_type_of(record)
+    if record.get("type") == "inbox_note":
+        return "inbox" if record.get("ingested") is not True else None
     if record.get("type") == "pin_request":
         return "pin_request" if record.get("review", "pending") == "pending" else None
     if kind is MemoryType.QUARANTINE:
@@ -91,7 +94,8 @@ def verdict(memory: Memory, *, client: str, item_id: str, rev: str, verdict: str
     if kind is None:
         return _refuse("not_pending", f"{item_id} is not waiting for a verdict.", ("memory_review",),
                        "Call memory_review for the items that are. Do not work around this limit.")
-    current = content_rev(approvable_text(record))
+    # An inbox note's revision is the note's own, so any edit to it after it was shown makes a verdict stale.
+    current = row.item.revision if kind == "inbox" else content_rev(approvable_text(record))
     if rev != current:
         return _refuse(Check.STALE_REVISION.value, f"{item_id} changed since it was shown (current revision "
                        f"{current}); a verdict counts only for the content the user saw.", ("memory_review",),
@@ -159,6 +163,8 @@ def _effects(memory: Memory, call: _Call, kind: str, verdict: str, row: Any, rev
                                     "metadata.approved_at": call.now.isoformat(), "metadata.approved_rev": rev})]
     if kind == "pinned":
         return [_edit(call, row, approved_by="user", approved_rev=rev)]
+    if kind == "inbox":  # approve: recorded as shown; reject: nothing in it to keep. Either way the note is settled.
+        return [_edit(call, row, ingested=True)]
     if kind == "feedback":
         memory.journal.record(memory.store, [row.item.record_id], recall.REVIEWED, call.at, call.client)
         if verdict == "change":

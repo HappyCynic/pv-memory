@@ -120,6 +120,7 @@ MACHINE_OWNED: Mapping[str, frozenset[str]] = {
                              "metadata.approved_at"}),
     "reference": frozenset(),
     "attachment": frozenset({"extraction"}),
+    "inbox_note": frozenset({"ingested"}),  # the user's text and label stay theirs
 }
 
 
@@ -166,6 +167,7 @@ class Changeset:
     configs: tuple[ConfigWrite, ...] = ()
     message: str = ""
     trailers: tuple[tuple[str, str], ...] = ()
+    views: bool = False  # also install the backend's shipped views the store lacks, never replacing one it holds
 
 
 @dataclass(frozen=True)
@@ -209,6 +211,11 @@ class Store(Protocol):
 
     def capabilities(self) -> Mapping[str, str]:
         """The backend's capability profile: one value per name in CAPABILITIES."""
+        ...
+
+    def missing_views(self) -> list[str]:
+        """Names of the shipped views (dashboards) this store lacks, when the deployment opted in to installing
+        them; empty when it did not, or when the backend ships none."""
         ...
 
     def entries(self) -> Iterator[Entry]:

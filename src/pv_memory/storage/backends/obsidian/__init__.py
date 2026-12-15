@@ -22,6 +22,7 @@ import yaml
 from pv_memory.storage.backends.obsidian.codec import (
     append_entry,
     decode,
+    decode_at,
     edit_fields,
     encode,
     file_path,
@@ -46,6 +47,7 @@ from pv_memory.storage.port import (
 )
 
 DASHBOARDS = Path(__file__).parent / "dashboards"
+DASHBOARD_FOLDER = "_system/dashboards"
 
 SYNC_MODES = ("files", "git", "encrypted")
 DEFAULT_SYNC = "files"
@@ -75,12 +77,13 @@ PROFILES: Mapping[str, Mapping[str, str]] = {
 class ObsidianStore:
     kind = "obsidian"
 
-    def __init__(self, root: Path, sync: str = DEFAULT_SYNC, password: str | None = None):
+    def __init__(self, root: Path, sync: str = DEFAULT_SYNC, password: str | None = None, dashboards: bool = False):
         if sync == "encrypted" and not password:
             raise ValueError("encrypted mode needs a password")
         self.vault = Vault(root)
         self.sync = sync
         self.password = password
+        self.dashboards = dashboards  # PV_MEMORY_OBSIDIAN_DASHBOARDS=install
         self._files = FileWatch(self.vault)
 
     def _config_text(self, name: str) -> str:
@@ -99,6 +102,12 @@ class ObsidianStore:
 
     def capabilities(self) -> Mapping[str, str]:
         return PROFILES[self.sync]
+
+    def missing_views(self) -> list[str]:
+        if not self.dashboards:
+            return []
+        return [base.name for base in sorted(DASHBOARDS.glob("*.base"))
+                if not (self.vault.root / DASHBOARD_FOLDER / base.name).exists()]
 
     def entries(self) -> Iterator[Entry]:
         for path in self.vault.markdown_files():
@@ -211,6 +220,10 @@ class ObsidianStore:
             path = f"_system/{config.name}.md"
             text = self._config_text(config.name)
             expected[f"config:{config.name}"] = (path, self._write(path, rewrite_config(text, dict(config.data))))
+        if changeset.views:  # only files still missing now: a dashboard the user holds, edited or not, stays theirs
+            for name in self.missing_views():
+                path = f"{DASHBOARD_FOLDER}/{name}"
+                expected[f"view:{name}"] = (path, self._write(path, (DASHBOARDS / name).read_text(encoding="utf-8")))
         lost = tuple(rid for rid, (path, data) in expected.items()
                      if not (self.vault.root / path).is_file() or (self.vault.root / path).read_bytes() != data)
         commit, moved = self._after_write(changeset, [path for path, _ in expected.values()]) if expected \
@@ -277,7 +290,7 @@ def _entry(location: str, data: bytes) -> Entry:
     """Decode one note. Its revision is a hash of its bytes, the same in every sync mode."""
     revision = hashlib.sha256(data).hexdigest()[:20]
     try:
-        return Entry(location, decode(data.decode("utf-8")), revision=revision)
+        return Entry(location, decode_at(location, data.decode("utf-8")), revision=revision)
     except (yaml.YAMLError, TypeError, UnicodeDecodeError) as e:
         return Entry(location, None, f"frontmatter could not be read: {type(e).__name__}", revision)
 
