@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Client identity (ADR-020): the client a call claims, allowed by the call's bearer token.
 
 A client names itself on each call (memory_context's `client`, or the client a handle was minted for). The token the

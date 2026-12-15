@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Thin front ends: adapters and jobs never parse vault files or build records (adapted from kanbanr)."""
 import ast
 from pathlib import Path

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Onboarding (add-onboarding): the generated `onboarding` prompt and whether a deployment still needs it.
 
 The prompt is generated from the configuration and the calling client's scope, like client instructions, never

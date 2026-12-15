@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Opening a store: the checks the server runs before it trusts one. `vault-check` runs exactly these.
 
 Backend findings come from the storage port (unknown backend, missing config, unreadable items);

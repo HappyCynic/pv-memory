@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate the synthetic household evaluation set (add-recall-and-authority task 10).
 
 A fictional household and its circle, with claims that change over time, mixed sensitivity labels, quarantined

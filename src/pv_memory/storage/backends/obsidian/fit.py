@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Encrypted mode's format: password encryption compatible with the Fit plugin for Obsidian
 (github.com/joshuakto/fit, MIT).
 

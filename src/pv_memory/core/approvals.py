@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Content-pinned approvals, adapted from kanbanr.
 
 An approval stores approved_rev, a hash of the approved text. Any edit lapses it;

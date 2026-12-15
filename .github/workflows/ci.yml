@@ -1,9 +1,16 @@
-# Build-time checks: tests (including conformance and architecture tests), lint, types and OpenSpec validation.
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# Build-time checks: tests (including conformance, architecture and repo-policy tests), lint,
+# types and OpenSpec validation; then the container image (pushed from main and v* tags) and,
+# for a v* tag, the GitHub release. Actions are pinned to commit SHAs (version in the comment);
+# Dependabot keeps them current.
 name: CI
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -18,8 +25,8 @@ jobs:
     name: Tests, lint and types
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
           enable-cache: true
@@ -32,9 +39,125 @@ jobs:
     name: OpenSpec validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
       - run: npm install -g @fission-ai/openspec@1.17.0
       - run: openspec validate --all --strict
+
+  image:
+    needs: [python, openspec]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # build provenance attestation
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pv-memory" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          # The org.opencontainers.image.source label (set by default) links the package
+          # to this repo, so it shows on the repo page and the release link resolves.
+          tags: |
+            type=sha
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # SBOM and full build provenance attached to the image in the registry.
+          sbom: true
+          provenance: mode=max
+      # GitHub attestation, so users can check an image came from this repo's CI:
+      #   gh attestation verify oci://ghcr.io/happycynic/pv-memory:<tag> -R HappyCynic/pv-memory
+      # Attestations need a public repository (or GitHub Enterprise), so private copies skip it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pv-memory" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check tag matches pyproject version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match pyproject version $version"
+            exit 1
+          fi
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          package_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pkgs/container/${IMAGE##*/}"
+          cat > notes.md <<EOF
+          ## Container image
+
+          **Package:** [${IMAGE}:${version}](${package_url})
+
+          Pin by digest (in your \`compose.yml\`):
+
+          \`\`\`
+          ${IMAGE}@${DIGEST}
+          \`\`\`
+
+          \`\`\`
+          docker pull ${IMAGE}:${version}
+          \`\`\`
+
+          Platforms: linux/amd64, linux/arm64.
+          EOF
+          prerelease=()
+          [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=(--prerelease)
+          # A release published from GitHub's release form (e.g. the link in a maintenance pull
+          # request) already exists when its tag push gets here: add the image notes to it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            body=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)
+            if grep -q '^## Container image' <<<"$body"; then
+              echo "Release $GITHUB_REF_NAME already has the image notes."
+              exit 0
+            fi
+            if [ -z "$body" ]; then
+              body=$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                -f tag_name="$GITHUB_REF_NAME" --jq .body)
+            fi
+            { cat notes.md; echo; printf '%s\n' "$body"; } > combined.md
+            gh release edit "$GITHUB_REF_NAME" --notes-file combined.md "${prerelease[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" --title "pv-memory $version" \
+              --notes-file notes.md --generate-notes --verify-tag "${prerelease[@]}"
+          fi

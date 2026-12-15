@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The probe runner: run a probe set through recall and score each family.
 
 It calls core directly, so the same probes run in CI against the seeded fixture and by a deployer against a real

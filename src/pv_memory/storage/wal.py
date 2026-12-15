@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Storage: the write-ahead log, wal.sqlite in PV_MEMORY_DATA_DIR.
 
 One row per operation a write tool accepted: the op id and kind, the target store and record, the canonical

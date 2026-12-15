@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Cross-check embedders on LongMemEval (add-recall-and-authority task 10, step c).
 
 LongMemEval (Wu et al., MIT licence) is downloaded by the user or the runner, never committed:

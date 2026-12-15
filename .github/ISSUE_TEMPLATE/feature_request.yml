@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest a change, a tool, a client guide or a storage backend.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: What you want your agents to remember or do with memory, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Suggested change
+      description: |
+        Optional. Check SPEC.md first: forgetting, purge and consolidation are planned phases, and
+        open decisions are listed in docs/decisions/README.md.

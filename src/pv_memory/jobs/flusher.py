@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Flusher job: every 15 seconds, flush the write-ahead log to the stores when one is due. Calls core.
 
 The scheduler runs it beside the watcher; it is the only process that writes stores (core/flush.py).

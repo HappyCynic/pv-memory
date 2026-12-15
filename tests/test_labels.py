@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Sensitivity labels as deployment data: the scopes config's `labels` block (add-onboarding)."""
 import re
 from datetime import UTC, datetime

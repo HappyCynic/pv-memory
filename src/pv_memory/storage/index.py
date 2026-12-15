@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Storage: the search index, a SQLite cache of canonical records (FTS5 plus a sqlite-vec column).
 
 The index stores what core gives it and decides nothing: core chooses which records go in, their

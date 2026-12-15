@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Encrypted mode, compatible with the Fit plugin. Vectors come from Fit's method run in Node's WebCrypto."""
 import base64
 import logging

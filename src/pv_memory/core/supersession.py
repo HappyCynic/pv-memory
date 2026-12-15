@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Deterministic currency: for cardinality-one predicates the latest valid_from wins.
 
 Ties break on recorded_at. No LLM decides what is current.

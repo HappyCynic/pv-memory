@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The write path inside a tool call (design: Write path, steps 1-5).
 
 Each item goes through the write gate in the rules engine, is routed, canonicalized, and lands in the write-ahead

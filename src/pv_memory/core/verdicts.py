@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """memory_verdict: the user's explicit verdict on a pending item, written through the same log (design: Write path).
 
 A verdict names the item, the revision the user was shown and the verdict. Core resolves the item, recomputes its

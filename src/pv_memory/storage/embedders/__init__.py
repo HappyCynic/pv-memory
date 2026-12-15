@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Embedders, one module per runtime. Core reaches them only through `open_embedder`; with `none`, recall finds
 candidates by full-text search and entity links only. ADR-004 picks the default embedder and model.
 

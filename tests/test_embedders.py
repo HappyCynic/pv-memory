@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Embedders: chosen by name, each applying its model's prefixes, and never mixing vectors from two models."""
 import sys
 

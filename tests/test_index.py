@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """The search index: rebuildable from the port, kept current by the change feed, never holding secrets."""
 import logging
 

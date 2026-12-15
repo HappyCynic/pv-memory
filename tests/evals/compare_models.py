@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Run a probe set under one embedder across a sweep of answer thresholds (add-recall-and-authority task 10).
 
     uv sync --extra fastembed

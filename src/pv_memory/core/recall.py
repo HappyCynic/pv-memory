@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Recall over the index: candidates, filters, scoring, thresholds, budget and abstention (design: Read path).
 
 Also the context bootstrap and lineage, as core functions the read tools wrap (add-read-tools), and the use

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Happy Cynic Software LLC
+# SPDX-License-Identifier: Apache-2.0
+
 """Words for matching queries to memory: lowercase tokens, a light suffix stemmer and a stopword list.
 
 Lexical relevance is the recall signal that works with no embedding model; vector similarity joins it when an
