@@ -112,7 +112,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(store UNINDEXED, record_id 
 class Index:
     def __init__(self, path: str | Path = ":memory:", embedder: Embedder | None = None):
         self.embedder = embedder
-        self.db = sqlite3.connect(str(path))
+        # Shared on the data volume by the server and the scheduler: WAL so the flusher's writes never lock the
+        # server's reads out, and a busy timeout for the rare writer-writer overlap (as storage/wal.py does).
+        self.db = sqlite3.connect(str(path), timeout=30.0)
+        if str(path) != ":memory:":
+            self.db.execute("PRAGMA journal_mode=WAL")
         self.db.enable_load_extension(True)
         sqlite_vec.load(self.db)
         self.db.enable_load_extension(False)

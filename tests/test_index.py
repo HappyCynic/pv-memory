@@ -122,3 +122,26 @@ def test_index__skills_keyed_by_name__added_and_deleted(sync, synced_vault):
     vault.push()
     watcher.poll(watch)
     assert watch.index.get("server", "boat-checklist") is None
+
+
+@pytest.mark.parametrize("kind", ["index", "journal"])
+def test_index__shared_by_server_and_scheduler__reader_not_locked_out_by_writer(kind, tmp_path):
+    # The server and the scheduler open the same index.sqlite and journal.sqlite on the data volume. A writer in the
+    # middle of a commit must not lock the server's reads out ("database is locked" after the default 5 s wait).
+    from pv_memory.storage.journal import Journal
+
+    def open_db(path):
+        return Index(path) if kind == "index" else Journal(path)
+
+    path = tmp_path / f"{kind}.sqlite"
+    scheduler, server = open_db(path), open_db(path)
+    try:
+        assert server.db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert server.db.execute("PRAGMA busy_timeout").fetchone()[0] >= 30_000
+        scheduler.db.execute("BEGIN EXCLUSIVE")
+        server.db.execute("PRAGMA busy_timeout = 0")  # fail at once if the read would wait for the writer
+        assert server.db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0] > 0
+        scheduler.db.rollback()
+    finally:
+        scheduler.close()
+        server.close()
