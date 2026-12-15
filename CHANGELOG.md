@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
+### Changed
+
+- Dependency updates: pydantic 2.14.3 → 2.14.4
+  ([#22](https://github.com/HappyCynic/pv-memory/pull/22)), PyYAML 6.0.3 → 6.0.4
+  ([#23](https://github.com/HappyCynic/pv-memory/pull/23)) and filelock 4.2.10 → 4.3.0
+  ([#10](https://github.com/HappyCynic/pv-memory/pull/10)).
+- Development tools: ruff 0.17.4 → 0.17.6 and types-PyYAML 6.0.12.20261111 →
+  6.0.12.20261122 ([#21](https://github.com/HappyCynic/pv-memory/pull/21)).
+
 ## [0.1.1] - 2026-12-15
 
 ### Fixed
