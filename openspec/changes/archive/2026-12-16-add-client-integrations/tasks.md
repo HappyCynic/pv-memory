@@ -22,4 +22,4 @@ Phase 2 slice 3 of 3. It starts after `add-onboarding` is archived (2026-12-11).
 ## 4. Connecting Claude and wrap-up
 
 - [x] 4.1 Write `docs/clients.md` with the Claude section (custom connector, `Authorization: Bearer` header, client name, onboarding, generated instructions), point the design doc's Client integration section to it, and update `SPEC.md` (change table; Phase 2 outcome "clients connected by scope, live-tested with Claude"). Tests: `test_client_connections__claude_connection_guide__*`.
-- [ ] 4.2 User step: connect Claude to a test deployment, following `docs/clients.md`, with synthetic data. Add a note through the inbox, ingest it from Claude, and approve it. Install the plugin in Claude Code. Record the results in `e2e-results.md` in this change.
+- [x] 4.2 User step: connect Claude to a test deployment, following `docs/clients.md`, with synthetic data. Add a note through the inbox, ingest it from Claude, and approve it. Install the plugin in Claude Code. Record the results in `e2e-results.md` in this change.

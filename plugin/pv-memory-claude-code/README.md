@@ -26,6 +26,8 @@ Bundles the `pv-memory-protocol` skill with two hooks, adapted from kanbanr's Cl
    /plugin install pv-memory@pv-memory
    ```
 
+3. If this Claude Code client is not named `claude-code` in your deployment's scopes, set `PV_MEMORY_CLIENT` to its name (see [Client name](#client-name)) before starting a session. Otherwise the first `memory_context` call is refused with `token_allows_client`.
+
 ## Client name
 
 The hooks tell Claude to call `memory_context` as `claude-code`. To use another name, for example a second, work-only Claude Code client, set `PV_MEMORY_CLIENT` in that environment. The name must be a client in the deployment's scopes config, and the bearer token must allow it.
