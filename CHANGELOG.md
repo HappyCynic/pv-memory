@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Added
 
 - Drafted inbox notes ([#42](https://github.com/HappyCynic/pv-memory/issues/42)). A client allowed the new
@@ -23,6 +25,13 @@ All notable changes to this project are documented here. The format is based on
   restores what they had replaced. Approving a note rejects the facts whose lines you removed before approving.
 - A note moved within the vault is read as moved, not deleted and re-added.
 - `vault-check` reports two notes that carry the same id.
+- Dependency update: cryptography 50.0.2 → 51.0.0
+  ([#37](https://github.com/HappyCynic/pv-memory/pull/37)). The image's cryptography wheels now bundle
+  OpenSSL 4.1.1; Fit encryption (AES-GCM, PBKDF2, SHA-256) is unchanged.
+- The Claude Code plugin's install steps say to set `PV_MEMORY_CLIENT` when the client is not named
+  `claude-code` ([#47](https://github.com/HappyCynic/pv-memory/pull/47)).
+- CI: setup-uv 10.4.0 → 10.4.1 ([#36](https://github.com/HappyCynic/pv-memory/pull/36)), and the image build
+  pulls Docker Hub images through `mirror.gcr.io` to avoid rate limits.
 
 ## [0.1.2] - 2026-12-15
 
