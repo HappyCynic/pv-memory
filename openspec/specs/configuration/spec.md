@@ -103,3 +103,11 @@ WHEN a configuration change is applied, or a `_system/` config file is edited di
 - **WHEN** a direct edit leaves the scopes config invalid
 - **THEN** recall keeps using the last valid scopes, and `vault-check` and the watcher's log report `config_invalid` with the path
 - Proof: `test_configuration__live_configuration__broken_hand_edit_ignored`
+
+### Requirement: Domain clients are configured clients
+WHEN a configuration change leaves an authority domain's `clients` naming a client the scopes config does not define, THE SYSTEM SHALL refuse it under `config_invalid`, naming the domain's `clients` path and the clients that are defined.
+
+#### Scenario: Unknown client refused
+- **WHEN** a proposal scopes a domain to `claude-wrok`
+- **THEN** it is refused under `config_invalid`, naming `authorities/domains/<domain>/clients`, and nothing is filed
+- Proof: `test_configuration__domain_clients_are_configured_clients__unknown_client_refused`

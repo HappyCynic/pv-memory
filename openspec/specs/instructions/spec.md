@@ -90,3 +90,12 @@ WHEN a client's scope allows `inbox_draft` and the client may write and record v
 - **WHEN** instructions are generated for a client allowed `inbox_draft` and for one that is not
 - **THEN** only the first names `memory_draft_note`, and the template's `claude`, which may draft, stays within its 1,500-character budget
 - Proof: `test_instructions__drafting_step__step_follows_scope`
+
+### Requirement: Authority line follows client scope
+WHEN a client's instructions are generated, THE SYSTEM SHALL list in the authority line only the domains that apply to that client.
+
+#### Scenario: Scoped domain omitted
+- **GIVEN** a domain scoped to another client
+- **WHEN** instructions are generated for a client outside that scope
+- **THEN** the authority line does not name the domain
+- Proof: `test_instructions__generated_from_config__scoped_domain_omitted`

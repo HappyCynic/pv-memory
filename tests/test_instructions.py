@@ -138,3 +138,11 @@ def test_instructions__drafting_step__step_follows_scope():
     assert "memory_draft_note" not in render("writer", scopes, AUTHORITIES).text
     template = for_vault(None, Path("vault-templates/mem-core"), "claude")  # the template's claude may draft
     assert "memory_draft_note" in template.text and len(template.text) <= 1500
+
+
+def test_instructions__generated_from_config__scoped_domain_omitted():
+    scoped = {"domains": {**AUTHORITIES["domains"],
+                          "calendar-work": {"master": "work-server", "memory_may_store": [], "blocked_predicates": [],
+                                            "clients": ["reader"]}}}
+    assert "work-server" not in render("writer", SCOPES, scoped).text
+    assert "calendar-work to work-server" in render("reader", SCOPES, scoped).text

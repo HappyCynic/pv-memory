@@ -17,6 +17,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 5b | `add-client-integrations` | 2 | 5 | Archived 2026-12-16 (Phase 2 slice 3 of 3) |
 | 6 | `add-onboarding` | 2 | 4, 5 | Archived 2026-12-11 |
 | 6a | `add-drafted-inbox-notes` | 2 | 5b | Archived 2026-12-16 (#42; released in v0.2.0) |
+| 6b | `scope-authorities-by-client` | 2 | 3 | Archived 2026-12-16 (#38, #39; before `add-references`, #43) |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
 | 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
 

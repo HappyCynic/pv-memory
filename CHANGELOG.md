@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Authority domains can list the `clients` that reach their master
+  ([#38](https://github.com/HappyCynic/pv-memory/issues/38)). A work client now gets hints, a context summary and
+  instructions for its own calendar and mail servers only, and a blocked write names its own master. When more
+  than one of a client's domains block a write, the receipt lists a hint for each (`authorities`).
+
+### Fixed
+
+- A domain's `notes` now reach clients in its authority hints and context summary even when it has read tools
+  ([#39](https://github.com/HappyCynic/pv-memory/issues/39)).
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

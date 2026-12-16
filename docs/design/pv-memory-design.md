@@ -515,6 +515,8 @@ Routing works in four places:
 3. **Reference validation.** A weekly job checks each Reference against its master and marks vanished records broken.
 4. **New servers join by registry entry.** Adding a server for another domain needs a new entry, not new pv-memory code.
 
+A domain may list the `clients` that can reach its master, for example a work calendar that only the work account is connected to. Hints, the context summary and generated instructions then include it only for those clients, and a blocked write names the master of the writing client's own domain. Blocking stays global: a mastered predicate is never stored, whichever client writes it. A domain's `notes` travel with its hints and summary entry, which is the place for fallbacks such as "for anyone else, look up the company directory".
+
 ```json
 {
   "authority_hints": [

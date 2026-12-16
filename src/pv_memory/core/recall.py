@@ -337,7 +337,7 @@ def _matches(memory: Memory, query: str, *, client: str, recall_mode: RecallMode
     authority hints. Exhaustive matching lifts the candidate limit and tau."""
     settings, registry = memory.settings(), memory.registry()
     read_labels = memory.read_labels(client)
-    hints = [h.to_dict() for h in registry.hints(query)]
+    hints = [h.to_dict() for h in registry.for_client(client).hints(query)]
     snapshot = _Snapshot(memory)
     query_words = text.words(query)
     limit = max(len(snapshot.rows), 1) if exhaustive else int(settings["candidate_limit"])
@@ -462,7 +462,7 @@ def context(memory: Memory, *, client: str, topic: str | None = None, budget_tok
     handoffs = [{"task": c["task"], "client": c["client"], "saved_at": datetime.fromtimestamp(
         float(str(c["saved_at"])), UTC).isoformat()} for c in memory.journal.checkpoints(now.timestamp() - ttl * 3600)]
     return Context(handle.handle, [i for i in items if i["id"] in pinned_ids],
-                   [i for i in items if i["id"] not in pinned_ids], handoffs=handoffs, authority=registry.summary(),
+                   [i for i in items if i["id"] not in pinned_ids], handoffs=handoffs, authority=registry.for_client(client).summary(),
                    pending_review=pending, budget_used_tokens=used, left_out=left_out, topic=topic,
                    onboarding=_onboarding_status(memory, client), onboarding_hint=_onboarding_hint(client))
 

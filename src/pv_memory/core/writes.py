@@ -158,9 +158,17 @@ def _refusal(routed: Routed, client: str, scope: Mapping[str, Any], ctx: Mapping
                    allowed=("memory_remember with a claim that fits the tool's input schema",))
 
 
-def _authority(memory: Memory, predicate: str | None) -> dict[str, Any]:
-    domain = next(d for d in memory.registry().domains if predicate in d.blocked_predicates)
-    return {"stored": False, "authority": hint(domain).to_dict()}
+def _authority(memory: Memory, predicate: str | None, client: str) -> dict[str, Any]:
+    """Not stored, with a hint for each of the client's domains that master the predicate; when none of them do,
+    for each domain that does (the predicate is never stored, whoever writes it)."""
+    registry = memory.registry()
+    blocking = [d for d in registry.for_client(client).domains if predicate in d.blocked_predicates] or \
+        [d for d in registry.domains if predicate in d.blocked_predicates]
+    hints = [hint(d).to_dict() for d in blocking]
+    out: dict[str, Any] = {"stored": False, "authority": hints[0]}
+    if len(hints) > 1:
+        out["authorities"] = hints
+    return out
 
 
 def _candidates(rows: Mapping[str, Any]) -> canonical.Candidates:
@@ -340,7 +348,7 @@ def remember(memory: Memory, *, client: str, client_ref: str, claims: Sequence[M
         if routed.route is Route.REFUSED:
             done = Written(_refusal(routed, client, scope, ctx).to_dict())
         elif routed.route is Route.AUTHORITY:
-            done = Written(_authority(memory, ctx["predicate"]))
+            done = Written(_authority(memory, ctx["predicate"], client))
         elif routed.route is Route.QUARANTINE:
             done = _quarantine(call, claim, routed, policies)
         elif routed.route is Route.PIN_REQUEST:
