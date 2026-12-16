@@ -5,8 +5,8 @@
 
 Routing reads the gate's decision and adds no checks of its own: every block is a refusal naming its check
 (a mastered predicate answers with an authority hint instead), third-party sources and instruction patterns go
-to quarantine, a client scoped to quarantine always lands there, an overridden missing quote is held for the
-user's ratification, and the user's own words become a pin request or a semantic claim.
+to quarantine, a client scoped to quarantine always lands there, a quote found only in client-drafted inbox notes
+is held for the note's verdict, an overridden missing quote is held for the user's ratification, and the user's own words become a pin request or a semantic claim.
 """
 from __future__ import annotations
 
@@ -59,6 +59,9 @@ def route(decision: Decision, *, write_mode: str, pin_request: bool) -> Routed:
         return Routed(Route.QUARANTINE, Check.FIRST_PARTY_SOURCE, source.reason)
     if write_mode == "quarantine":
         return Routed(Route.QUARANTINE, Check.SCOPE_ALLOWS, "the client's scope sends its writes to quarantine")
+    drafted = by_check.get(Check.USER_AUTHORED)
+    if drafted is not None and drafted.outcome is Outcome.WARN:
+        return Routed(Route.HELD, Check.USER_AUTHORED, drafted.reason)
     quote = by_check.get(Check.HAS_USER_QUOTE)
     if quote is not None and quote.outcome is Outcome.OVERRIDE:
         return Routed(Route.HELD, Check.HAS_USER_QUOTE, quote.reason)

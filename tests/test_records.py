@@ -165,3 +165,27 @@ def test_records__approval_findings__lapsed_approvals_reported(vault, capsys):
         "pin-01JB00000001": ("approval_lapsed", "warning"), "trip-packing": ("approval_lapsed", "warning")}
     assert "withholds" in found["trip-packing"].message and "flagged" in found["pin-01JB00000001"].message
     assert main(["vault-check", str(vault)]) == 0  # a warning, not an error
+
+
+def test_records__inbox_and_claim_lineage_fields__drafted_note_and_lineage_conform(vault):
+    (vault / "_inbox" / "draft.md").write_text(
+        "---\nid: inb-0123456789abcdef\ndrafted_by: claude\nsource_kind: transcript\nabout: Atlas kickoff\n"
+        "ingested: false\n---\nJane Doe leads the Atlas project\n", encoding="utf-8")
+    claim = {"id": "clm-01JB0000ATLAS0", "type": "semantic", "subject": "jane-doe", "predicate": "leads",
+             "cardinality": "many", "value": "Atlas project", "statement": "Jane Doe leads the Atlas project",
+             "attribution": "derived", "trust": "first-party", "valid_from": "2026-12-16",
+             "recorded_at": "2026-12-16T10:00:00+00:00", "note_quote": "Jane Doe leads the Atlas project",
+             "evidence": ["inb-0123456789abcdef"], "verdict_rev": "0123456789abcdef"}
+    store = open_store(None, vault)
+    (note,) = store.records("inbox_note")
+    assert note["id"] == "inb-0123456789abcdef" and records.schema_errors(note) == []
+    assert records.schema_errors(claim) == []
+    assert check_store(None, vault) == []
+
+
+def test_records__inbox_and_claim_lineage_fields__duplicate_pinned_id_reported(vault):
+    for name in ("a.md", "b.md"):
+        (vault / "_inbox" / name).write_text("---\nid: inb-0123456789abcdef\n---\nJane Doe prefers tea\n",
+                                             encoding="utf-8")
+    (finding,) = [f for f in check_store(None, vault) if f.rule == "duplicate_id"]
+    assert "inb-0123456789abcdef" in finding.location and finding.severity == "error"

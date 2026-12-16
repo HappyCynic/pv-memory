@@ -14,12 +14,14 @@ import hashlib
 import json
 import os
 from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from pv_memory.storage.backends.obsidian.codec import (
+    SETTLED,
     append_entry,
     decode,
     decode_at,
@@ -145,7 +147,7 @@ class ObsidianStore:
                 continue
             entry = _entry(location, (self.vault.root / location).read_bytes())
             _collect(entry, changes, problems, configs)
-        return Changes(changes, head or since, problems, configs)
+        return Changes(_moves_kept(changes), head or since, problems, configs)
 
     def _file_changes(self, since: str | None) -> Changes:
         """Files mode: the cursor is a snapshot of each note's modification time and record id."""
@@ -173,7 +175,7 @@ class ObsidianStore:
         for location, (_, record_id) in before.items():
             if location not in now and record_id:
                 changes.append(Change(record_id, None, None))
-        return Changes(changes, json.dumps(now, sort_keys=True, separators=(",", ":")), problems, configs)
+        return Changes(_moves_kept(changes), json.dumps(now, sort_keys=True, separators=(",", ":")), problems, configs)
 
     def apply(self, changeset: Changeset) -> Applied:
         current = {rid: entry for entry in self.entries()
@@ -191,12 +193,15 @@ class ObsidianStore:
             return Applied({}, tuple(stale))
         self._before_write()
         expected: dict[str, tuple[str, bytes]] = {}  # record id -> (vault path, the bytes written)
+        removed: list[str] = []  # vault paths a note moved away from
         self._originals: dict[str, bytes | None] = {}  # vault path -> its bytes before this changeset
         for create in changeset.creates:
             rid = str(record_id_of(create.record))
             if rid in stale or rid in current:  # already there, as written: a replayed flush
                 continue
             path = file_path(dict(create.record), encrypted=self.sync == "encrypted")
+            if create.record.get("type") == "inbox_note" and create.record.get("ingested") is True:
+                path = settled_location(path, datetime.now(UTC).year)  # drafted and settled before one flush
             if (self.vault.root / path).exists():
                 stale.append(rid)
                 continue
@@ -207,8 +212,17 @@ class ObsidianStore:
             entry = current[edit.record_id]
             text = (self.vault.root / entry.location).read_text(encoding="utf-8")
             record_type = record_type_of(entry.record or {})
-            expected[edit.record_id] = (entry.location, self._write(entry.location,
-                                                                    edit_fields(text, record_type, dict(edit.fields))))
+            fields = dict(edit.fields)
+            location = entry.location
+            if record_type == "inbox_note":  # pin the id the moment pv-memory first touches the note
+                fields["id"] = edit.record_id
+                if fields.get("ingested") is True and not location.startswith(SETTLED):
+                    # settled: out of the inbox, into the archive, keeping its pinned id and so its lineage
+                    location = settled_location(location, datetime.now(UTC).year)
+                    if (self.vault.root / location).exists():
+                        location = f"{location[:-3]}-{edit.record_id}.md"
+                    removed.append(entry.location)
+            expected[edit.record_id] = (location, self._write(location, edit_fields(text, record_type, fields)))
         for append in changeset.appends:
             path = file_path(dict(append.log), encrypted=False)
             target = self.vault.root / path
@@ -224,9 +238,11 @@ class ObsidianStore:
             for name in self.missing_views():
                 path = f"{DASHBOARD_FOLDER}/{name}"
                 expected[f"view:{name}"] = (path, self._write(path, (DASHBOARDS / name).read_text(encoding="utf-8")))
+        for path in removed:
+            self._remove(path)
         lost = tuple(rid for rid, (path, data) in expected.items()
                      if not (self.vault.root / path).is_file() or (self.vault.root / path).read_bytes() != data)
-        commit, moved = self._after_write(changeset, [path for path, _ in expected.values()]) if expected \
+        commit, moved = self._after_write(changeset, [path for path, _ in expected.values()], removed) if expected \
             else (None, [])
         if moved:  # the remote changed these files after the check: nothing from this changeset was pushed
             if self.sync == "encrypted":  # git mode's reset already put the working tree back
@@ -246,6 +262,11 @@ class ObsidianStore:
         os.replace(tmp, target)
         return data
 
+    def _remove(self, path: str) -> None:
+        target = self.vault.root / path
+        self._originals.setdefault(path, target.read_bytes() if target.is_file() else None)
+        target.unlink(missing_ok=True)
+
     def _restore(self) -> None:
         """Put back every file this changeset wrote, as it was before (removing the ones it created)."""
         for path, data in self._originals.items():
@@ -260,7 +281,8 @@ class ObsidianStore:
         if self.sync != "files":
             self.fetch()
 
-    def _after_write(self, changeset: Changeset, paths: list[str]) -> tuple[str | None, list[str]]:
+    def _after_write(self, changeset: Changeset, paths: list[str],
+                     removed: list[str] | None = None) -> tuple[str | None, list[str]]:
         """Git modes commit what was written as one commit with the changeset's message and trailers, and push it;
         files mode leaves it to the outside sync service. Returns (the commit, paths the remote changed meanwhile)."""
         if self.sync == "files":
@@ -270,8 +292,8 @@ class ObsidianStore:
             message += "\n\n" + "\n".join(f"{key}: {value}" for key, value in changeset.trailers)
         if self.sync == "encrypted" and self.password:
             data = {path: (self.vault.root / path).read_bytes() for path in paths}
-            return EncryptedClone(self.vault.root, self.password).commit_and_push(data, message)
-        return GitClone(self.vault.root).commit_and_push(paths, message)
+            return EncryptedClone(self.vault.root, self.password).commit_and_push(data, message, removed or [])
+        return GitClone(self.vault.root).commit_and_push([*paths, *(removed or [])], message)
 
     def records(self, record_type: str) -> Iterator[dict[str, Any]]:
         for entry in self.entries():
@@ -293,6 +315,18 @@ def _entry(location: str, data: bytes) -> Entry:
         return Entry(location, decode_at(location, data.decode("utf-8")), revision=revision)
     except (yaml.YAMLError, TypeError, UnicodeDecodeError) as e:
         return Entry(location, None, f"frontmatter could not be read: {type(e).__name__}", revision)
+
+
+def _moves_kept(changes: list[Change]) -> list[Change]:
+    """A note moved within the store shows up as a deletion at its old path and an arrival at its new one, in
+    either order. It still exists, so drop the deletion."""
+    present = {c.record_id for c in changes if not c.deleted}
+    return [c for c in changes if not (c.deleted and c.record_id in present)]
+
+
+def settled_location(location: str, year: int) -> str:
+    """Where a settled inbox note moves: `_inbox/_settled/<year>/`, keeping its file name."""
+    return f"{SETTLED}{year}/{location.rsplit('/', 1)[-1]}"
 
 
 def _collect(entry: Entry, changes: list[Change], problems: list[Entry], configs: list[str]) -> None:

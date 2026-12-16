@@ -296,7 +296,8 @@
                     "reference",
                     "pin_request",
                     "skill_proposal",
-                    "attachment"
+                    "attachment",
+                    "inbox_draft"
                   ]
                 }
               },

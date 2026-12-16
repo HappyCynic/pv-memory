@@ -207,7 +207,8 @@ class EncryptedClone:
                 out.append((status, path, old))
         return out
 
-    def commit_and_push(self, files: dict[str, bytes], message: str) -> tuple[str | None, list[str]]:
+    def commit_and_push(self, files: dict[str, bytes], message: str,
+                        removed: list[str] | tuple[str, ...] = ()) -> tuple[str | None, list[str]]:
         """Encrypt each written file and its path as Fit does, commit them onto the remote's tree in the bare clone,
         and push. When the remote moved, fetch: if it changed any of these paths, return them as stale without
         pushing; otherwise build the commit again on the new remote head, up to three times."""
@@ -223,6 +224,7 @@ class EncryptedClone:
                   for path, data in files.items()}
         blobs = {enc: git("hash-object", "-w", "--stdin", data=blob) for enc, blob in sealed.items()}
         by_encrypted = {fit.encrypt_path(self.password, path): path for path in files}
+        gone = {fit.encrypt_path(self.password, path): path for path in removed}
         for _ in range(PUSH_TRIES):
             parent = self.head()
             if parent:
@@ -231,6 +233,9 @@ class EncryptedClone:
                 index.unlink(missing_ok=True)
             for enc, sha in blobs.items():
                 git("update-index", "--add", "--cacheinfo", f"100644,{sha},{enc}")
+            if gone:  # mode 0 removes the entry; a bare clone has no work tree for --force-remove
+                git("update-index", "--index-info",
+                    data="".join(f"0 {'0' * 40}\t{enc}\n" for enc in gone).encode("utf-8"))
             tree = git("write-tree")
             commit = git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", message)
             pushed = self._git("push", "--quiet", "origin", f"{commit}:refs/heads/main", check=False).returncode == 0
@@ -238,6 +243,8 @@ class EncryptedClone:
                 self._git("update-ref", self.ref, commit)
                 manifest = self._manifest()
                 manifest.setdefault("files", {}).update({path: blobs[enc] for enc, path in by_encrypted.items()})
+                for path in gone.values():
+                    manifest["files"].pop(path, None)
                 manifest["commit"] = commit
                 self.manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True))
                 index.unlink(missing_ok=True)
@@ -245,7 +252,7 @@ class EncryptedClone:
             self._git("fetch", "--quiet", "origin", f"+refs/heads/main:{self.ref}")
             moved = set(filter(None, self._git("diff", "--name-only", "-z", parent or "", self.ref).stdout.split("\0"))) \
                 if parent else set()
-            if stale := sorted(by_encrypted[enc] for enc in moved & set(blobs)):
+            if stale := sorted({**by_encrypted, **gone}[enc] for enc in moved & (set(blobs) | set(gone))):
                 index.unlink(missing_ok=True)
                 return None, stale
         raise PushFailed(f"the remote refused the push {PUSH_TRIES} times")

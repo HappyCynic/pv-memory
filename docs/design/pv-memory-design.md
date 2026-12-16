@@ -116,7 +116,7 @@ The d values are starting points, not findings. The monthly calibration job refi
 
 Approvals on pinned items and procedural skills are pinned to content, an idea adapted from [kanbanr](https://github.com/startr-trade/kanbanr/blob/main/docs/src/using/with-claude.md). Each stores `approved_rev`, the hash of the text the user approved, and any edit by a client, the sleep cycle or the user lapses it. Reverting to the approved text restores the approval, because approvals follow content, not edit history. The hash covers the canonical record, not the backend's bytes, so an approval survives on every backend and a backend's reformatting does not lapse it.
 
-Episodes carry one of four retention classes: ephemeral (30 days), standard (365 days), evidence (kept while any live claim cites it) and legal hold. Notes the user writes in the inbox collection become semantic claims with first-party trust through review: each note not yet ingested is a pending `inbox` item, a client whose scope may write and record verdicts records its facts with `memory_remember` (`source_kind: user_inbox`, refused by `inbox_quote_found` unless the quote is in a pending note), and the user's verdict marks the note `ingested`. No model runs on the server for this. Files the user drops in the inbox become attachments. The inbox is also the fallback path for clients that cannot write.
+Episodes carry one of four retention classes: ephemeral (30 days), standard (365 days), evidence (kept while any live claim cites it) and legal hold. Notes the user writes in the inbox collection become semantic claims with first-party trust through review: each note not yet ingested is a pending `inbox` item, a client whose scope may write and record verdicts records its facts with `memory_remember` (`source_kind: user_inbox`, refused by `inbox_quote_found` unless the quote is in a pending note), and the user's verdict marks the note `ingested` and moves it to `_inbox/_settled/<year>/`. Every inbox claim cites its note in `evidence`, and the note's id is pinned in its front matter when it is first cited, so the link survives the move. A client may also draft a note from a document or transcript (`memory_draft_note`, `drafted_by` in the note): claims quoting only drafted notes are held (`user_authored`, attribution `derived`, the words in `note_quote`, never in `user_quote`) until the user settles the note. Approving ratifies the held claims whose words are still in the note and rejects the rest; rejecting withdraws every claim recorded from the note, whoever wrote it, and reopens what those claims closed. No model runs on the server for this. Files the user drops in the inbox become attachments. The inbox is also the fallback path for clients that cannot write.
 
 ```mermaid
 flowchart LR
@@ -628,6 +628,7 @@ Everything above the write-ahead log runs inside the tool call. Only the flusher
 | A file the user attaches to their own statement | Attachment cited by the semantic claim; its extracted text stays third-party |
 | The client's own inference, with no quote from the user | Rejected, unless the client states an override reason; it then lands flagged for the user's ratification |
 | A client scoped to quarantine | Quarantine by default |
+| Lines from an inbox note a client drafted (`drafted_by`), quoted as `user_inbox` | Held for the verdict on the note; attribution derived |
 | Instruction-like text from any non-user source, including extracted file text | Quarantine plus a flag in the weekly report |
 
 Every changeset carries the same attribution, whatever the backend. The ledger entry in mem-system is a commit with these trailers, listing record ids, fields and content hashes. On Git backends the content commit uses the same message, so the Git host's history view doubles as an audit view:
@@ -787,7 +788,7 @@ Ownership is set per collection, the same on every backend:
 | Procedural | The user | pv-memory writes only to the proposals collection |
 | References | pv-memory | The user may add notes to the body |
 | Quarantine | pv-memory creates | The user approves or rejects with the review field |
-| Inbox | The user | pv-memory sets `ingested: true` after processing notes and files |
+| Inbox | The user (a client may draft a note, marked `drafted_by`) | pv-memory sets `ingested` and pins `id`, and moves settled notes to `_inbox/_settled/<year>/` |
 | Attachments | pv-memory creates the record; bytes are immutable | A changed file is a new attachment; the user may edit name, label and notes |
 | Reports | pv-memory | Read-only for the user |
 | Authorities and policies config | The user; calibration proposes changes | Reloaded on change |

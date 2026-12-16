@@ -61,6 +61,7 @@ def decode(text: str) -> dict[str, Any]:
 
 
 INBOX = "_inbox/"
+SETTLED = INBOX + "_settled/"  # where settled inbox notes are archived, by year
 
 
 def inbox_id(location: str) -> str:
@@ -68,14 +69,19 @@ def inbox_id(location: str) -> str:
     return "inb-" + hashlib.sha256(location.encode("utf-8")).hexdigest()[:16]
 
 
+PINNED_INBOX_ID = re.compile(r"^inb-[0-9a-f]{16}$")
+
+
 def decode_at(location: str, text: str) -> dict[str, Any]:
-    """Decode a note found at `location`. A note the user writes in `_inbox/` (not its README, not a typed record)
-    is an inbox note: its text is the body, and its frontmatter may hold `sensitivity` and `ingested`."""
+    """Decode a note found at `location`. A note in `_inbox/` (not its README, not a typed record) is an inbox
+    note: its text is the body, and its frontmatter may hold `sensitivity`, `drafted_by`, `about`, `source_kind`,
+    `ingested` and a pinned `id`. Without a pinned id, the id is derived from the note's location."""
     record = decode(text)
     if location.startswith(INBOX) and location.endswith(".md") and location.rsplit("/", 1)[-1] != "README.md" \
-            and not record.get("type"):
+            and record.get("type") in (None, "inbox_note"):
         record["type"] = "inbox_note"
-        record["id"] = inbox_id(location)
+        if not PINNED_INBOX_ID.match(str(record.get("id") or "")):
+            record["id"] = inbox_id(location)
     return record
 
 
@@ -119,7 +125,8 @@ LINK_FIELDS = {"semantic": frozenset({"subject"})}
 _NOT_FRONTMATTER = frozenset({"body", "sections"})
 # Where each record type's files live, and the episode log's path pattern.
 FOLDERS = {"semantic": "10-semantic/claims", "quarantine": "50-quarantine", "pin_request": "00-pinned/_requests",
-           "pinned": "00-pinned", "reference": "30-references", "attachment": "40-attachments"}
+           "pinned": "00-pinned", "reference": "30-references", "attachment": "40-attachments",
+           "inbox_note": "_inbox"}
 
 
 def _field_lines(name: str, value: Any) -> str:
@@ -140,8 +147,10 @@ def encode(record: dict[str, Any]) -> str:
     """Canonical record to Markdown: flat frontmatter in the record's own field order, link fields as wikilinks,
     then the body. An episode log's sections are written into its body."""
     record_type = record.get("type") if isinstance(record.get("type"), str) else None
+    # An inbox note is recognised by where it lives, so a drafted one looks like any note the user writes there.
+    skip = _NOT_FRONTMATTER | ({"type"} if record_type == "inbox_note" else frozenset())
     lines = "".join(_field_lines(k, _as_link(record_type, k, v)) for k, v in record.items()
-                    if k not in _NOT_FRONTMATTER and v is not None)
+                    if k not in skip and v is not None)
     body = str(record.get("body") or "")
     if record_type == "episode-log" and not body and record.get("sections"):
         body = "".join(entry_text(s) for s in record["sections"])

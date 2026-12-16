@@ -34,7 +34,7 @@ from typing import Any
 from pv_memory.core import indexing, records, supersession, text
 from pv_memory.core import labels as label_list
 from pv_memory.core.activation import activation, base_level
-from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev, record_approval
+from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev, inbox_rev, record_approval
 from pv_memory.core.authority import Registry
 from pv_memory.core.labels import Labels
 from pv_memory.core.rules import Refusal, read_engine
@@ -190,6 +190,29 @@ def _windows(rows: Iterable[Indexed]) -> dict[str, tuple[date | None, date | Non
         if resolution.valid_to is not None and (end is None or resolution.valid_to < end):
             windows[record_id] = (start, resolution.valid_to)
     return windows
+
+
+def citing(rows: Iterable[Indexed], note_id: str) -> list[Indexed]:
+    """The claims recorded from an inbox note: those whose evidence names it, oldest first."""
+    found = [r for r in rows if records.memory_type_of(r.item.record) is MemoryType.SEMANTIC
+             and note_id in (r.item.record.get("evidence") or ())]
+    return sorted(found, key=lambda r: (str(r.item.record.get("recorded_at") or ""), r.item.record_id))
+
+
+def quoted(claim: Mapping[str, Any], note: Mapping[str, Any]) -> bool:
+    """Whether the words a claim quotes are still in the note."""
+    words = str(claim.get("note_quote") or claim.get("user_quote") or "").strip()
+    return bool(words) and words in str(note.get("body") or "")
+
+
+def note_claim_status(claim: Mapping[str, Any], note: Mapping[str, Any]) -> str:
+    """A claim's state as listed with its inbox note: rejected, no longer in the note (so approving the note
+    rejects it), held for the note's verdict, or live."""
+    if claim.get("ratification") == "rejected":
+        return "rejected"
+    if not quoted(claim, note):
+        return "no_longer_in_note"
+    return "held" if claim.get("ratification") == "pending" else "live"
 
 
 def held(record: Mapping[str, Any]) -> bool:
@@ -460,6 +483,25 @@ def _unknown(reason: str) -> dict[str, str]:
     return {"unknown": reason}
 
 
+def _inbox_link(memory: Memory, note_id: str) -> dict[str, Any]:
+    """An inbox note cited as evidence: the note, what it is about, who drafted it and whether it is settled."""
+    row = memory.index.get(memory.store, note_id)
+    if row is None:
+        return {"note": note_id, **_unknown("no inbox note with this id was found; it may have been deleted")}
+    note = row.item.record
+    link = {"note": note_id, "about": note.get("about"), "drafted_by": note.get("drafted_by"),
+            "ingested": note.get("ingested") is True}
+    return {k: v for k, v in link.items() if v is not None}
+
+
+def _drafter(memory: Memory, cited: Sequence[str]) -> str | None:
+    for note_id in cited:
+        row = memory.index.get(memory.store, str(note_id)) if str(note_id).startswith("inb-") else None
+        if row is not None and row.item.record.get("drafted_by"):
+            return str(row.item.record["drafted_by"])
+    return None
+
+
 def why(memory: Memory, record_id: str, *, client: str | None = None) -> dict[str, Any]:
     """Lineage of a claim: its evidence episodes, the user's quote, the client and the changeset. Each link is
     present or explicitly marked unknown, with the reason. With a client, a record that client may not read
@@ -485,11 +527,18 @@ def why(memory: Memory, record_id: str, *, client: str | None = None) -> dict[st
     if not cited:
         evidence = _unknown("the claim cites no episode")
     else:
-        evidence = [sections.get(ep) or {"episode": ep, **_unknown(
+        evidence = [_inbox_link(memory, ep) if str(ep).startswith("inb-") else sections.get(ep) or {"episode": ep, **_unknown(
             "the episodes store is not open" if memory.episodes is None else "no episode with this id was found")}
             for ep in cited]
     quote = record.get("user_quote")
     client = record.get("source_client")
+    if record.get("note_quote"):  # a client drafted the words; the user approved the note, not these words
+        extra = {"note_quote": record["note_quote"]}
+        quote_link: Any = _unknown(f"the words were drafted by {_drafter(memory, cited) or 'a client'}; the user "
+                                   "settles the note they are in")
+    else:
+        extra = {}
+        quote_link = quote if quote else _unknown("the claim carries no user_quote")
     return {
         "id": record_id,
         "found": True,
@@ -497,7 +546,7 @@ def why(memory: Memory, record_id: str, *, client: str | None = None) -> dict[st
         "revision": row.item.revision,
         "authored_by": row.authored_by,
         "evidence": evidence,
-        "user_quote": quote if quote else _unknown("the claim carries no user_quote"),
+        "user_quote": quote_link, **extra,
         "client": client if client else _unknown("the claim names no source_client"),
         "changeset": _unknown("changesets are recorded by the write path (Phase 2); none exists for this record"),
         "superseded_by": record.get("superseded_by"),
@@ -608,10 +657,15 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
     may_judge = bool((memory.config("scopes").get("clients") or {}).get(client, {}).get("verdicts"))
     wanted = set(kinds) if kinds else set(REVIEW_ORDER)
     pending: list[tuple[int, str, str, dict[str, Any]]] = []
-    for rid, row in _Snapshot(memory).rows.items():
+    snapshot = _Snapshot(memory)
+    open_notes = {rid for rid, row in snapshot.rows.items()
+                  if row.item.record_type == "inbox_note" and row.item.record.get("ingested") is not True}
+    for rid, row in snapshot.rows.items():
         record = row.item.record
         if rid in memory.suppressed or deployment.of(record) not in labels:
             continue
+        if record.get("ratification") == "pending" and open_notes & set(record.get("evidence") or ()):
+            continue  # settled by the verdict on the inbox note it quotes, listed with that note
         found = _pending_kind(record, records.memory_type_of(record))
         if found is None or found[0] not in wanted:
             continue
@@ -642,14 +696,20 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
             pending.append((REVIEW_ORDER.index("config_change"), str(proposal["id"]), proposal["id"],
                             {k: v for k, v in item.items() if v not in (None, "")}))
     if "inbox" in wanted:
-        for rid, row in _Snapshot(memory).rows.items():
+        rows = snapshot.rows
+        for rid, row in rows.items():
             note = row.item.record
             if row.item.record_type != "inbox_note" or note.get("ingested") is True or rid in memory.suppressed \
                     or deployment.of(note) not in labels:
                 continue
             item = {"id": rid, "kind": "inbox", "statement": str(note.get("body") or "").strip(),
-                    "rev": row.item.revision, "verdicts": list(VERDICTS["inbox"]) if may_judge else []}
-            pending.append((REVIEW_ORDER.index("inbox"), rid, rid, item))
+                    "rev": inbox_rev(note), "verdicts": list(VERDICTS["inbox"]) if may_judge else [],
+                    "drafted_by": note.get("drafted_by"), "about": note.get("about"),
+                    "source_kind": note.get("source_kind"),
+                    "claims": [{"id": c.item.record_id, "statement": records.statement_of(c.item.record),
+                                "status": note_claim_status(c.item.record, note)}
+                               for c in citing(rows.values(), rid)] or None}
+            pending.append((REVIEW_ORDER.index("inbox"), rid, rid, {k: v for k, v in item.items() if v is not None}))
     if "feedback" in wanted:
         rows = _Snapshot(memory).rows
         latest = memory.journal.latest(memory.store, (*USE_KINDS, *DISTRUST_KINDS, REVIEWED))

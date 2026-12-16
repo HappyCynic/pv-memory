@@ -37,4 +37,14 @@ Any MCP client that can send a fixed `Authorization` header can connect the same
 
 ## The inbox
 
-Notes you write in the core vault's `_inbox/` folder, including "Memory candidates" blocks you paste from a read-only client, wait in the review queue. Any client whose scope lets it write and record your verdicts can go through them with you: say "let's review memory".
+Notes you write in the core vault's `_inbox/` folder, including "Memory candidates" blocks you paste from a read-only client, wait in the review queue. Any client whose scope lets it write and record your verdicts can go through them with you: say "let's review memory". Once you approve or reject a note, pv-memory moves it to `_inbox/_settled/<year>/`, where it stays as the evidence its facts point to.
+
+### Drafting from documents and transcripts
+
+A client whose scope's `may_write` includes `inbox_draft` can turn a document, meeting transcript or tool output into a note for you to check (`memory_draft_note`). The note is marked `drafted_by` that client, and nothing in it is your fact yet:
+
+1. The client drafts the note and records each line from it with `memory_remember` (`source_kind: user_inbox`). Those facts are held.
+2. You read the note, in your notes app or through the client, and edit or delete lines. The client records changed lines again.
+3. You approve the note: the facts whose lines are still there become current, marked as approved by you but drafted by the client (`attribution: derived`, `trust: first-party`). The facts whose lines you removed are rejected. Rejecting the note withdraws all of them.
+
+To get the same treatment for a draft another tool made, paste it into a note with `drafted_by: <tool name>` in its front matter (see the inbox README in your vault). Give a client `inbox_draft` in the onboarding conversation.

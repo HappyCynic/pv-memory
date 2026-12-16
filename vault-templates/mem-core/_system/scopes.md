@@ -19,12 +19,12 @@ labels:
   finance: "Money, accounts and financial details."
   work: "Your job, employer, colleagues and work projects."
 default_label: personal
-onboarding_template_rev: 0339b232242b50d9
+onboarding_template_rev: d0959d20591988ff
 clients:
   claude:
     write_mode: direct
     built_in_memory: allowed   # ADR-002: may also use its own memory; keep_out (the default) says not to
-    may_write: [semantic, episodic, reference, working, attachment, pin_request, skill_proposal]
+    may_write: [semantic, episodic, reference, working, attachment, pin_request, skill_proposal, inbox_draft]
     read_labels: [general, personal, family, health, finance]
     verdicts: true
   claude-code:

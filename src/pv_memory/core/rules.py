@@ -40,6 +40,7 @@ class Check(StrEnum):
     STALE_REVISION = "stale_revision"
     REFS_MISSING = "refs_missing"
     INBOX_QUOTE_FOUND = "inbox_quote_found"
+    USER_AUTHORED = "user_authored"
 
 
 class Outcome(StrEnum):
@@ -196,7 +197,8 @@ def read_engine() -> tuple[RulesEngine, Gate]:
 #   predicate and blocked_predicates: the authority registry; write_mode, may_write and needs: the client's scope
 #   and the record kind the item needs; source_kind, user_quote: provenance; pattern_families: instruction
 #   patterns that fired; attachments and known_attachments: cited ids and the ids that exist; inbox_quote_found:
-#   for a user_inbox item, whether its quote is in a pending inbox note the writer can read.
+#   for a user_inbox item, whether its quote is in a pending inbox note the writer can read; inbox_drafted_only:
+#   whether every such note was drafted by a client rather than written by the user.
 
 USER_SOURCES = frozenset({"user_stated", "user_inbox"})
 FIRST_PARTY_SOURCES = frozenset({"user_stated", "user_inbox", "client_inferred"})
@@ -239,6 +241,14 @@ def _inbox_quote_found(ctx: Mapping[str, Any]) -> Result:
     return Result(Check.INBOX_QUOTE_FOUND, Outcome.PASS)
 
 
+def _user_authored(ctx: Mapping[str, Any]) -> Result:
+    """A quote found only in client-drafted inbox notes is not the user's own words: it is held until the user
+    settles the note, never stored as their statement."""
+    if ctx.get("source_kind") == "user_inbox" and ctx.get("inbox_drafted_only"):
+        return Result(Check.USER_AUTHORED, Outcome.WARN, "the quote is only in client-drafted inbox notes")
+    return Result(Check.USER_AUTHORED, Outcome.PASS)
+
+
 def _first_party_source(ctx: Mapping[str, Any]) -> Result:
     if ctx.get("source_kind") not in FIRST_PARTY_SOURCES:
         return Result(Check.FIRST_PARTY_SOURCE, Outcome.BLOCK, f"source {ctx.get('source_kind')} is third-party")
@@ -247,7 +257,8 @@ def _first_party_source(ctx: Mapping[str, Any]) -> Result:
 
 def _no_instruction_pattern(ctx: Mapping[str, Any]) -> Result:
     families = ctx.get("pattern_families") or ()
-    if families and ctx.get("source_kind") not in USER_SOURCES:
+    # Words from a client-drafted inbox note are not the user's own, so they are screened like any other source.
+    if families and (ctx.get("source_kind") not in USER_SOURCES or ctx.get("inbox_drafted_only")):
         return Result(Check.NO_INSTRUCTION_PATTERN, Outcome.BLOCK, ", ".join(families))
     return Result(Check.NO_INSTRUCTION_PATTERN, Outcome.PASS)
 
@@ -266,6 +277,7 @@ WRITE_CHECKS: Mapping[Check, CheckFn] = {
     Check.SCOPE_ALLOWS: _scope_allows,
     Check.HAS_USER_QUOTE: _has_user_quote,
     Check.INBOX_QUOTE_FOUND: _inbox_quote_found,
+    Check.USER_AUTHORED: _user_authored,
     Check.FIRST_PARTY_SOURCE: _first_party_source,
     Check.NO_INSTRUCTION_PATTERN: _no_instruction_pattern,
     Check.ATTACHMENTS_EXIST: _attachments_exist,
@@ -274,13 +286,22 @@ WRITE_CHECKS: Mapping[Check, CheckFn] = {
 
 def write_engine() -> tuple[RulesEngine, Gate]:
     """The engine and gate every written item passes. Third-party sources and instruction patterns never refuse:
-    they are warnings that routing turns into quarantine. A missing quote can be overridden with a reason, which
+    they are warnings that routing turns into quarantine. A quote found only in client-drafted inbox notes is a
+    warning that routing holds for the note's verdict. A missing quote can be overridden with a reason, which
     routing turns into a claim held for the user's ratification."""
     engine = RulesEngine(WRITE_CHECKS)
     return engine, engine.gate(
         "write", ["schema_valid", "no_secret", "not_mastered", "scope_allows", "has_user_quote", "inbox_quote_found",
-                  "first_party_source", "no_instruction_pattern", "attachments_exist"],
-        warn_only=["first_party_source", "no_instruction_pattern"], overridable=["has_user_quote"])
+                  "user_authored", "first_party_source", "no_instruction_pattern", "attachments_exist"],
+        warn_only=["user_authored", "first_party_source", "no_instruction_pattern"], overridable=["has_user_quote"])
+
+
+def draft_engine() -> tuple[RulesEngine, Gate]:
+    """The gate a drafted inbox note passes: it must fit the contract and the client's scope and hold no secret.
+    It needs no quote: it is a candidate the user settles, and the claims recorded from it are gated on their
+    own."""
+    engine = RulesEngine(WRITE_CHECKS)
+    return engine, engine.gate("draft", ["schema_valid", "no_secret", "scope_allows"])
 
 
 def episode_engine() -> tuple[RulesEngine, Gate]:
