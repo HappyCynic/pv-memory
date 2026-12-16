@@ -14,7 +14,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 4 | `add-read-tools` | 1 | 3 | Archived 2026-11-19; Phase 1 gate met |
 | 5 | `add-memory-write-path` | 2 | 4 | Archived 2026-12-08 (Phase 2 slice 1 of 3) |
 | 5a | `add-bearer-tokens` | 2 | 5 | Archived 2026-12-11 (Phase 2 slice 2 of 3) |
-| 5b | `add-client-integrations` | 2 | 5 | Proposed 2026-12-14 (Phase 2 slice 3 of 3) |
+| 5b | `add-client-integrations` | 2 | 5 | Archived 2026-12-16 (Phase 2 slice 3 of 3) |
 | 6 | `add-onboarding` | 2 | 4, 5 | Archived 2026-12-11 |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
 | 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
@@ -54,7 +54,7 @@ Stop and ask when a task needs a decision listed in `docs/decisions/README.md`, 
 - **Changes (split decided 2026-11-19):**
   1. `add-memory-write-path` (archived 2026-12-08; see `openspec/changes/archive/2026-12-08-add-memory-write-path/`): the write path, per-client credentials and write scopes.
   2. `add-bearer-tokens` (archived 2026-12-11; see `openspec/changes/archive/2026-12-11-add-bearer-tokens/`): every call authenticated with a bearer token whose allow list bounds the client names it may claim (ADR-020). Renamed from `add-client-scopes` on 2026-12-08, when task scopes and OAuth in pv-memory were dropped.
-  3. `add-client-integrations` (proposed 2026-12-14; see `openspec/changes/add-client-integrations/`): `_inbox/` triage by any client its scope permits, the Claude Code plugin, the client guide (`docs/clients.md`, Claude first) and the optional dashboard install.
+  3. `add-client-integrations` (archived 2026-12-16; see `openspec/changes/archive/2026-12-16-add-client-integrations/`): `_inbox/` triage by any client its scope permits, the Claude Code plugin, the client guide (`docs/clients.md`, Claude first) and the optional dashboard install.
 
   `add-onboarding` came between slices 2 and 3 (archived 2026-12-11; see `openspec/changes/archive/2026-12-11-add-onboarding/`).
 - **Expected capabilities:** `write-path`, `scopes`, `conflicts`; adds to `storage-port`, `backends/obsidian`, `tool-contract`
