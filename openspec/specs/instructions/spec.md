@@ -82,3 +82,11 @@ WHERE a client's scope allows verdicts and writes, THE SYSTEM SHALL add to its g
 - **WHEN** instructions are generated for a client that may record verdicts and write, and for one that may not record verdicts
 - **THEN** only the first mentions `user_inbox`, and both fit the template's character budget
 - Proof: `test_instructions__inbox_step__review_step_covers_the_inbox`
+
+### Requirement: Drafting step
+WHEN a client's scope allows `inbox_draft` and the client may write and record verdicts, THE SYSTEM SHALL add to its inbox review step a sentence saying to file facts from documents or transcripts with `memory_draft_note` first (the tool's description carries the rest of the procedure); WHEN the scope does not allow it, the sentence SHALL be absent.
+
+#### Scenario: Step follows scope
+- **WHEN** instructions are generated for a client allowed `inbox_draft` and for one that is not
+- **THEN** only the first names `memory_draft_note`, and the template's `claude`, which may draft, stays within its 1,500-character budget
+- Proof: `test_instructions__drafting_step__step_follows_scope`

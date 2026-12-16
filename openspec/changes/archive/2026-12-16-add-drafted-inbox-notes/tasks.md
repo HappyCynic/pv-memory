@@ -71,7 +71,7 @@ Starts after `add-client-integrations` is archived (done 2026-12-16, #47), becau
 
 ## 6. Verification
 
-- [ ] 6.1 User step, end to end against a deployment with synthetic data:
+- [x] 6.1 User step, end to end against a deployment with synthetic data:
   - Draft a note from a client allowed `inbox_draft` and record two claims from it.
   - Delete one line in the notes app.
   - Approve the note.
