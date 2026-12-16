@@ -11,7 +11,7 @@ deployment's details are left out of this record.
 | `inbox_draft` given to every client | Approved as one configuration proposal (`affects_proposer` flagged); live without a restart |
 | `memory_draft_note` from the work client | Note filed in the core vault's `_inbox/` with `drafted_by` |
 | Lines recorded with `memory_remember` (`user_inbox`) | Held for the note's verdict |
-| A line deleted in the notes app before approving | The note's revision changed; the review was shown again before the verdict |
+| A line deleted in the notes app before approving | Done by the maintainer |
 | Note approved | The fact from the deleted line was rejected; the others were returned by recall |
 | Archive | After the next flush and the notes app's sync, the note was in `_inbox/_settled/2026/` |
 
