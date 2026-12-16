@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pv_memory.core import identity, recall, records
-from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev, record_approval
+from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev, inbox_rev, record_approval
 from pv_memory.core.conflicts import set_fields
 from pv_memory.core.recall import PENDING_COMMIT, Memory
 from pv_memory.core.rules import Check, Refusal
@@ -94,8 +94,9 @@ def verdict(memory: Memory, *, client: str, item_id: str, rev: str, verdict: str
     if kind is None:
         return _refuse("not_pending", f"{item_id} is not waiting for a verdict.", ("memory_review",),
                        "Call memory_review for the items that are. Do not work around this limit.")
-    # An inbox note's revision is the note's own, so any edit to it after it was shown makes a verdict stale.
-    current = row.item.revision if kind == "inbox" else content_rev(approvable_text(record))
+    # An inbox note's revision covers its text and the user's fields, so any edit to it after it was shown makes a
+    # verdict stale, while the id and `ingested` pv-memory sets do not.
+    current = inbox_rev(record) if kind == "inbox" else content_rev(approvable_text(record))
     if rev != current:
         return _refuse(Check.STALE_REVISION.value, f"{item_id} changed since it was shown (current revision "
                        f"{current}); a verdict counts only for the content the user saw.", ("memory_review",),
@@ -163,8 +164,8 @@ def _effects(memory: Memory, call: _Call, kind: str, verdict: str, row: Any, rev
                                     "metadata.approved_at": call.now.isoformat(), "metadata.approved_rev": rev})]
     if kind == "pinned":
         return [_edit(call, row, approved_by="user", approved_rev=rev)]
-    if kind == "inbox":  # approve: recorded as shown; reject: nothing in it to keep. Either way the note is settled.
-        return [_edit(call, row, ingested=True)]
+    if kind == "inbox":
+        return [*_settle_claims(memory, call, row, verdict, rev), _edit(call, row, ingested=True)]
     if kind == "feedback":
         memory.journal.record(memory.store, [row.item.record_id], recall.REVIEWED, call.at, call.client)
         if verdict == "change":
@@ -176,6 +177,51 @@ def _effects(memory: Memory, call: _Call, kind: str, verdict: str, row: Any, rev
             return [] if result.get("refused") is None else result
         return []
     raise AssertionError(kind)
+
+
+def _settle_claims(memory: Memory, call: _Call, note_row: Any, verdict: str, rev: str) -> list[Op]:
+    """The note's verdict settles the claims recorded from it. Approve ratifies each held claim whose words are
+    still in the note (first-party trust; attribution stays as recorded) and supersedes what it replaces, as a live
+    write would; a claim whose words the user removed is rejected. Reject rejects every claim citing the note,
+    whoever wrote it, and reopens what those claims had closed."""
+    note = note_row.item.record
+    rows = {r.item.record_id: r for r in memory.index.rows(memory.store)}
+    ops: list[Op] = []
+    for claim_row in recall.citing(rows.values(), note_row.item.record_id):
+        claim = claim_row.item.record
+        if claim.get("ratification") == "rejected":
+            continue
+        if verdict == "reject" or not recall.quoted(claim, note):
+            ops.append(_edit(call, claim_row, ratification="rejected"))
+            ops += _reopen(call, rows, claim_row.item.record_id)
+        elif claim.get("ratification") == "pending":
+            ops.append(_edit(call, claim_row, ratification=None, trust="first-party", verdict_rev=rev))
+            ops += _closes(call, rows, claim)
+    return ops
+
+
+def _reopen(call: _Call, rows: Mapping[str, Any], claim_id: str) -> list[Op]:
+    """Undo the supersessions a rejected claim made: the claims it closed are open again."""
+    return [_edit(call, r, superseded_by=None, valid_to=None) for r in rows.values()
+            if r.item.record.get("superseded_by") == claim_id]
+
+
+def _closes(call: _Call, rows: Mapping[str, Any], claim: Mapping[str, Any]) -> list[Op]:
+    """A ratified cardinality-one claim closes the current claims with its key that started no later, as a live
+    write would have."""
+    if claim.get("cardinality") != "one":
+        return []
+    start = records.as_date(claim.get("valid_from"))
+    out = []
+    for r in rows.values():
+        old = r.item.record
+        if (r.item.record_id != claim["id"] and records.memory_type_of(old) is MemoryType.SEMANTIC
+                and not recall.held(old) and not old.get("superseded_by") and old.get("subject") == claim.get("subject")
+                and old.get("predicate") == claim.get("predicate")):
+            old_from = records.as_date(old.get("valid_from"))
+            if start is not None and old_from is not None and old_from <= start:
+                out.append(_edit(call, r, superseded_by=claim["id"], valid_to=start.isoformat()))
+    return out
 
 
 def _conflict(memory: Memory, call: _Call, conflict_id: str, rev: str, verdict: str,

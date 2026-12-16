@@ -129,3 +129,12 @@ def test_instructions__inbox_step__review_step_covers_the_inbox():
     for other in ("reader", "judge-only"):  # no verdicts, or verdicts but no writes: no inbox step
         made = render(other, scopes, AUTHORITIES)
         assert "user_inbox" not in made.text and made.fits
+
+
+def test_instructions__drafting_step__step_follows_scope():
+    drafter = {**SCOPES["clients"]["writer"], "may_write": ["semantic", "inbox_draft"]}
+    scopes = {"clients": {**SCOPES["clients"], "drafter": drafter}}
+    assert "memory_draft_note" in render("drafter", scopes, AUTHORITIES).text
+    assert "memory_draft_note" not in render("writer", scopes, AUTHORITIES).text
+    template = for_vault(None, Path("vault-templates/mem-core"), "claude")  # the template's claude may draft
+    assert "memory_draft_note" in template.text and len(template.text) <= 1500

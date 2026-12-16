@@ -112,7 +112,7 @@ class Arrival:
 # A dotted name is a field inside a nested mapping (a skill's `metadata`).
 MACHINE_OWNED: Mapping[str, frozenset[str]] = {
     "semantic": frozenset({"superseded_by", "valid_to", "merged_into", "tier", "ratification", "override_reason",
-                           "trust", "attribution"}),
+                           "trust", "attribution", "verdict_rev"}),
     "quarantine": frozenset({"review", "corroborated_by"}),
     "pin_request": frozenset({"review", "pin", "statement"}),  # pv-memory files it; a `change` verdict rewords it
     "pinned": frozenset({"approved_by", "approved_rev", "approved_at"}),
@@ -120,7 +120,7 @@ MACHINE_OWNED: Mapping[str, frozenset[str]] = {
                              "metadata.approved_at"}),
     "reference": frozenset(),
     "attachment": frozenset({"extraction"}),
-    "inbox_note": frozenset({"ingested"}),  # the user's text and label stay theirs
+    "inbox_note": frozenset({"ingested", "id"}),  # the user's text and label stay theirs; the id is pinned once
 }
 
 

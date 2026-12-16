@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Inbox notes (spec: inbox). Synthetic notes only."""
+from datetime import timedelta
+
 import pytest
 from conftest import write_skill
 from test_configuration import NOW, Deployment
@@ -95,7 +97,8 @@ def test_inbox__verdict_settles_the_note__approved_note_marked_ingested(dep):
     assert dep.verdict(item)["status"] == "pending_commit"
     assert _inbox(dep) == []  # read-your-writes: settled before the flush
     dep.flush()
-    text = (dep.vault / "_inbox" / "tea.md").read_text(encoding="utf-8")
+    assert not (dep.vault / "_inbox" / "tea.md").exists()  # archived out of the inbox
+    text = next((dep.vault / "_inbox" / "_settled").rglob("tea.md")).read_text(encoding="utf-8")
     assert "ingested: true" in text and text.endswith("---\nJane Doe prefers tea\n")
     dep.reopen()
     assert _inbox(dep) == []
@@ -137,8 +140,9 @@ def test_inbox__inbox_claims_quote_a_pending_note__quote_from_a_pending_note_acc
     _pending(dep, text="Shopping thoughts.\nJane Doe prefers tea\n")
     item = _remember(dep, _inbox_claim("  Jane Doe prefers tea "))
     assert item["status"] == "pending_commit" and item.get("refused") is None
-    (op,) = dep.wal.ops()
+    op, cite = dep.wal.ops()
     assert op.record["trust"] == "first-party" and op.record["type"] == "semantic"
+    assert cite.record_id == op.record["evidence"][0] and cite.fields == ("ingested",)
 
 
 def test_inbox__inbox_claims_quote_a_pending_note__quote_not_in_the_inbox_refused(dep):
@@ -185,3 +189,225 @@ def test_inbox__triage_follows_scope__quarantined_clients_inbox_claims_wait_for_
     assert item["status"] == "pending_commit"
     (op,) = dep.wal.ops()
     assert op.record["type"] == "quarantine"
+
+
+# Drafted notes (add-drafted-inbox-notes)
+
+DRAFT = "Jane Doe prefers tea\nJane Doe leads the Atlas project\n"
+
+
+def _draft(dep, body=DRAFT, client="claude", ref="d1", **extra):
+    from pv_memory.core import writes
+
+    return writes.draft_note(dep.memory, client=client, client_ref=ref, body=body, source_kind="transcript",
+                             about="Atlas kickoff with Acme Corp", handle=f"ctx-{client}", now=NOW, **extra)
+
+
+def _settle(dep):
+    dep.flush()
+    dep.reopen()
+
+
+def _drafted(dep):
+    """A drafted note filed and flushed to the vault; returns its id."""
+    note_id = _draft(dep)["id"]
+    _settle(dep)
+    return note_id
+
+
+def _atlas(quote="Jane Doe leads the Atlas project"):
+    return {"statement": "Jane Doe leads the Atlas project", "subject": "jane-doe", "predicate": "leads",
+            "value": "Atlas project", "cardinality": "many", "source_kind": "user_inbox", "user_quote": quote}
+
+
+def _claims(dep):
+    return {c["statement"]: c for c in dep.store.records("semantic") if c.get("evidence")}
+
+
+def test_inbox__drafted_notes__draft_filed_no_claim(dep):
+    receipt = _draft(dep)
+    assert receipt["id"].startswith("inb-") and receipt["status"] == "pending_commit"
+    (item,) = _inbox(dep)  # read-your-writes
+    assert (item["id"], item["drafted_by"], item["about"]) == (receipt["id"], "claude", "Atlas kickoff with Acme Corp")
+    assert [op.record["type"] for op in dep.wal.ops()] == ["inbox_note"]
+    _settle(dep)
+    (note,) = dep.store.records("inbox_note")
+    assert note["id"] == receipt["id"] and note["drafted_by"] == "claude" and note["body"] == DRAFT
+    text = (dep.vault / "_inbox" / f"{receipt['id']}.md").read_text(encoding="utf-8")
+    assert "type:" not in text and f"id: {receipt['id']}" in text  # looks like any note; its id pinned
+
+
+def test_inbox__drafted_notes__draft_outside_scope_refused(dep):
+    refused = _draft(dep, client="chatgpt")  # the template's chatgpt may not draft
+    assert refused["rule"] == "scope_allows" and "inbox_draft" not in refused["allowed"]
+    assert dep.wal.ops() == []
+
+
+def test_inbox__drafted_notes__draft_with_a_secret_refused(dep):
+    refused = _draft(dep, body="Jane Doe's API key is sk-ant-api03-" + "x" * 40 + "\n")
+    assert refused["rule"] == "no_secret" and dep.wal.ops() == []
+
+
+def test_inbox__drafted_notes__hand_pasted_draft_recognised(dep):
+    _note(dep.vault, "pasted.md", "---\ndrafted_by: meeting-tool\nsource_kind: transcript\n---\n" + DRAFT)
+    dep.reopen()
+    (item,) = _inbox(dep)
+    assert item["drafted_by"] == "meeting-tool"
+    assert _remember(dep, _atlas())["route"] == "held"
+
+
+def test_inbox__drafted_claims_held__claim_from_a_drafted_note_held(dep):
+    note_id = _drafted(dep)
+    item = _remember(dep, _atlas())
+    assert item["route"] == "held" and "approves the drafted note" in item["message"]
+    record = dep.memory.index.get(dep.memory.store, item["id"]).item.record
+    assert record["note_quote"] == "Jane Doe leads the Atlas project" and "user_quote" not in record
+    assert (record["attribution"], record["trust"], record["ratification"]) == ("derived", "client-inferred", "pending")
+    assert record["evidence"] == [note_id]
+    found = recall.recall(dep.memory, "Which project does Jane Doe lead?", client="claude", now=NOW)
+    assert item["id"] not in [i["id"] for i in found.to_dict()["items"]]
+
+
+def test_inbox__drafted_claims_held__user_written_note_wins(dep):
+    note_id = _drafted(dep)
+    _note(dep.vault, "mine.md", "Jane Doe leads the Atlas project\n")
+    dep.reopen()
+    item = _remember(dep, _atlas())
+    assert item["route"] == "semantic"
+    record = dep.memory.index.get(dep.memory.store, item["id"]).item.record
+    assert record["user_quote"] and record["attribution"] == "user-stated"
+    assert set(record["evidence"]) == {note_id, inbox_id("_inbox/mine.md")}
+
+
+def test_inbox__note_lineage__claim_cites_its_note(dep):
+    _pending(dep)
+    item = _remember(dep, _inbox_claim("Jane Doe prefers tea"))
+    note_id = inbox_id("_inbox/tea.md")
+    assert dep.memory.index.get(dep.memory.store, item["id"]).item.record["evidence"] == [note_id]
+    _settle(dep)
+    text = (dep.vault / "_inbox" / "tea.md").read_text(encoding="utf-8")
+    assert f"id: {note_id}" in text and "ingested: false" in text and text.endswith("Jane Doe prefers tea\n")
+
+
+def test_inbox__note_lineage__moved_note_keeps_its_id(dep):
+    _pending(dep)
+    _remember(dep, _inbox_claim("Jane Doe prefers tea"))
+    _settle(dep)
+    (dep.vault / "_inbox" / "tea.md").rename(dep.vault / "_inbox" / "renamed.md")
+    dep.reopen()
+    (item,) = _inbox(dep)
+    assert item["id"] == inbox_id("_inbox/tea.md") and [c["status"] for c in item["claims"]] == ["live"]
+
+
+def test_inbox__review_revision__pinning_the_id_keeps_the_revision(dep):
+    shown = _pending(dep)
+    _remember(dep, _inbox_claim("Jane Doe prefers tea"))
+    _settle(dep)  # the note now carries its pinned id and `ingested: false`
+    assert "id: inb-" in (dep.vault / "_inbox" / "tea.md").read_text(encoding="utf-8")
+    assert dep.verdict(shown)["status"] == "pending_commit"
+
+
+def test_inbox__approval_settles_the_notes_claims__approval_ratifies_drafted_claims(dep):
+    _drafted(dep)
+    tea = _remember(dep, _inbox_claim("Jane Doe prefers tea"), ref="r1")
+    atlas = _remember(dep, _atlas(), ref="r2")
+    (item,) = _inbox(dep)
+    assert dep.verdict(item)["status"] == "pending_commit"
+    _settle(dep)
+    claims = _claims(dep)
+    for claim, receipt in ((claims["Jane Doe prefers tea"], tea), (claims["Jane Doe leads the Atlas project"], atlas)):
+        assert claim["id"] == receipt["id"] and "ratification" not in claim
+        assert (claim["trust"], claim["attribution"], claim["verdict_rev"]) == ("first-party", "derived", item["rev"])
+    found = recall.recall(dep.memory, "Which project does Jane Doe lead?", client="claude", now=NOW).to_dict()
+    assert atlas["id"] in [i["id"] for i in found["items"]]
+    assert list((dep.vault / "_inbox").glob("inb-*.md")) == []  # archived
+
+
+def test_inbox__approval_settles_the_notes_claims__removed_lines_claim_rejected(dep):
+    note_id = _drafted(dep)
+    _remember(dep, _inbox_claim("Jane Doe prefers tea"), ref="r1")
+    _remember(dep, _atlas(), ref="r2")
+    _settle(dep)
+    path = dep.vault / "_inbox" / f"{note_id}.md"
+    path.write_text(path.read_text(encoding="utf-8").replace("Jane Doe leads the Atlas project\n", ""),
+                    encoding="utf-8")  # the user deletes a line before approving
+    dep.reopen()
+    (item,) = _inbox(dep)
+    assert {c["statement"]: c["status"] for c in item["claims"]} == {
+        "Jane Doe prefers tea": "held", "Jane Doe leads the Atlas project": "no_longer_in_note"}
+    dep.verdict(item)
+    _settle(dep)
+    claims = _claims(dep)
+    assert "ratification" not in claims["Jane Doe prefers tea"]
+    assert claims["Jane Doe leads the Atlas project"]["ratification"] == "rejected"
+    found = recall.recall(dep.memory, "Which project does Jane Doe lead?", client="claude", now=NOW).to_dict()
+    assert claims["Jane Doe leads the Atlas project"]["id"] not in [i["id"] for i in found["items"]]
+
+
+def test_inbox__rejection_retracts_the_notes_claims__reject_retracts_user_written_claims(dep):
+    from pv_memory.core import writes
+
+    old = writes.remember(dep.memory, client="claude", client_ref="old", handle="ctx-claude", now=NOW - timedelta(days=30),
+                          claims=[{"statement": "Jane Doe prefers coffee", "subject": "jane-doe",
+                                   "predicate": "prefers_drink", "value": "coffee", "cardinality": "one",
+                                   "valid_from": "2026-11-01", "source_kind": "user_stated",
+                                   "user_quote": "I prefer coffee"}])["items"][0]
+    _settle(dep)
+    _pending(dep)
+    new = _remember(dep, {**_inbox_claim("Jane Doe prefers tea"), "cardinality": "one"})
+    assert new["superseded"] == [old["id"]]
+    _settle(dep)
+    (item,) = _inbox(dep)
+    dep.verdict(item, "reject")
+    _settle(dep)
+    by_id = {c["id"]: c for c in dep.store.records("semantic")}
+    assert by_id[new["id"]]["ratification"] == "rejected"
+    assert "superseded_by" not in by_id[old["id"]] and "valid_to" not in by_id[old["id"]]
+    found = recall.recall(dep.memory, "What does Jane Doe prefer to drink?", client="claude", now=NOW).to_dict()
+    assert [i["id"] for i in found["items"] if i["type"] == "semantic"][:1] == [old["id"]]
+
+
+# Review and lineage for inbox claims (recall)
+
+def test_recall__inbox_review_lists_recorded_claims__claims_listed_under_their_note(dep):
+    note_id = _drafted(dep)
+    _remember(dep, _inbox_claim("Jane Doe prefers tea"), ref="r1")
+    _remember(dep, _atlas(), ref="r2")
+    _settle(dep)
+    path = dep.vault / "_inbox" / f"{note_id}.md"
+    path.write_text(path.read_text(encoding="utf-8").replace("Jane Doe leads the Atlas project\n", ""),
+                    encoding="utf-8")
+    dep.reopen()
+    items = recall.review(dep.memory, client="claude", limit=10)["items"]
+    assert [i["kind"] for i in items] == ["inbox"]  # neither held claim is a separate override item
+    assert sorted(c["status"] for c in items[0]["claims"]) == ["held", "no_longer_in_note"]
+
+
+def test_recall__lineage_names_the_inbox_note__drafted_claims_lineage(dep):
+    note_id = _drafted(dep)
+    atlas = _remember(dep, _atlas())
+    (item,) = _inbox(dep)
+    dep.verdict(item)
+    _settle(dep)
+    why = recall.why(dep.memory, atlas["id"])
+    assert why["evidence"] == [{"note": note_id, "about": "Atlas kickoff with Acme Corp", "drafted_by": "claude",
+                                "ingested": True}]
+    assert why["note_quote"] == "Jane Doe leads the Atlas project"
+    assert "drafted by claude" in why["user_quote"]["unknown"]
+
+
+# Tool contract: memory_draft_note
+
+def test_tool_contract__draft_note_tool__repeated_client_ref_returns_first_receipt(dep):
+    first = _draft(dep, ref="same")
+    assert _draft(dep, body="Something else\n", ref="same") == first
+    assert len(dep.wal.ops()) == 1
+
+
+def test_inbox__verdict_settles_the_note__drafted_and_settled_in_one_flush_archived(dep):
+    receipt = _draft(dep)
+    (item,) = _inbox(dep)
+    dep.verdict(item, "reject")
+    _settle(dep)
+    assert not (dep.vault / "_inbox" / f"{receipt['id']}.md").exists()
+    assert list((dep.vault / "_inbox" / "_settled").rglob(f"{receipt['id']}.md"))

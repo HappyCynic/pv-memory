@@ -4,6 +4,7 @@
 """The obsidian backend's write half in git and encrypted modes: one commit per changeset, with trailers, pushed."""
 import subprocess
 
+import pytest
 from conftest import CLAIM_ID, claim_text
 
 from pv_memory.storage.backends.obsidian import fit
@@ -97,3 +98,51 @@ def test_obsidian__encrypted_writes__fit_reads_what_the_flusher_wrote(synced_vau
     assert fit.decrypt_content(sv.password, blob).decode("utf-8") == encode(NEW)
     assert store.get(NEW["id"])[0]["value"] == "Shelbyville"
     assert store.fetch() == []  # the clone already holds the pushed commit
+
+
+# Settled inbox notes archived (add-drafted-inbox-notes)
+
+def _settle_note(store, record_id):
+    _, rev = store.get(record_id)
+    return store.apply(changeset(edits=(Edit(record_id, {"ingested": True}, rev),)))
+
+
+def test_storage_port__settled_inbox_notes_archived__settled_note_moved_to_the_archive(synced_vault):
+    sv = synced_vault("files", {"_inbox/tea.md": "Jane Doe prefers tea\n"})
+    store = sv.store()
+    (note,) = store.records("inbox_note")
+    applied = _settle_note(store, note["id"])
+    assert note["id"] in applied.revisions and not applied.stale and not applied.lost
+    assert not (sv.root / "_inbox" / "tea.md").exists()
+    (moved,) = (sv.root / "_inbox" / "_settled").rglob("tea.md")
+    text = moved.read_text(encoding="utf-8")
+    assert f"id: {note['id']}" in text and "ingested: true" in text and text.endswith("Jane Doe prefers tea\n")
+    assert store.get(note["id"])[0]["ingested"] is True
+
+
+@pytest.mark.parametrize("mode", ["encrypted", "git"])
+def test_storage_port__settled_inbox_notes_archived__move_committed_in_encrypted_mode(synced_vault, tmp_path, mode):
+    sv = synced_vault(mode, {"_inbox/tea.md": "Jane Doe prefers tea\n", CLAIM_PATH: claim_text()})
+    store = sv.store()
+    store.fetch()
+    (note,) = store.records("inbox_note")
+    applied = _settle_note(store, note["id"])
+    assert applied.commit and not applied.stale
+    listed = remote_git(tmp_path, "ls-tree", "-r", "--name-only", "main").split("\n")
+    tree = {fit.decrypt_path(sv.password, p) if mode == "encrypted" else p for p in listed if p}
+    assert "_inbox/tea.md" not in tree
+    assert any(p.startswith("_inbox/_settled/") and p.endswith("/tea.md") for p in tree)
+    assert store.fetch() == []  # the clone already holds the pushed commit
+    assert store.get(note["id"])[0]["ingested"] is True
+
+
+def test_storage_port__settled_inbox_notes_archived__moved_note_is_not_a_deletion(synced_vault):
+    sv = synced_vault("git", {"_inbox/tea.md": "---\nid: inb-0123456789abcdef\n---\nJane Doe prefers tea\n"})
+    store = sv.store()
+    cursor = store.changes(None).cursor
+    sv.delete("_inbox/tea.md")
+    sv.write("_inbox/later/tea.md", "---\nid: inb-0123456789abcdef\n---\nJane Doe prefers tea\n")
+    sv.push("move a note")
+    store.fetch()
+    changes = store.changes(cursor).changes
+    assert [(c.record_id, c.deleted) for c in changes] == [("inb-0123456789abcdef", False)]

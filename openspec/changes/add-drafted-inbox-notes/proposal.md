@@ -21,6 +21,7 @@ Claims are never rewritten in place, so anything loaded before this lands keeps 
 - **The note's verdict settles its claims.** `approve` ratifies each held claim whose quote is still in the approved note: ratification cleared, trust raised to `first-party`, attribution stays `derived`, `verdict_rev` set to the note revision approved. A claim whose quote the user removed or rewrote is rejected. `reject` rejects every claim citing the note, drafted or not, and undoes any supersession those claims made.
 - **Lineage for every inbox claim.** `evidence` accepts `inb-` ids, and every `user_inbox` claim cites its note. `memory_why` shows the note, and `memory_review` lists with an inbox item the claims recorded from it so far.
 - **Stable note ids.** The note's id is pinned in its front matter: by the flusher, when a note is drafted or first cited. A moved note keeps its lineage. A note's review revision covers its body and the fields the user owns, so pinning the id does not make a shown revision stale.
+- **Settled notes leave the inbox.** When the user approves or rejects a note, the flusher moves it to `_inbox/_settled/<year>/` in the same changeset, so the inbox holds only open notes. The note stays in the store as the evidence its claims cite. A note moved within the store (by the user or by pv-memory) is read as changed, not deleted.
 - Held claims that cite a note are settled by the note's verdict. They are not listed as separate `override` items.
 - Generated instructions tell clients that may draft how to use `memory_draft_note`, and that an edited note's changed lines must be recorded again before asking for the verdict.
 
@@ -33,6 +34,7 @@ Claims are never rewritten in place, so anything loaded before this lands keeps 
   - Approved drafted claims are `attribution: derived`, `trust: first-party`, following how ratified inferences work today; `user-edited` stays unused.
   - The note's words are not stored as `user_quote`; lineage is the note id in `evidence` plus `verdict_rev`.
   - Note ids are pinned in front matter.
+  - Settled notes, approved or rejected, move to an archive (`_inbox/_settled/<year>/`), as part of this change (added during implementation).
 - Not in scope: entity aliases (#45), references to calendar events (#43), reported statements (#44).
 
 ## Capabilities
@@ -43,6 +45,7 @@ Claims are never rewritten in place, so anything loaded before this lands keeps 
 - `recall`: review items for inbox notes list their claims; held note claims are not separate override items; lineage shows the note.
 - `records`: `inbox_note` and claim fields.
 - `tool-contract`: `memory_draft_note`.
+- `storage-port`: pv-memory may also set an inbox note's `id`; settled notes are archived; moves are not deletions.
 - `instructions`: the drafting step for clients allowed to draft.
 
 ## Impact
@@ -56,7 +59,7 @@ Claims are never rewritten in place, so anything loaded before this lands keeps 
   - `core/instructions.py`.
   - `adapters/mcp_server.py`: the thin tool.
   - The obsidian codec: preserve a pinned id, and the location of drafted notes.
-  - The flusher: writing new inbox notes.
+  - The obsidian store: pin the id on any edit to a note, archive settled notes, remove paths in git and encrypted commits, and treat moves as moves.
 - Schemas:
   - `schemas/tools.v1.json`
   - `schemas/records.schema.json`

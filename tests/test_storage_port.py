@@ -192,10 +192,11 @@ def test_storage_port__inbox_collection__ingested_is_the_only_machine_field(vaul
     _, rev = store.get(record["id"])
     applied = store.apply(Changeset(edits=(Edit(record["id"], {"ingested": True}, rev),)))
     assert record["id"] in applied.revisions and not applied.stale
-    text = note.read_text(encoding="utf-8")
-    assert text.endswith("---\nJane Doe prefers tea\n") and "ingested: true" in text
+    assert not note.exists()
     (after,) = store.records("inbox_note")
     assert after["ingested"] is True and after["body"] == "Jane Doe prefers tea\n" and after["id"] == record["id"]
+    note = next((vault / "_inbox" / "_settled").rglob("tea.md"))  # settled: archived, its id pinned
+    assert f"id: {record['id']}" in note.read_text(encoding="utf-8")
     _, rev = store.get(record["id"])
     with pytest.raises(UserFieldEdit) as e:
         store.apply(Changeset(edits=(Edit(record["id"], {"body": "changed"}, rev),)))

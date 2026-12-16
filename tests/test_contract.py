@@ -9,7 +9,8 @@ from pv_memory.adapters.mcp_server import mcp
 from pv_memory.core.contract import load_contract
 
 EXPECTED = {
-    "memory_context", "memory_recall", "memory_search", "memory_get", "memory_remember", "memory_log_episode", "memory_feedback",
+    "memory_context", "memory_recall", "memory_search", "memory_get", "memory_remember", "memory_draft_note",
+    "memory_log_episode", "memory_feedback",
     "memory_supersede", "memory_forget", "memory_checkpoint", "memory_why", "memory_review", "memory_verdict",
     "memory_config", "memory_configure",
 }
@@ -112,3 +113,14 @@ def test_tool_contract__recall_results__descriptions_explain_fields():
     assert "overflow_hint" in recall_desc and "memory_search" in recall_desc
     assert "approval: lapsed" in recall_desc and "approval: lapsed" in context_desc
 
+
+
+def test_tool_contract__draft_note_tool__tool_in_the_contract():
+    tools = {t["name"]: t for t in load_contract("v1")["tools"]}
+    draft = tools["memory_draft_note"]
+    assert set(draft["inputSchema"]["required"]) == {"client", "client_ref", "body", "source_kind"}
+    assert set(draft["inputSchema"]["properties"]) == {"client", "client_ref", "handle", "body", "source_kind",
+                                                       "about", "sensitivity"}
+    assert "held until the user approves the note" in draft["description"]
+    assert "not the user's" in draft["description"]
+    assert draft["annotations"]["readOnlyHint"] is False

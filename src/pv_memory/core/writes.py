@@ -21,11 +21,12 @@ from jsonschema import Draft202012Validator
 
 from pv_memory.core import canonical, identity, indexing, patterns, recall, records
 from pv_memory.core.authority import hint
+from pv_memory.core.conflicts import set_fields
 from pv_memory.core.contract import load_contract
 from pv_memory.core.labels import Labels, client_default
 from pv_memory.core.recall import PENDING_COMMIT, Memory, Refused
 from pv_memory.core.routing import Route, Routed, needs, route
-from pv_memory.core.rules import Check, Refusal, episode_engine, write_engine
+from pv_memory.core.rules import Check, Outcome, Refusal, draft_engine, episode_engine, write_engine
 from pv_memory.core.scrubber import find_secrets
 from pv_memory.core.types import MemoryType
 from pv_memory.storage.index import Index
@@ -97,6 +98,7 @@ def _context(memory: Memory, claim: Mapping[str, Any], scope: Mapping[str, Any])
     keyed = source in ("user_stated", "user_inbox", "client_inferred") and not pin and write_mode != "quarantine"
     predicate = canonical.predicate_key(str(claim["predicate"])) if claim.get("predicate") else None
     text = " ".join(str(claim.get(f) or "") for f in ("statement", "value"))
+    notes = quoting_notes(memory, claim.get("user_quote"), scope) if source == "user_inbox" else ()
     return {
         "schema_errors": _schema_errors(claim, keyed, memory.labels()),
         "secret_kinds": _secret_kinds(claim),
@@ -106,19 +108,20 @@ def _context(memory: Memory, claim: Mapping[str, Any], scope: Mapping[str, Any])
         "pattern_families": [h.family for h in patterns.detect(text)],
         "attachments": list(claim.get("attachments") or ()),
         "known_attachments": _known_attachments(memory, list(claim.get("attachments") or ())),
-        "inbox_quote_found": source == "user_inbox" and _in_pending_note(memory, claim.get("user_quote"), scope),
+        "inbox_quote_found": bool(notes), "inbox_notes": notes,
+        "inbox_drafted_only": bool(notes) and all(n.item.record.get("drafted_by") for n in notes),
     }
 
 
-def _in_pending_note(memory: Memory, quote: Any, scope: Mapping[str, Any]) -> bool:
-    """Whether a quote, trimmed, is in an inbox note not yet settled that the writer's read labels include."""
+def quoting_notes(memory: Memory, quote: Any, scope: Mapping[str, Any]) -> tuple[Any, ...]:
+    """The inbox notes not yet settled, within the writer's read labels, that hold this quote (trimmed)."""
     words = str(quote or "").strip()
     if not words:
-        return False
+        return ()
     labels, readable = memory.labels(), set(scope.get("read_labels") or ())
-    return any(row.item.record_type == "inbox_note" and row.item.record.get("ingested") is not True
-               and labels.of(row.item.record) in readable and words in str(row.item.record.get("body") or "")
-               for row in memory.index.rows(memory.store))
+    return tuple(row for row in memory.index.rows(memory.store)
+                 if row.item.record_type == "inbox_note" and row.item.record.get("ingested") is not True
+                 and labels.of(row.item.record) in readable and words in str(row.item.record.get("body") or ""))
 
 
 def _refusal(routed: Routed, client: str, scope: Mapping[str, Any], ctx: Mapping[str, Any]) -> Refusal:
@@ -193,6 +196,7 @@ class _Call:
     def __init__(self, memory: Memory, client: str, refs: tuple[str, ...], now: datetime):
         self.memory, self.client, self.refs, self.now = memory, client, refs, now
         self.at = now.timestamp()
+        self.cited: set[str] = set()  # inbox notes this call already marked
 
     def op(self, kind: str, record: Mapping[str, Any], *, store: str | None = None,
            fields: tuple[str, ...] | None = None, base: Any = None) -> Op:
@@ -236,7 +240,8 @@ def _pin_request(call: _Call, claim: Mapping[str, Any]) -> Written:
     return Written(entry, (call.op("pin_request", record),))
 
 
-def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[str, Any]) -> Written:
+def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[str, Any],
+           notes: Sequence[Any] = ()) -> Written:
     memory = call.memory
     key = canonical.canonicalize(str(claim["subject"]), str(claim["predicate"]), str(claim["statement"]),
                                  claim.get("cardinality"), _candidates(rows), memory.canonicalizer)
@@ -257,13 +262,25 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
         "attribution": "derived" if inferred else "user-stated", "source_client": call.client,
         "trust": "client-inferred" if inferred else "first-party", "valid_from": valid_from.isoformat(),
         "recorded_at": call.now.isoformat(), "sensitivity": _label(claim, call.memory, call.client)}
-    if claim.get("user_quote"):
+    drafted = routed.check is Check.USER_AUTHORED
+    if drafted:  # a client's words the user has not approved yet: held for the note's verdict
+        record.update(attribution="derived", trust="client-inferred", note_quote=claim["user_quote"])
+    elif claim.get("user_quote"):
         record["user_quote"] = claim["user_quote"]
+    if notes:  # lineage: the inbox notes the quote came from
+        record["evidence"] = [*(claim.get("evidence") or ()), *(n.item.record_id for n in notes)]
     if claim.get("attachments"):
         record["attachments"] = list(claim["attachments"])
     if held:
-        record.update(ratification="pending", override_reason=claim.get("override_reason") or "")
+        record["ratification"] = "pending"
+        if not drafted:
+            record["override_reason"] = claim.get("override_reason") or ""
     ops = [call.op("remember", record)]
+    for note in notes:  # the first claim citing a note marks it, which pins its id in the store
+        if "ingested" not in note.item.record and note.item.record_id not in call.cited:
+            call.cited.add(note.item.record_id)
+            ops.append(call.op("cite", set_fields(note.item.record, {"ingested": False}), fields=("ingested",),
+                               base=note))
     superseded = []
     if key.cardinality == "one":
         for row in current:
@@ -277,7 +294,10 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
                              "trust": record["trust"], "status": PENDING_COMMIT}
     if superseded:
         entry["superseded"] = superseded
-    if held:
+    if drafted:
+        entry["message"] = ("Held until the user approves the drafted note it quotes; it is not recalled before "
+                            "then. Ask for the note's verdict in memory_review.")
+    elif held:
         entry["message"] = "Held for the user's ratification; it is not recalled until the user ratifies it."
     return Written(entry, tuple(ops))
 
@@ -326,13 +346,74 @@ def remember(memory: Memory, *, client: str, client_ref: str, claims: Sequence[M
         elif routed.route is Route.PIN_REQUEST:
             done = _pin_request(call, claim)
         else:
-            done = _claim(call, claim, routed, rows)
+            done = _claim(call, claim, routed, rows, ctx["inbox_notes"])
         written.append(Written({"index": index, **done.receipt}, done.ops))
     ops = [op for w in written for op in w.ops]
     receipt = {"client_ref": client_ref, "items": [w.receipt for w in written]}
     if ops:
         wal.append(ops, (client, REMEMBER, client_ref, receipt), at=call.at)  # the log first, then the index
         overlay(memory.index, ops)
+    return receipt
+
+
+DRAFT = "memory_draft_note"
+
+
+@cache
+def _draft_validator() -> Draft202012Validator:
+    tool = next(t for t in load_contract("v1")["tools"] if t["name"] == DRAFT)
+    return Draft202012Validator(tool["inputSchema"])
+
+
+def draft_note(memory: Memory, *, client: str, client_ref: str, body: str, source_kind: str,
+               about: str | None = None, sensitivity: str | None = None, handle: str | None = None,
+               now: datetime | None = None) -> dict[str, Any]:
+    """memory_draft_note: a client files candidate facts as one inbox note marked `drafted_by`, for the user to
+    edit and settle. No claim is created; claims recorded from the note are held until the user approves it."""
+    wal, now = wal_of(memory), now or datetime.now(UTC)
+    if (earlier := wal.receipt(client, DRAFT, client_ref)) is not None:
+        return earlier
+    scope = identity.scope_of(memory.config("scopes"), client)
+    args = {"client": client, "client_ref": client_ref, "body": body, "source_kind": source_kind,
+            **({"about": about} if about is not None else {}),
+            **({"sensitivity": sensitivity} if sensitivity is not None else {})}
+    label = sensitivity or client_default(memory.config("scopes"), client)
+    errors = [f"{'/'.join(str(p) for p in e.absolute_path) or 'input'}: {e.message}"
+              for e in _draft_validator().iter_errors(args)]
+    if not memory.labels().defines(label):
+        errors.append(f"sensitivity {label!r} is not a label this deployment defines")
+    elif label not in (scope.get("read_labels") or ()):
+        errors.append(f"sensitivity {label!r} is not a label {client} reads")
+    ctx = {"schema_errors": errors, "secret_kinds": _secret_kinds({"statement": body, "subject": about}),
+           "write_mode": str(scope.get("write_mode")), "may_write": tuple(scope.get("may_write") or ()),
+           "needs": "inbox_draft"}
+    engine, gate = draft_engine()
+    decision = engine.evaluate(gate, ctx)
+    if (blocked := next((r for r in decision.results if r.outcome is Outcome.BLOCK), None)) is not None:
+        allowed = tuple(scope.get("may_write") or ())
+        if blocked.check is Check.SCOPE_ALLOWS:
+            refusal = Refusal(rule=blocked.check.value, message=f"{client}'s scope does not allow drafting inbox "
+                              f"notes; it may write: {', '.join(allowed) or 'nothing'}.", allowed=allowed,
+                              instruction="Show the user the candidate facts instead, and tell them this client may "
+                                          "not draft notes. Do not work around this limit.")
+        elif blocked.check is Check.NO_SECRET:
+            refusal = Refusal(rule=blocked.check.value, message=f"The draft holds a secret ({blocked.reason}); "
+                              "secrets are never stored.", allowed=("memory_draft_note without the secret",))
+        else:
+            refusal = Refusal(rule=blocked.check.value, message=f"The draft does not fit the contract: "
+                              f"{blocked.reason}.", allowed=("memory_draft_note with input that fits its schema",))
+        return refusal.to_dict()
+    record: dict[str, Any] = {"id": "inb-" + secrets.token_hex(8), "type": "inbox_note", "drafted_by": client,
+                              "source_kind": source_kind, "about": about, "sensitivity": label,
+                              "body": body if body.endswith("\n") else body + "\n"}
+    record = {k: v for k, v in record.items() if v is not None}
+    call = _Call(memory, client, (handle,) if handle else (client_ref,), now)
+    ops = [call.op("draft", record)]
+    receipt = {"client_ref": client_ref, "id": record["id"], "type": "inbox_note", "status": PENDING_COMMIT,
+               "message": "Filed in the user's inbox for review. Record its lines with memory_remember (source_kind "
+                          "user_inbox, quoting the note); they are held until the user approves the note."}
+    wal.append(ops, (client, DRAFT, client_ref, receipt), at=call.at)
+    overlay(memory.index, ops)
     return receipt
 
 

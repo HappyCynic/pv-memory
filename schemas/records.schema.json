@@ -62,12 +62,17 @@
         "user_quote": {
           "type": "string"
         },
+        "note_quote": {
+          "type": "string",
+          "description": "For a claim recorded from a client-drafted inbox note: the note's words it quotes. They are not the user's words, so they never go in user_quote."
+        },
         "evidence": {
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^ep-[0-9a-z]+$"
-          }
+            "pattern": "^(ep-[0-9a-z]+|inb-[0-9a-f]{16})$"
+          },
+          "description": "Episode block ids, and the ids of the inbox notes a claim was recorded from."
         },
         "source_client": {
           "type": "string"
@@ -731,12 +736,12 @@
         "id",
         "type"
       ],
-      "description": "A note the user wrote in the core store's inbox, in their own words. pv-memory sets only `ingested`, after the user settles the note in review; its text and label stay the user's.",
+      "description": "A note in the core store's inbox: one the user wrote in their own words, or one a client drafted (`drafted_by`) for the user to edit and settle. pv-memory sets only `ingested`, after the user settles the note in review, and pins `id`; its text and other fields stay the user's.",
       "properties": {
         "id": {
           "type": "string",
           "pattern": "^inb-[0-9a-f]{16}$",
-          "description": "Derived from the note's location in the store; it changes if the note is moved."
+          "description": "Pinned in the note's front matter once a claim cites the note or a client drafts it; until then derived from the note's location in the store."
         },
         "type": {
           "const": "inbox_note"
@@ -744,6 +749,26 @@
         "ingested": {
           "type": "boolean",
           "description": "True once the user approved or rejected the note in review."
+        },
+        "drafted_by": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "The client (or tool) that drafted the note. Absent when the user wrote it. Claims quoting only drafted notes are held until the user approves the note."
+        },
+        "about": {
+          "type": "string",
+          "description": "A short title for what the note is about, such as the meeting or document it was drafted from."
+        },
+        "source_kind": {
+          "enum": [
+            "document",
+            "tool_output",
+            "email",
+            "web",
+            "other_person",
+            "transcript"
+          ],
+          "description": "What a drafted note was drafted from."
         },
         "sensitivity": {
           "type": "string",

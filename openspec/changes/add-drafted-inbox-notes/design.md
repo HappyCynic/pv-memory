@@ -60,7 +60,7 @@ Claims citing a note are found through the index: semantic records whose `eviden
 ### Pinned ids and the review revision (codec, verdicts, recall)
 
 - **Codec:** `decode_at` keeps a valid `inb-` id found in the front matter. Otherwise it derives one from the path, as now.
-- **Pinning:** `memory_remember` logs a field edit setting `id` on a cited note whose front matter has none. `memory_draft_note` writes the id from the start.
+- **Pinning:** the flusher skips an edit whose value the record already holds, and a decoded note always carries an id (derived until pinned), so an edit that only sets `id` would never be written. Instead, the first claim citing a note that has no `ingested` field logs `ingested: false`, and the obsidian store writes the note's `id` into its front matter on every edit it makes to an inbox note. `memory_draft_note` writes the id from the start.
 - **Review revision:** `content_rev` over the body plus the user-owned fields (`sensitivity`, `drafted_by`, `about`, `source_kind`). It leaves out `id` and `ingested`. `memory_review` and `memory_verdict` both use it. Pinning the id therefore never makes a revision the user saw stale, while any edit to the text still does.
 
 ### Drafting (core/writes.py, adapters, flusher, codec)
@@ -76,6 +76,14 @@ Claims citing a note are found through the index: semantic records whose `eviden
   - Instruction patterns are not refused here. The note is only a candidate, and a claim quoting such a line is still quarantined by `no_instruction_pattern` on the write path.
 - **Record:** `inbox_note` with `id: inb-<16 random hex>`, `drafted_by: <client>`, `source_kind`, `about`, `sensitivity` and `body`.
 - **Location:** the codec places a new inbox note at `_inbox/<id>.md`. Core never builds paths.
+
+### Archiving settled notes (obsidian store)
+
+- When an edit sets `ingested: true` on a note outside `_inbox/_settled/`, the store writes the edited note to `_inbox/_settled/<year>/<file name>` (adding the id to the name if that file exists) and removes the old path in the same changeset.
+- Git mode stages the removal with the written paths. Encrypted mode removes the old encrypted path's index entry (mode 0 through `update-index --index-info`, since the bare clone has no work tree) and drops it from the manifest.
+- A note created already settled (drafted and settled before one flush) is written straight to the archive.
+- Change detection, in every sync mode, drops a deletion when the same id arrives at another path in the same batch, so a move is never read as a deletion. This also covers notes the user moves by hand.
+- Core stays backend-neutral: it only sets `ingested`. Where settled notes go is the backend's decision.
 
 ### Review and lineage (core/recall.py)
 

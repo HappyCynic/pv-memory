@@ -50,6 +50,17 @@ def approvable_text(record: Mapping[str, Any]) -> str:
     return json.dumps(fields, sort_keys=True, ensure_ascii=False, default=str) + "\n" + str(record.get("body") or "")
 
 
+INBOX_USER_FIELDS = ("sensitivity", "drafted_by", "about", "source_kind")
+
+
+def inbox_rev(record: Mapping[str, Any]) -> str:
+    """An inbox note's review revision: its text and the fields the user owns. The `id` and `ingested` that
+    pv-memory sets are left out, so pinning a note's id never makes the revision the user was shown stale."""
+    fields = {k: record.get(k) for k in INBOX_USER_FIELDS if record.get(k) not in (None, "")}
+    return content_rev(json.dumps(fields, sort_keys=True, ensure_ascii=False, default=str) + "\n"
+                       + str(record.get("body") or ""))
+
+
 def record_approval(record: Mapping[str, Any]) -> ApprovalState:
     """A record's approval: a skill's lives in its `metadata`, any other record's at the top level."""
     meta = record.get("metadata")

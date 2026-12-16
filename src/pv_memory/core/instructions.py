@@ -90,6 +90,8 @@ def _steps(client: str, scope: Mapping[str, Any], authorities: Mapping[str, Any]
                   "answer with memory_verdict and the rev shown. Never infer a verdict.")
         if mode in WRITE_MODES:  # inbox notes are triaged by clients that may both write and record verdicts
             review += " Inbox notes: memory_remember them as user_inbox first."
+            if "inbox_draft" in (scope.get("may_write") or ()):
+                review += " Facts from documents or transcripts: memory_draft_note first."
         steps.append(review)
         steps.append(f"If memory_context says onboarding: pending, offer the onboarding prompt (client: {client}).")
     if scope.get("built_in_memory", "keep_out") == "keep_out":  # ADR-002: the user's choice per client

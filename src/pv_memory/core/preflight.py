@@ -69,7 +69,13 @@ def _record_findings(store: Store) -> list[Finding]:
         labels = from_scopes(store.read_config("scopes"))
     except ConfigMissing:
         labels = from_scopes(None)
+    seen: dict[str, str] = {}
     for entry in store.entries():
+        if entry.record is not None and (rid := record_id_of(entry.record)):
+            if str(rid) in seen:
+                found.append(Finding("records", f"{rid} at {entry.location}", "duplicate_id", "error",
+                                     f"the id is also held by {seen[str(rid)]}; give one of the notes its own id"))
+            seen.setdefault(str(rid), entry.location)
         if entry.record is None:
             found.append(Finding("backend", entry.location, "unreadable", "error", entry.problem or "could not be read"))
             continue

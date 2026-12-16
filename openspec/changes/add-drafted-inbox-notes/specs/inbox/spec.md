@@ -39,11 +39,11 @@ WHEN a `user_inbox` claim's quote is found only in pending notes that carry `dra
 - Proof: `test_inbox__drafted_claims_held__user_written_note_wins`
 
 ### Requirement: Note lineage
-WHEN a client stores a `user_inbox` claim, THE SYSTEM SHALL record the id of each pending note containing its quote in the claim's `evidence`, and SHALL pin each such note's id in its front matter if it is not pinned yet.
+WHEN a client stores a `user_inbox` claim, THE SYSTEM SHALL record the id of each pending note containing its quote in the claim's `evidence`, and SHALL pin each such note's id in its front matter, with `ingested: false`, if the note carries no `ingested` field yet.
 
 #### Scenario: Claim cites its note
 - **WHEN** a client remembers a `user_inbox` claim quoting a user-written note
-- **THEN** the claim's evidence holds the note's `inb-` id, and after a flush the note's front matter holds the same id
+- **THEN** the claim's evidence holds the note's `inb-` id, and after a flush the note's front matter holds the same id and `ingested: false`
 - Proof: `test_inbox__note_lineage__claim_cites_its_note`
 
 #### Scenario: Moved note keeps its id
@@ -88,12 +88,17 @@ WHEN the user rejects an inbox note, THE SYSTEM SHALL mark every claim citing it
 ## MODIFIED Requirements
 
 ### Requirement: Verdict settles the note
-WHEN the user's verdict on an inbox item is `approve` or `reject` for the note's current revision, THE SYSTEM SHALL mark the note ingested in the next flush, setting only `ingested: true` (and the pinned `id`) and leaving the note's text and other fields unchanged; a `skip` SHALL leave it pending, and a verdict for an older revision SHALL be refused as stale.
+WHEN the user's verdict on an inbox item is `approve` or `reject` for the note's current revision, THE SYSTEM SHALL mark the note ingested in the next flush, setting only `ingested: true` and the pinned `id`, leaving the note's text and other fields unchanged, and moving it out of the inbox into the archive of settled notes; a `skip` SHALL leave it pending, and a verdict for an older revision SHALL be refused as stale.
 
 #### Scenario: Approved note marked ingested
 - **WHEN** the user approves a pending note at its current revision and the flusher runs
-- **THEN** the note carries `ingested: true`, its text is unchanged, and it no longer appears in the review queue
+- **THEN** the note is archived out of the inbox carrying `ingested: true`, its text is unchanged, and it no longer appears in the review queue
 - Proof: `test_inbox__verdict_settles_the_note__approved_note_marked_ingested`
+
+#### Scenario: Drafted and settled before one flush
+- **WHEN** a client drafts a note and the user rejects it before the flusher runs
+- **THEN** the flush writes the note straight into the archive, not the inbox
+- Proof: `test_inbox__verdict_settles_the_note__drafted_and_settled_in_one_flush_archived`
 
 #### Scenario: Edited note's old revision refused
 - **WHEN** the user edits a note after the agent showed it, and the agent records a verdict with the old revision

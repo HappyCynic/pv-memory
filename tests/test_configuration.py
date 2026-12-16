@@ -253,7 +253,7 @@ def test_tool_contract__configuration_tools__tools_added():
     from pv_memory.core.contract import load_contract
 
     tools = {t["name"]: t for t in load_contract("v1")["tools"]}
-    assert len(tools) == 15
+    assert len(tools) == 16
     assert tools["memory_config"]["annotations"]["readOnlyHint"] is True
     assert tools["memory_configure"]["annotations"]["readOnlyHint"] is False
     assert all("handle" in tools[n]["inputSchema"]["required"] for n in ("memory_config", "memory_configure"))

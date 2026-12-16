@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Drafted inbox notes ([#42](https://github.com/HappyCynic/pv-memory/issues/42)). A client allowed the new
+  `inbox_draft` write kind can file candidate facts from a document or transcript as an inbox note marked
+  `drafted_by` (`memory_draft_note`). Facts recorded from a drafted note are held until you approve the note;
+  they are never stored as your own words.
+- Every fact recorded from an inbox note cites the note, and `memory_why` shows it. `memory_review` lists the
+  facts recorded from each note, with whether approving would keep them.
+
+### Changed
+
+- Approving or rejecting an inbox note now moves it to `_inbox/_settled/<year>/`, so the inbox holds only open
+  notes. Its id is pinned in its front matter, so the facts that cite it keep their link.
+- Rejecting an inbox note withdraws the facts recorded from it, including from notes you wrote yourself, and
+  restores what they had replaced. Approving a note rejects the facts whose lines you removed before approving.
+- A note moved within the vault is read as moved, not deleted and re-added.
+- `vault-check` reports two notes that carry the same id.
+
 ## [0.1.2] - 2026-12-15
 
 ### Changed

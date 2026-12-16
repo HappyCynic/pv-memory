@@ -193,6 +193,15 @@ async def memory_remember(client: str, client_ref: str, claims: list[dict[str, A
                                               claims=claims, handle=handle))
 
 
+@_tool("memory_draft_note")
+async def memory_draft_note(client: str, client_ref: str, body: str, source_kind: str, about: str | None = None,
+                            sensitivity: str | None = None, handle: str | None = None,
+                            ctx: Context | None = None) -> dict[str, Any]:
+    return _refusable(lambda: writes.draft_note(memory(), client=_writer(ctx, client, handle), client_ref=client_ref,
+                                                body=body, source_kind=source_kind, about=about,
+                                                sensitivity=sensitivity, handle=handle))
+
+
 @_tool("memory_log_episode")
 async def memory_log_episode(handle: str, summary: str, client_ref: str | None = None, topic: str | None = None,
                              quotes: list[Any] | None = None, decisions: list[Any] | None = None,

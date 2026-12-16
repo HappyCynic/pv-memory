@@ -292,6 +292,69 @@
       }
     },
     {
+      "name": "memory_draft_note",
+      "title": "Draft an inbox note",
+      "description": "File candidate facts you drafted from a document, transcript or tool output as one note in the user's memory inbox, for the user to edit and settle. Nothing is stored as a fact: record each line with memory_remember (source_kind user_inbox, quoting the note), and those claims are held until the user approves the note. The note's words are yours, not the user's. If the user edits the note, record the changed lines again before asking for the verdict. Never put secrets in a note.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "description": "This client's name, as configured in the deployment's scopes."
+          },
+          "client_ref": {
+            "type": "string",
+            "description": "Idempotency key; repeat calls with the same key are ignored."
+          },
+          "handle": {
+            "type": "string",
+            "description": "Handle returned by memory_context."
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "The candidate facts, one per line, in plain sentences the user can check."
+          },
+          "source_kind": {
+            "enum": [
+              "document",
+              "tool_output",
+              "email",
+              "web",
+              "other_person",
+              "transcript"
+            ],
+            "description": "What the note was drafted from."
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A short title: the meeting, document or conversation it was drafted from."
+          },
+          "sensitivity": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "description": "A sensitivity label from the deployment's label list, one this client reads; the client's default label when absent."
+          }
+        },
+        "required": [
+          "client",
+          "client_ref",
+          "body",
+          "source_kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "memory_log_episode",
       "title": "Log an episode",
       "description": "At milestones and decisions, append an immutable episode: a short summary, the user's key quotes verbatim, decisions, the conditions they depend on, and any corrections.",
@@ -571,7 +634,7 @@
     {
       "name": "memory_review",
       "title": "List pending reviews",
-      "description": "Walk pending items one at a time: quarantine, skill proposals, pin requests, conflicts, overrides, configuration proposals and inbox notes. Each item carries its revision and allowed verdicts. Ask the user one question per item. For an inbox note, record its facts with memory_remember (source_kind user_inbox, quoting the note's own words) before recording the user's verdict.",
+      "description": "Walk pending items one at a time: quarantine, skill proposals, pin requests, conflicts, overrides, configuration proposals and inbox notes. Each item carries its revision and allowed verdicts. Ask the user one question per item. For an inbox note, record its facts with memory_remember (source_kind user_inbox, quoting the note's own words) before recording the user's verdict. An inbox item lists the claims already recorded from it; a drafted note's claims are held until the user approves it, and claims whose lines the user removed are rejected on approval.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
