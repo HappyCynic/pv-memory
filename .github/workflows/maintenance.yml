@@ -32,6 +32,6 @@ jobs:
           versioned: "true"
           publishes: pushes the main container image to GHCR (ghcr.io/happycynic/pv-memory)
           setup_uv: true
-          setup: uv python install 3.12 && uv sync --frozen --all-groups
+          setup: uv python install 3.14 && uv sync --frozen --all-groups
           allowed_tools: Bash(uv:*),Bash(uvx pip-audit:*)
           model: claude-opus-5-5

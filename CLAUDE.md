@@ -34,7 +34,7 @@ Never break these. If a task seems to require it, stop and ask.
 
 ## Stack and commands
 
-- Python 3.12, uv, pytest, ruff, mypy. MCP via the official Python SDK v2 (`mcp.server.mcpserver.MCPServer`; never the v1 `mcp.server.fastmcp` imports), Streamable HTTP, stateless JSON responses.
+- Python 3.14, uv, pytest, ruff, mypy. MCP via the official Python SDK v2 (`mcp.server.mcpserver.MCPServer`; never the v1 `mcp.server.fastmcp` imports), Streamable HTTP, stateless JSON responses.
 - `uv sync` · `uv run pytest -q` · `uv run ruff check .` · `uv run mypy src`
 - `uv run pv-memory vault-check <path>` validates a vault against `schemas/` (Phase 0).
 - `uv run pv-memory watch [--once] <paths…>` checks vaults every 2 minutes and logs sync lag; `PV_MEMORY_OBSIDIAN_SYNC` picks files, git or encrypted mode (Phase 0).
@@ -42,7 +42,7 @@ Never break these. If a task seems to require it, stop and ask.
 - `uv run pv-memory probes vault-templates/mem-system --core vault-templates/mem-core` runs the eval probe set through recall and scores each family; `--live` recalls over the core store's own records; `--embedder fastembed --model <name>` adds vector search (needs `uv sync --extra fastembed`) (Phase 1).
 - `uv run pv-memory serve` starts the MCP server (Phase 1).
 - `uv run pv-memory instructions <core store> --client <name>` generates a client's account-level instructions.
-- `.devcontainer/` gives a ready environment (Python 3.12, uv, Node, Docker CLI, OpenSpec, Claude Code).
+- `.devcontainer/` gives a ready environment (Python 3.14, uv, Node, Docker CLI, OpenSpec, Claude Code).
 - `docker compose -f deploy/docker-compose.yml up --build` runs the server and the scheduler (which runs the watcher and the flusher) in files mode; add `deploy/docker-compose.git.yml`, and then `deploy/docker-compose.encrypted.yml`, for the other modes. `--profile archive` adds the OTel collector.
 - `npx @modelcontextprotocol/inspector` inspects the tool surface.
 
