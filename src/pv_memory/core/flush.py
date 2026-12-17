@@ -251,20 +251,59 @@ def _record(name: str, done: Sequence[Op], applied: Applied, *, wal: Wal, index:
     result.committed = [op.op_id for op in done]
 
 
+def _by_day(rows: list[dict[str, object]]) -> dict[str, list[dict[str, object]]]:
+    by_day: dict[str, list[dict[str, object]]] = {}
+    for row in rows:
+        by_day.setdefault(datetime.fromtimestamp(float(str(row["at"])), UTC).date().isoformat(), []).append(row)
+    return by_day
+
+
 def drain_journal(journal: Journal, system: SystemStore) -> int:
-    """Copy new access events to the system store's journal, one file per day."""
-    events, mark = journal.undrained()
-    if not events:
+    """Copy new access events to the system store's journal, one file per day, and new feedback notes beside
+    them under `journal/notes/`. Returns how many lines were copied."""
+    events, event_ids = journal.undrained()
+    notes, note_ids = journal.undrained_notes()
+    if not events and not notes:
         return 0
     system.ensure()
-    by_day: dict[str, list[dict[str, object]]] = {}
-    for event in events:
-        day = datetime.fromtimestamp(float(str(event["at"])), UTC).date().isoformat()
-        by_day.setdefault(day, []).append(event)
-    for day, rows in by_day.items():
+    for day, rows in _by_day(events).items():
         system.append(f"journal/{day}.jsonl", rows)
-    journal.mark_drained(mark)
-    return len(events)
+    for day, rows in _by_day(notes).items():
+        system.append(f"journal/notes/{day}.jsonl", rows)
+    journal.mark_drained(event_ids)
+    journal.mark_notes_drained(note_ids)
+    return len(events) + len(notes)
+
+
+@dataclass(frozen=True)
+class Rebuilt:
+    events: int
+    notes: int
+
+
+def rebuild_journal(journal: Journal, system: SystemStore, force: bool = False) -> Rebuilt | None:
+    """Reload the access journal from the system store when it holds more lines than the journal knows it drained
+    (a new data volume, or an old copy of journal.sqlite), or always with `force`. Events and notes not drained yet
+    are kept. Returns what was restored, or None when the journal was current."""
+    system.ensure()
+    events, notes = system.journal_lines(), system.journal_lines(notes=True)
+    known_events, known_notes = journal.system_counts()
+    if not force and len(events) <= known_events and len(notes) <= known_notes:
+        return None
+    restored = journal.restore(events, notes)
+    return Rebuilt(*restored)
+
+
+def rebuild_deployment_journal(force: bool = True) -> Rebuilt | None:
+    """`pv-memory journal-rebuild`: the deployment's journal (PV_MEMORY_DATA_DIR) from its system store."""
+    from pv_memory.storage import journal as journal_location
+    from pv_memory.storage.system import SystemStore
+
+    journal = Journal(journal_location.default_location())
+    try:
+        return rebuild_journal(journal, SystemStore.from_settings(), force=force)
+    finally:
+        journal.close()
 
 
 def flush(*, wal: Wal, stores: Mapping[str, Store], index: Index, journal: Journal, system: SystemStore,

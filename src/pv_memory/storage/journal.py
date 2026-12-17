@@ -18,13 +18,15 @@ from pathlib import Path
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
-  at REAL NOT NULL, store TEXT NOT NULL, record_id TEXT NOT NULL, kind TEXT NOT NULL, client TEXT);
+  at REAL NOT NULL, store TEXT NOT NULL, record_id TEXT NOT NULL, kind TEXT NOT NULL, client TEXT,
+  restored INTEGER NOT NULL DEFAULT 0, drained INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS events_by_record ON events (store, record_id, kind);
 CREATE TABLE IF NOT EXISTS handles (
   handle TEXT PRIMARY KEY, client TEXT NOT NULL, topic TEXT, minted_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notes (
-  at REAL NOT NULL, store TEXT NOT NULL, record_id TEXT NOT NULL, kind TEXT NOT NULL, client TEXT, note TEXT NOT NULL);
+  at REAL NOT NULL, store TEXT NOT NULL, record_id TEXT NOT NULL, kind TEXT NOT NULL, client TEXT, note TEXT NOT NULL,
+  restored INTEGER NOT NULL DEFAULT 0, drained INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS checkpoints (
   task TEXT PRIMARY KEY, client TEXT NOT NULL, handle TEXT NOT NULL, state TEXT NOT NULL, saved_at REAL NOT NULL);
 """
@@ -52,13 +54,22 @@ class Journal:
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
+        # A journal from before rebuilds gains per-row flags: `restored` (loaded from the system store) and `drained`
+        # (copied to it). Rows up to its old rowid mark were drained already.
+        for table, mark in (("events", "drained"), ("notes", "drained_notes")):
+            columns = {row[1] for row in self.db.execute(f"PRAGMA table_info({table})")}
+            if "restored" not in columns:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN restored INTEGER NOT NULL DEFAULT 0")
+            if "drained" not in columns:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN drained INTEGER NOT NULL DEFAULT 0")
+                self.db.execute(f"UPDATE {table} SET drained = 1 WHERE rowid <= ?", (self._meta(mark),))
         self.db.commit()
 
     def close(self) -> None:
         self.db.close()
 
     def record(self, store: str, record_ids: Iterable[str], kind: str, at: float, client: str | None = None) -> None:
-        self.db.executemany("INSERT INTO events VALUES (?, ?, ?, ?, ?)",
+        self.db.executemany("INSERT INTO events (at, store, record_id, kind, client) VALUES (?, ?, ?, ?, ?)",
                             [(at, store, record_id, kind, client) for record_id in record_ids])
         self.db.commit()
 
@@ -71,7 +82,7 @@ class Journal:
         return [at for (at,) in rows]
 
     def note(self, store: str, record_ids: Iterable[str], kind: str, at: float, client: str | None, note: str) -> None:
-        self.db.executemany("INSERT INTO notes VALUES (?, ?, ?, ?, ?, ?)",
+        self.db.executemany("INSERT INTO notes (at, store, record_id, kind, client, note) VALUES (?, ?, ?, ?, ?, ?)",
                             [(at, store, rid, kind, client, note) for rid in record_ids])
         self.db.commit()
 
@@ -106,19 +117,64 @@ class Journal:
         self.db.commit()
         return int(count)
 
-    def undrained(self, limit: int = 10000) -> tuple[list[dict[str, object]], int]:
-        """Events not yet copied to the system store's access journal, oldest first, and the mark to drain to."""
-        row = self.db.execute("SELECT value FROM meta WHERE key = 'drained'").fetchone()
-        after = int(row[0]) if row else 0
-        rows = self.db.execute("SELECT rowid, at, store, record_id, kind, client FROM events WHERE rowid > ? "
-                               "ORDER BY rowid LIMIT ?", (after, limit)).fetchall()
+    def _meta(self, key: str) -> int:
+        row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return int(row[0]) if row else 0
+
+    def _set_meta(self, key: str, value: int) -> None:
+        self.db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, str(value)))
+
+    def undrained(self, limit: int = 10000) -> tuple[list[dict[str, object]], tuple[int, ...]]:
+        """Events not yet copied to the system store's access journal, oldest first, and their row ids to mark.
+        Rows restored from the system store came from it, so they are never drained again."""
+        rows = self.db.execute("SELECT rowid, at, store, record_id, kind, client FROM events WHERE drained = 0 "
+                               "AND restored = 0 ORDER BY rowid LIMIT ?", (limit,)).fetchall()
         events = [{"at": at, "store": store, "record_id": rid, "kind": kind, "client": client}
                   for _, at, store, rid, kind, client in rows]
-        return events, rows[-1][0] if rows else after
+        return events, tuple(row[0] for row in rows)
 
-    def mark_drained(self, mark: int) -> None:
-        self.db.execute("INSERT OR REPLACE INTO meta VALUES ('drained', ?)", (str(mark),))
+    def _mark(self, table: str, counter: str, rowids: Iterable[int]) -> None:
+        ids = list(rowids)
+        self.db.executemany(f"UPDATE {table} SET drained = 1 WHERE rowid = ?", [(i,) for i in ids])
+        self._set_meta(counter, self._meta(counter) + len(ids))
         self.db.commit()
+
+    def mark_drained(self, rowids: Iterable[int]) -> None:
+        """These events are now in the system store, one line each."""
+        self._mark("events", "system_events", rowids)
+
+    def undrained_notes(self, limit: int = 10000) -> tuple[list[dict[str, object]], tuple[int, ...]]:
+        """Feedback notes not yet copied to the system store, oldest first, and their row ids to mark."""
+        rows = self.db.execute("SELECT rowid, at, store, record_id, kind, client, note FROM notes WHERE drained = 0 "
+                               "AND restored = 0 ORDER BY rowid LIMIT ?", (limit,)).fetchall()
+        notes = [{"at": at, "store": store, "record_id": rid, "kind": kind, "client": client, "note": note}
+                 for _, at, store, rid, kind, client, note in rows]
+        return notes, tuple(row[0] for row in rows)
+
+    def mark_notes_drained(self, rowids: Iterable[int]) -> None:
+        self._mark("notes", "system_notes", rowids)
+
+    def system_counts(self) -> tuple[int, int]:
+        """How many event and note lines this journal knows are in the system store."""
+        return self._meta("system_events"), self._meta("system_notes")
+
+    def restore(self, events: Iterable[dict[str, object]], notes: Iterable[dict[str, object]]) -> tuple[int, int]:
+        """Replace everything already in the system store with its lines, in their order, marked restored. Rows not
+        drained yet keep their place and still drain. Returns the numbers of events and notes restored."""
+        events, notes = list(events), list(notes)
+        with self.db:
+            self.db.execute("DELETE FROM events WHERE restored = 1 OR drained = 1")
+            self.db.execute("DELETE FROM notes WHERE restored = 1 OR drained = 1")
+            self.db.executemany(
+                "INSERT INTO events (at, store, record_id, kind, client, restored) VALUES (?, ?, ?, ?, ?, 1)",
+                [(float(str(e["at"])), e["store"], e["record_id"], e["kind"], e.get("client")) for e in events])
+            self.db.executemany(
+                "INSERT INTO notes (at, store, record_id, kind, client, note, restored) VALUES (?, ?, ?, ?, ?, ?, 1)",
+                [(float(str(n["at"])), n["store"], n["record_id"], n["kind"], n.get("client"), n["note"])
+                 for n in notes])
+            self._set_meta("system_events", len(events))
+            self._set_meta("system_notes", len(notes))
+        return len(events), len(notes)
 
     def mint(self, client: str, topic: str | None, at: float) -> Handle:
         handle = Handle("ctx-" + secrets.token_urlsafe(12), client, topic, at)

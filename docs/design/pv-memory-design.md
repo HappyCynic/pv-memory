@@ -260,6 +260,8 @@ The system store is always Git, because only pv-memory reads it and Git gives ev
 
 The system store has one writer. No device or outside service touches it, but several pv-memory processes produce entries for it: the read path's access journal, and the jobs that write tombstones, eval results, proposal sets and reports. They queue those entries in a SQLite table on the data volume, and the flusher, running in the scheduler container, drains the queue with each flush, appends to the store's JSONL files and makes the commits. Git's lock file never sees two committers, appends never interleave, and the ledger stays one ordered history. The same flusher is the only process that writes the primary backend, so one process writes every store.
 
+The access journal goes both ways. Access events are drained to `journal/<day>.jsonl` and feedback notes to `journal/notes/<day>.jsonl`, and when the scheduler starts with a journal that holds fewer drained lines than mem-system (a new data volume, or an old copy of `journal.sqlite`), it reloads the journal from those files, keeping what has not been drained yet; `pv-memory journal-rebuild` does the same by hand. With `PV_MEMORY_SYSTEM_REPO` set, a missing mem-system is cloned from that backup remote, so a server on a disposable host keeps its ranking history. Context handles and handoff checkpoints are short-lived and are not kept: after a volume is lost, clients get a new handle from memory_context, and open handoffs are gone.
+
 ### The storage port
 
 The port is a small set of operations in `storage/port.py`. Every backend implements all of them, some by emulation.

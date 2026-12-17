@@ -51,7 +51,9 @@ services:
 
   # The scheduler container runs pv-memory's background jobs: the flusher every 15 seconds (the only writer of the
   # stores, read-write here) and the watcher every 2 minutes. The first path is the core store; remove mem-episodes
-  # if you have none. The system store (mem-system) is a local Git repo at PV_MEMORY_SYSTEM_STORE.
+  # if you have none. The system store (mem-system) is a local Git repo at PV_MEMORY_SYSTEM_STORE. Set
+  # PV_MEMORY_SYSTEM_REPO to a private backup remote so a new data volume clones it and the scheduler rebuilds the
+  # access journal from it at start (or run `pv-memory journal-rebuild`).
   pv-memory-scheduler:
     <<: *image
     command: ["pv-memory", "schedule", "/data/stores/mem-core", "/data/stores/mem-episodes"]
