@@ -41,9 +41,16 @@ def resolve(*, claimed: str, allowed: frozenset[str] | None) -> str:
     names = tuple(sorted(allowed or ()))
     message = (f"This call's bearer token does not allow the client {claimed!r}."
                if allowed is not None else "This call carried no bearer token, so it may act as no client.")
+    if allowed is None or not names:
+        instruction = ("Tell the user this client is not allowed through this connection. Do not retry under "
+                       "another client's name or work around this limit.")
+    elif len(names) == 1:  # the only name this connection can claim: using it impersonates no one
+        instruction = f"This connection's client name is {names[0]}. Call again with client {names[0]}."
+    else:
+        instruction = (f"Ask the user which of these names this client is ({', '.join(names)}), then use that one. "
+                       "Do not guess.")
     raise Refused(Refusal(rule=Check.TOKEN_ALLOWS_CLIENT.value, message=message, allowed=names,
-                          instruction="Tell the user this client is not allowed through this connection. Do not "
-                                      "retry under another client's name or work around this limit."))
+                          instruction=instruction))
 
 
 def scope_of(scopes: Mapping[str, Any], client: str) -> Mapping[str, Any]:

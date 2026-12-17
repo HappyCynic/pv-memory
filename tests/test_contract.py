@@ -124,3 +124,14 @@ def test_tool_contract__draft_note_tool__tool_in_the_contract():
     assert "held until the user approves the note" in draft["description"]
     assert "not the user's" in draft["description"]
     assert draft["annotations"]["readOnlyHint"] is False
+
+
+def test_tool_contract__supersede_statement_input__contract_accepts_the_statement():
+    from jsonschema import Draft202012Validator
+
+    tool = {t["name"]: t for t in load_contract("v1")["tools"]}["memory_supersede"]
+    schema = Draft202012Validator(tool["inputSchema"])
+    base = {"old_id": "clm-0123456789", "value": "Acme Corp", "user_quote": "Jane moved to Acme"}
+    assert schema.is_valid({**base, "statement": "Jane Doe works at Acme Corp."})
+    assert not schema.is_valid({**base, "statement": ""})
+    assert "statement" not in tool["inputSchema"]["required"]

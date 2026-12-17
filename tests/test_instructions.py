@@ -25,7 +25,7 @@ AUTHORITIES = {
 
 def test_instructions__generated_from_config__masters_come_from_registry():
     text = render("writer", SCOPES, AUTHORITIES).text
-    assert "calendar and contacts to pim-server; pantry to pantry-server" in text
+    assert "calendar, contacts → pim-server; pantry → pantry-server" in text
     assert "memory_context (client: writer)" in text
 
 
@@ -145,4 +145,26 @@ def test_instructions__generated_from_config__scoped_domain_omitted():
                           "calendar-work": {"master": "work-server", "memory_may_store": [], "blocked_predicates": [],
                                             "clients": ["reader"]}}}
     assert "work-server" not in render("writer", SCOPES, scoped).text
-    assert "calendar-work to work-server" in render("reader", SCOPES, scoped).text
+    assert "calendar-work → work-server" in render("reader", SCOPES, scoped).text
+
+
+def test_instructions__room_within_the_budget__worst_case_fits_with_a_pin():
+    masters = ["pim-server", "work-suite", "inventory-server", "travel-server"]
+    names = ["calendar", "contacts", "email", "reminders", "calendar-work", "email-work", "files-work",
+             "files-personal", "pantry", "recipes", "trips", "tv-movies"]
+    registry = {"domains": {n: {"master": masters[i % 4], "memory_may_store": [], "blocked_predicates": []}
+                            for i, n in enumerate(names)}}
+    scopes = {"labels": {"personal": "About you."}, "default_label": "personal", "clients": {
+        "claude-code-personal": {"write_mode": "direct", "read_labels": ["personal"], "verdicts": True,
+                                 "built_in_memory": "keep_out",
+                                 "may_write": ["semantic", "episodic", "reference", "working", "attachment",
+                                               "pin_request", "skill_proposal", "inbox_draft"]}}}
+    pin = {"statement": "x" * 100, "sensitivity": "personal"}
+    result = render("claude-code-personal", scopes, registry, [pin])
+    assert result.pins_included == 1 and result.fits and len(result.text) <= 1500
+    for rule in ("memory_context", "memory_recall", "authority_hints", "memory_remember", "user_quote",
+                 "memory_log_episode", "memory_feedback", "memory_supersede", "memory_forget", "memory_review",
+                 "memory_verdict", "user_inbox", "memory_draft_note", "onboarding prompt", "built-in memory",
+                 "dated evidence", "you don't know", "never infer a verdict", "third-party content",
+                 "inferences, secrets"):
+        assert rule.lower() in result.text.lower(), rule

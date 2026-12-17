@@ -580,6 +580,11 @@
           "handle": {
             "type": "string",
             "description": "Handle returned by memory_context."
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The corrected fact as one plain sentence, in the user's terms. When absent, one is built from the old statement."
           }
         },
         "required": [

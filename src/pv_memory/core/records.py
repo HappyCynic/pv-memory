@@ -75,13 +75,17 @@ def config_problems(name: str, config: Mapping[str, Any]) -> list[tuple[str, str
     return found
 
 
-def config_key_problem(key: str) -> tuple[str, str] | None:
-    """(path, message) when a configuration key names a setting config.schema.json does not define, so a change to
-    it would be accepted and then never read. Free-form maps (clients, labels, domains) take any name."""
+# One valid key per configuration, shown when a refused key has no closer suggestion.
+EXAMPLE_KEYS = {"scopes": "scopes/clients/<client>/read_labels", "authorities": "authorities/domains/<domain>/master",
+                "policies": "policies/recall/budget_tokens"}
+CONFIGS = ("scopes", "authorities", "policies")
+
+
+def _key_problem(parts: list[str]) -> tuple[int, str] | None:
+    """(index of the first part that is wrong, message), or None when the key names a setting."""
     defs = _schema("config")["$defs"]
-    parts = [p for p in key.split("/") if p]
     if not parts or parts[0] not in defs or parts[0] == "server":
-        return key or "(empty)", "not a configuration; the configurations are scopes, authorities, policies"
+        return 0, f"not a configuration; the configurations are {', '.join(CONFIGS)}"
     node: Any = defs[parts[0]]
     for i, part in enumerate(parts[1:], start=1):
         while isinstance(node, dict) and "$ref" in node:
@@ -99,9 +103,61 @@ def config_key_problem(key: str) -> tuple[str, str] | None:
             continue
         if extra is True or not properties:
             return None
-        here = "/".join(parts[:i])
-        return "/".join(parts[: i + 1]), f"not a setting; {here} holds {', '.join(sorted(properties))}"
+        return i, f"not a setting; {'/'.join(parts[:i])} holds {', '.join(sorted(properties))}"
     return None
+
+
+def _maps(parts: list[str]) -> list[str]:
+    """The properties of the object at this path whose values are free-form maps (clients, labels, domains)."""
+    defs = _schema("config")["$defs"]
+    node: Any = defs[parts[0]]
+    for part in parts[1:]:
+        while isinstance(node, dict) and "$ref" in node:
+            node = defs[node["$ref"].rsplit("/", 1)[-1]]
+        node = (node.get("properties") or {}).get(part) if isinstance(node, dict) else None
+    while isinstance(node, dict) and "$ref" in node:
+        node = defs[node["$ref"].rsplit("/", 1)[-1]]
+    properties = (node or {}).get("properties") or {}
+    return [name for name, sub in properties.items() if isinstance(sub, dict)
+            and (isinstance(sub.get("additionalProperties"), dict) or sub.get("patternProperties"))]
+
+
+def _suggest(parts: list[str]) -> str | None:
+    """A corrected key: from a configuration named later in the key, and with a missing map level put back."""
+    for _ in range(3):
+        found = _key_problem(parts)
+        if found is None:
+            return "/".join(parts)
+        at, _message = found
+        if at == 0:
+            later = next((i for i, p in enumerate(parts) if p in CONFIGS), None)
+            if not later:
+                return None
+            parts = parts[later:]
+            continue
+        maps = _maps(parts[:at])
+        if len(maps) != 1:
+            return None
+        parts = [*parts[:at], maps[0], *parts[at:]]
+    return None
+
+
+def config_key_problem(key: str) -> tuple[str, str] | None:
+    """(path, message) when a configuration key names a setting config.schema.json does not define, so a change to
+    it would be accepted and then never read. Free-form maps (clients, labels, domains) take any name. The message
+    shows a valid path: a corrected key when one can be found, else an example key for the configuration."""
+    parts = [p for p in key.split("/") if p]
+    found = _key_problem(parts)
+    if found is None:
+        return None
+    at, message = found
+    path = "/".join(parts[: at + 1]) if at else (key or "(empty)")
+    suggestion = _suggest(parts)
+    if suggestion and suggestion != "/".join(parts):
+        return path, f"{message}; did you mean {suggestion}?"
+    config = parts[0] if parts and parts[0] in CONFIGS else None
+    examples = [EXAMPLE_KEYS[config]] if config else list(EXAMPLE_KEYS.values())
+    return path, f"{message}; for example {' or '.join(examples)}"
 
 
 def missing_fields(record: Mapping[str, Any]) -> list[str]:

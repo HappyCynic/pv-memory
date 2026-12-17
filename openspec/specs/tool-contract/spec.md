@@ -132,3 +132,11 @@ THE SYSTEM SHALL offer `memory_draft_note` in tools v1, taking `client`, `client
 - **WHEN** a client drafts twice with the same `client_ref`
 - **THEN** the second call returns the first receipt and files nothing new
 - Proof: `test_tool_contract__draft_note_tool__repeated_client_ref_returns_first_receipt`
+
+### Requirement: Supersede statement input
+`memory_supersede` SHALL accept an optional `statement`, a non-empty string; this is an optional addition, so tools v1 stays compatible.
+
+#### Scenario: Contract accepts the statement
+- **WHEN** the contract is loaded
+- **THEN** a supersede call with `statement` validates, one with an empty statement does not, and the snapshot comparison passes with only optional additions
+- Proof: `test_tool_contract__supersede_statement_input__contract_accepts_the_statement`

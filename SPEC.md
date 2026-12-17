@@ -20,6 +20,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 6b | `scope-authorities-by-client` | 2 | 3 | Archived 2026-12-16 (#38, #39; before `add-references`, #43) |
 | 6c | `add-references` | 2 | 3 | In progress (#43); live test after release |
 | 6d | `add-entity-aliases` | 2 | 5 | In progress (#45); live test after release |
+| 6e | `refine-agent-guidance` | 2 | 5 | Archived 2026-12-17 (#29, #31, #40, #41, #57; release v0.5.0) |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
 | 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
 
