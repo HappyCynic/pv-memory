@@ -23,4 +23,4 @@
 
 ## 6. Checks
 - [x] 6.1 `uv run pytest -q`, `uv run ruff check .`, `uv run mypy src`, `openspec validate --all --strict`.
-- [ ] 6.2 Live test after release (maintainer): a work client cites a calendar event on a claim; `memory_get` with references shows it; recall does not show the external id.
+- [x] 6.2 Live test after release (maintainer; see e2e-results.md): a work client cites a calendar event on a claim; `memory_get` with references shows it; recall does not show the external id.

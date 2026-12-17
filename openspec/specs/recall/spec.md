@@ -272,3 +272,21 @@ WHEN `memory_why` is called for a claim whose evidence names an inbox note, THE 
 - **WHEN** a client asks why
 - **THEN** the evidence names the note with its `drafted_by`, `note_quote` holds the quoted line, and `user_quote` is marked unknown naming the drafting client
 - Proof: `test_recall__lineage_names_the_inbox_note__drafted_claims_lineage`
+
+### Requirement: References on get only
+WHEN `memory_get` is called with `include: ["references"]`, THE SYSTEM SHALL return each Reference the record cites with its id, domain, authority, label, external id and status, or only its id and `found: false` when it is missing or outside the client's read labels; THE SYSTEM SHALL NOT return a Reference's `external_id` from `memory_recall`, `memory_search` or `memory_context`.
+
+#### Scenario: Get includes references
+- **WHEN** a client gets a claim citing a calendar reference, including references
+- **THEN** the result lists the Reference with its domain, authority, label, external id and status
+- Proof: `test_recall__references_on_get_only__get_includes_references`
+
+#### Scenario: Recall never returns the external id
+- **WHEN** a client recalls the claim, and recalls words in the Reference's label
+- **THEN** the claim's item lists the Reference id, the Reference's item shows its label, and no item holds the external id
+- Proof: `test_recall__references_on_get_only__recall_never_returns_the_external_id`
+
+#### Scenario: Unreadable reference withheld
+- **WHEN** a claim cites a Reference outside the client's read labels
+- **THEN** `memory_get` with references returns only that Reference's id and `found: false`
+- Proof: `test_recall__references_on_get_only__unreadable_reference_withheld`
