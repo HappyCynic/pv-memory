@@ -545,10 +545,12 @@ SUPERSEDE = "memory_supersede"
 
 
 def supersede(memory: Memory, *, client: str, old_id: str, value: Any, user_quote: str, handle: str,
-              valid_from: str | None = None, reason: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+              valid_from: str | None = None, reason: str | None = None, statement: str | None = None,
+              now: datetime | None = None) -> dict[str, Any]:
     """memory_supersede: the user corrects a claim. A new claim with the same subject and predicate and the new
     value goes through the write gate as the user's statement; the old claim is closed by it and kept as history,
-    its value unchanged."""
+    its value unchanged. The client's `statement`, when given, is the new claim's sentence; else one is built from
+    the old statement."""
     now = now or datetime.now(UTC)
     old = recall.get(memory, old_id, client=client, now=now)
     row = memory.index.get(memory.store, old_id)
@@ -558,9 +560,10 @@ def supersede(memory: Memory, *, client: str, old_id: str, value: Any, user_quot
                        instruction="Recall the claim first and pass its id. Do not work around this limit.").to_dict()
     record = row.item.record
     before = str(record.get("value"))
-    statement = str(record.get("statement") or "")
-    statement = statement.replace(before, str(value)) if before and before in statement else \
-        f"{record.get('subject')} {str(record.get('predicate')).replace('_', ' ')} {value}"
+    if not (statement or "").strip():
+        statement = str(record.get("statement") or "")
+        statement = statement.replace(before, str(value)) if before and before in statement else \
+            f"{record.get('subject')} {str(record.get('predicate')).replace('_', ' ')} {value}"
     claim = {"statement": statement, "subject": record.get("subject"), "predicate": record.get("predicate"),
              "value": value, "cardinality": "one", "source_kind": "user_stated", "user_quote": user_quote,
              "sensitivity": record.get("sensitivity") or memory.labels().default}

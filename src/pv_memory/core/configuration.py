@@ -217,6 +217,7 @@ class Checked:
     after: dict[str, Any]
     relabels: dict[str, list[str]]  # target label -> record ids moved to it
     refusal: Refusal | None
+    relabel_ids: tuple[list[str], ...] = ()  # each relabel operation's own record ids, in order, for the statement
 
 
 def check(memory: Memory, client: str, operations: Sequence[Mapping[str, Any]], user_quote: str | None,
@@ -242,6 +243,7 @@ def check(memory: Memory, client: str, operations: Sequence[Mapping[str, Any]], 
     before_labels, after_labels = label_list.from_scopes(scopes), label_list.from_scopes(after["scopes"])
     in_use = _labels_in_use(memory)
     relabels: dict[str, list[str]] = {}
+    relabel_ids: list[list[str]] = []
     for op in operations:
         if op.get("op") == "relabel":
             source, target = str(op["from"]), str(op["to"])
@@ -264,21 +266,24 @@ def check(memory: Memory, client: str, operations: Sequence[Mapping[str, Any]], 
                 problems.append((f"relabel/{source}", (f"only claims are relabelled through a proposal; edit the "
                                  f"label of these in your notes app: {', '.join(others[:10])}")))
             in_use[source] = in_use[source] + [(rid, kind) for rid, kind in carrying if kind is not MemoryType.SEMANTIC]
-            relabels.setdefault(target, []).extend(rid for rid, kind in carrying if kind is MemoryType.SEMANTIC)
+            moved = [rid for rid, kind in carrying if kind is MemoryType.SEMANTIC]
+            relabels.setdefault(target, []).extend(moved)
+            relabel_ids.append(moved)
     removed = before_labels.names - after_labels.names
     ctx.update(problems=problems, default_label=before_labels.default,
                removed_labels={label: len(in_use.get(label, [])) for label in removed})
     decision = _ENGINE.evaluate(_GATE, ctx)
     blocked = next((r for r in decision.results if r.outcome is Outcome.BLOCK), None)
-    return Checked(after, relabels, _refusal(blocked, ctx) if blocked else None)
+    return Checked(after, relabels, _refusal(blocked, ctx) if blocked else None, tuple(relabel_ids))
 
 
-def statement(operations: Sequence[Mapping[str, Any]], relabels: Mapping[str, Sequence[str]]) -> str:
-    """The change in plain words, for the review item."""
+def statement(operations: Sequence[Mapping[str, Any]], relabel_ids: Sequence[Sequence[str]]) -> str:
+    """The change in plain words, for the review item. Each relabel lists only the records it moves itself."""
     parts = []
+    moved = iter(relabel_ids)
     for op in operations:
         if op.get("op") == "relabel":
-            ids = relabels.get(str(op["to"]), [])
+            ids = list(next(moved, []))
             listed = ", ".join(ids[:20]) + (f" and {len(ids) - 20} more" if len(ids) > 20 else "")
             parts.append(f"relabel {len(ids)} records from {op['from']} to {op['to']}" + (f": {listed}" if ids else ""))
         else:
@@ -360,7 +365,7 @@ def propose(memory: Memory, *, client: str, handle: str, change: Any, user_quote
     if checked.refusal is not None:
         return checked.refusal.to_dict()
     widened = affects(client, operations, current.configs["scopes"], checked.after["scopes"])
-    text = statement(operations, checked.relabels)
+    text = statement(operations, checked.relabel_ids)
     if widened:
         text = f"{client} asks for more access for itself ({', '.join(widened)}): {text}"
     proposal = {"id": new_id("cfg", now.timestamp()), "client": client, "handle": handle, "operations": operations,

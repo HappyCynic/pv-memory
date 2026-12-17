@@ -225,11 +225,11 @@ async def memory_feedback(ids: list[str], signal: str, note: str | None = None,
 
 @_tool("memory_supersede")
 async def memory_supersede(old_id: str, value: str | float | bool, user_quote: str, valid_from: str | None = None,
-                           reason: str | None = None, handle: str | None = None,
+                           reason: str | None = None, handle: str | None = None, statement: str | None = None,
                            ctx: Context | None = None) -> dict[str, Any]:
     return _refusable(lambda: writes.supersede(memory(), client=_client(handle, ctx), old_id=old_id, value=value,
                                                user_quote=user_quote, handle=str(handle), valid_from=valid_from,
-                                               reason=reason))
+                                               reason=reason, statement=statement))
 
 
 @_tool("memory_forget")

@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `memory_supersede` takes an optional `statement`, the corrected fact as one sentence
+  ([#31](https://github.com/HappyCynic/pv-memory/issues/31)), so a correction no longer recalls as a joined line
+  such as "jane doe trip shanghai seoul flight not on the July 10 flight".
+
+### Changed
+
+- Generated instructions are shorter and keep every rule
+  ([#57](https://github.com/HappyCynic/pv-memory/issues/57)): a client with every write kind and twelve domains now
+  fits the 1,500-character budget with room for a pinned constraint. Domains are listed as "calendar, contacts →
+  pim-server". Re-paste each client's instructions after upgrading.
+- A refused configuration key now shows a valid path, such as "did you mean authorities/domains/x?", and the
+  onboarding guide has one example per configuration ([#40](https://github.com/HappyCynic/pv-memory/issues/40)).
+- A call with the wrong client name is told the right one when its token allows only one, or to ask you when it
+  allows several ([#41](https://github.com/HappyCynic/pv-memory/issues/41)).
+
+### Fixed
+
+- A configuration proposal with two relabels into the same label listed every record under both
+  ([#29](https://github.com/HappyCynic/pv-memory/issues/29)); each now lists its own.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed
