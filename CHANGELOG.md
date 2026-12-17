@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
 ### Changed
 
 - A canonicalizer no longer merges near-miss names on its own
