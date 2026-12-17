@@ -21,7 +21,7 @@ A memory system for LLM agents that forgets well. A notes app the user owns is t
 
 pv-memory is built spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec), mostly by Claude Code working to [`CLAUDE.md`](CLAUDE.md). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the setup, checks and how a change is made.
 
-1. Open the repo in its dev container (`.devcontainer/`), or install the prerequisites yourself: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker, Node (for the OpenSpec CLI and MCP Inspector) and Claude Code.
+1. Open the repo in its dev container (`.devcontainer/`), or install the prerequisites yourself: Python 3.14, [uv](https://docs.astral.sh/uv/), Docker, Node (for the OpenSpec CLI and MCP Inspector) and Claude Code.
 2. `uv sync`, then `uv run pytest -q`.
 3. In Claude Code, `/opsx:apply <change>` implements a change in `openspec/changes/`, and `/opsx:propose` starts the next one in `SPEC.md`'s order.
 

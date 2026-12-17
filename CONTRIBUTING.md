@@ -24,7 +24,7 @@ Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT
 
 ## Development setup
 
-You need Python 3.12 and [uv](https://docs.astral.sh/uv/), plus Node for the OpenSpec CLI.
+You need Python 3.14 and [uv](https://docs.astral.sh/uv/), plus Node for the OpenSpec CLI.
 Or open the repository in its dev container (`.devcontainer/`), which has all of them,
 Docker and Claude Code.
 
