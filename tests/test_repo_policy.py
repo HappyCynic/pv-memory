@@ -105,7 +105,7 @@ def test_agent_workflows_are_pinned_and_use_only_the_agent_environment() -> None
         text = (workflows / name).read_text()
         assert re.search(rf"uses: HappyCynic/\.github/actions/{action}@[0-9a-f]{{40}} ", text), name
         assert "environment: agent" in text and "permissions: {}" in text, name
-        assert "uv python install 3.12 && uv sync --frozen --all-groups" in text, name
+        assert "uv python install 3.14 && uv sync --frozen --all-groups" in text, name
         assert "secrets.CLAUDE_CODE_OAUTH_TOKEN" in text and text.count("secrets.") == 1, name
     triggers = re.findall(r"github\.event\.label\.name == '([a-z:]+)'", (workflows / "agent.yml").read_text())
     assert set(triggers) == {"agent:propose", "agent:implement"}

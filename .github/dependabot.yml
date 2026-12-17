@@ -23,7 +23,7 @@ updates:
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/Chicago }
     cooldown: { default-days: 14 }
     # The Python version is part of the stack (CLAUDE.md) and moves deliberately, image and dev container
-    # together (#32). Patch and digest updates within the current version still come through.
+    # together (#32; on 3.14 since v0.6.0). Patch and digest updates within the current version still come through.
     ignore:
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]

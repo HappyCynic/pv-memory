@@ -17,7 +17,7 @@ context: |
   record: docs/design/pv-memory-design.md. Phase runbook and change order: SPEC.md.
   Decisions: docs/decisions/README.md (open ones are the maintainer's to decide).
 
-  Tech stack: Python 3.12, uv (uv.lock committed), official MCP Python SDK v2
+  Tech stack: Python 3.14, uv (uv.lock committed), official MCP Python SDK v2
   (mcp.server.mcpserver.MCPServer, never the v1 fastmcp imports), stateless Streamable HTTP
   with JSON responses. SQLite index with sqlite-vec; optional fastembed. Tests: pytest with
   synthetic stores. Lint: ruff. Types: mypy. Ships as a container image (deploy/Dockerfile).

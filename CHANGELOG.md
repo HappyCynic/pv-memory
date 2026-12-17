@@ -14,6 +14,12 @@ All notable changes to this project are documented here. The format is based on
   `pv-memory journal-rebuild` does it by hand. With `PV_MEMORY_SYSTEM_REPO` set, a missing mem-system is cloned from
   that backup remote. Context handles and handoff checkpoints are not kept.
 
+### Changed
+
+- The server runs on Python 3.14 ([#32](https://github.com/HappyCynic/pv-memory/issues/32)): the image
+  (`python:3.14-slim`), CI and the dev container (`devcontainers/python:3-3.14-trixie`) move together, and the
+  package requires Python 3.14 or later. The dev container's Node feature moves to its 2.x line (#35).
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

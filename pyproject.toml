@@ -2,7 +2,7 @@
 name = "pv-memory"
 version = "0.5.0"
 description = "A memory system for LLM agents that forgets well: pluggable notes-app storage, starting with Obsidian, behind one MCP server."
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -54,4 +54,4 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py314"
