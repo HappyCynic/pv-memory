@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format is based on
 - `memory_supersede` takes an optional `statement`, the corrected fact as one sentence
   ([#31](https://github.com/HappyCynic/pv-memory/issues/31)), so a correction no longer recalls as a joined line
   such as "jane doe trip shanghai seoul flight not on the July 10 flight".
+- Reference labels where references are read ([#54](https://github.com/HappyCynic/pv-memory/issues/54)). A
+  drafted note's review item lists what the note cites, and recall, search and context return one `references`
+  map from each cited reference to its domain and label, each listed once and counted in recall's budget. The
+  master's own id is still returned only by `memory_get`.
 
 ### Changed
 

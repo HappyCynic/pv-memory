@@ -200,3 +200,59 @@ def test_records__reference_citations__reference_filed_under_its_domain():
     assert file_path(ref) == "30-references/calendar/ref-01JB0000EVENT1.md"
     assert file_path(ref, encrypted=True) == "30-references/ref-01JB0000EVENT1.md"
     assert file_path({**ref, "domain": "../outside"}) == "30-references/ref-01JB0000EVENT1.md"
+
+
+# show-reference-labels (#54)
+
+def _three_from_one_meeting(mem):
+    return remember(mem, decision(references=[EVENT]),
+                    claim("Jane Doe presented the Acme Corp roadmap", predicate="presented", value="roadmap",
+                          references=[EVENT]),
+                    claim("Jane Doe owns the Acme Corp roadmap", predicate="owns", value="roadmap",
+                          references=[EVENT]))["items"]
+
+
+def test_recall__reference_table_in_responses__each_reference_listed_once(mem):
+    items = _three_from_one_meeting(mem)
+    (ref_id,) = {r for i in items for r in i["references"]}
+    result = recall.recall(mem, "Acme Corp roadmap", client="claude", now=NOW).to_dict()
+    cited = [i for i in result["items"] if i.get("references")]
+    assert len(cited) == 3 and all(i["references"] == [ref_id] for i in cited)
+    assert result["references"] == {ref_id: {"domain": "calendar", "label": "Acme Corp roadmap review"}}
+
+
+def test_recall__reference_table_in_responses__external_id_never_returned(mem):
+    _three_from_one_meeting(mem)
+    responses = [recall.recall(mem, "Acme Corp roadmap", client="claude", now=NOW).to_dict(),
+                 recall.search(mem, "Acme Corp roadmap", client="claude", now=NOW).to_dict(),
+                 recall.context(mem, client="claude", topic="Acme Corp roadmap", budget_tokens=1000,
+                                now=NOW).to_dict()]
+    assert all(r.get("references") for r in responses[:2])
+    for response in responses:
+        assert "evt-123" not in json.dumps(response)
+
+
+def test_recall__reference_table_in_responses__unreadable_reference_has_no_label(mem):
+    (item,) = remember(mem, decision(references=[EVENT]))["items"]
+    ref_id = item["references"][0]
+    _relabel(mem, ref_id, "health")
+    result = recall.recall(mem, "When do we ship the Acme Corp roadmap?", client="chatgpt", now=NOW).to_dict()
+    assert result["references"] == {ref_id: {"found": False}}
+
+
+def test_recall__reference_table_in_responses__table_counts_against_the_budget(mem):
+    (item,) = remember(mem, decision(references=[EVENT]))["items"]
+    query = "When do we ship the Acme Corp roadmap?"
+    full = recall.recall(mem, query, client="claude", now=NOW).to_dict()
+    (found,) = [i for i in full["items"] if i["id"] == item["id"]]
+    claim_only = recall.tokens(found)
+    assert full["budget_used_tokens"] > claim_only  # the table entry was counted
+    tight = recall.recall(mem, query, client="claude", budget_tokens=claim_only, now=NOW).to_dict()
+    assert item["id"] not in [i["id"] for i in tight["items"]] and tight["left_out"] >= 1
+    assert "references" not in tight
+
+
+def test_tool_contract__reference_fields_described__descriptions_name_references():
+    tools = {t["name"]: t for t in load_contract("v1")["tools"]}
+    for name in ("memory_recall", "memory_search", "memory_context", "memory_review"):
+        assert "references" in tools[name]["description"], name
