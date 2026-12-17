@@ -27,7 +27,7 @@ import json
 import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -133,12 +133,15 @@ class RecallResult:
     budget_used_tokens: int
     left_out: int = 0
     overflow_hint: str | None = None
+    references: dict[str, dict[str, Any]] = field(default_factory=dict)  # each cited reference's label, once
 
     def to_dict(self) -> dict[str, Any]:
         out = {"abstained": self.abstained, "items": self.items, "authority_hints": self.authority_hints,
                "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
         if self.overflow_hint is not None:
             out["overflow_hint"] = self.overflow_hint
+        if self.references:
+            out["references"] = self.references
         return out
 
 
@@ -318,19 +321,39 @@ def compact(row: Indexed, kind: MemoryType, window: tuple[date | None, date | No
     return {k: (v.isoformat() if isinstance(v, date) else v) for k, v in item.items() if v not in (None, [], "")}
 
 
-def _fill(scored: Sequence[Scored], budget: int) -> tuple[list[dict[str, Any]], int, int]:
+def reference_entry(memory: Memory, reference_id: str, labels: frozenset[str]) -> dict[str, Any]:
+    """What a read shows of a cited Reference: its domain and label, or `found: false` when it is missing or
+    outside the client's read labels. Never its external id, which only memory_get returns."""
+    row = memory.index.get(memory.store, reference_id)
+    if row is None or row.item.record_type != "reference" or memory.labels().of(row.item.record) not in labels:
+        return {"found": False}
+    record = row.item.record
+    return {"domain": record.get("domain"), "label": record.get("label")}
+
+
+def _new_references(memory: Memory, item: Mapping[str, Any], table: Mapping[str, Any],
+                    labels: frozenset[str]) -> dict[str, dict[str, Any]]:
+    return {rid: reference_entry(memory, rid, labels) for rid in item.get("references") or () if rid not in table}
+
+
+def _fill(scored: Sequence[Scored], budget: int, memory: Memory | None = None, labels: frozenset[str] = frozenset(),
+          table: dict[str, dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], int, int]:
     """Items in order, each one that fits the budget left: (items, tokens used, number left out). An item too large
-    for what is left is skipped, not a stop, so one oversized note cannot empty the result."""
+    for what is left is skipped, not a stop, so one oversized note cannot empty the result. With a `table`, the
+    labels of the references an item cites are added to it the first time, and count in that item's cost."""
     items: list[dict[str, Any]] = []
     used = left_out = 0
     for s in scored:
         item = compact(s.row, s.kind, s.window)
-        cost = tokens(item)
+        added = _new_references(memory, item, table, labels) if memory is not None and table is not None else {}
+        cost = tokens(item) + sum(tokens({rid: entry}) for rid, entry in added.items())
         if used + cost > budget:
             left_out += 1
             continue
         items.append(item)
         used += cost
+        if table is not None:
+            table.update(added)
     return items, used, left_out
 
 
@@ -386,11 +409,13 @@ def recall(memory: Memory, query: str, *, client: str, mode: str = "current", as
     now = now or datetime.now(UTC)
     scored, hints = _matches(memory, query, client=client, recall_mode=RecallMode(mode), as_of=as_of, types=types,
                              now=now, exhaustive=False)
-    items, used, left_out = _fill(scored, budget_tokens or int(memory.settings()["budget_tokens"]))
+    table: dict[str, dict[str, Any]] = {}
+    items, used, left_out = _fill(scored, budget_tokens or int(memory.settings()["budget_tokens"]), memory,
+                                  memory.read_labels(client), table)
     memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
     # Abstaining means nothing matched; matches left out for size are hinted instead.
     return RecallResult(not scored, items, hints, used, left_out,
-                        OVERFLOW_HINT.format(n=left_out) if left_out else None)
+                        OVERFLOW_HINT.format(n=left_out) if left_out else None, table)
 
 
 def search(memory: Memory, query: str, *, client: str, types: Sequence[str] | None = None,
@@ -401,8 +426,11 @@ def search(memory: Memory, query: str, *, client: str, types: Sequence[str] | No
     scored, hints = _matches(memory, query, client=client, recall_mode=RecallMode.CURRENT, as_of=None, types=types,
                              now=now, exhaustive=True)
     items = [compact(s.row, s.kind, s.window) for s in scored]
+    labels, table = memory.read_labels(client), dict[str, dict[str, Any]]()
+    for item in items:
+        table.update(_new_references(memory, item, table, labels))
     memory.journal.record(memory.store, [i["id"] for i in items], RETRIEVED, now.timestamp(), client)
-    return RecallResult(not items, items, hints, sum(tokens(i) for i in items))
+    return RecallResult(not items, items, hints, sum(tokens(i) for i in items), references=table)
 
 
 def feedback(memory: Memory, ids: Sequence[str], signal: str, *, client: str, now: datetime | None = None) -> None:
@@ -430,14 +458,18 @@ class Context:
     topic: str | None = None
     onboarding: str | None = None
     onboarding_hint: str | None = None
+    references: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        out = {"handle": self.handle, "topic": self.topic, "pinned": self.pinned, "hot_claims": self.hot_claims,
+        out: dict[str, Any] = {"handle": self.handle, "topic": self.topic, "pinned": self.pinned,
+                               "hot_claims": self.hot_claims,
                "handoffs": self.handoffs, "authority": self.authority, "pending_review": self.pending_review,
                "budget_used_tokens": self.budget_used_tokens, "left_out": self.left_out}
         if self.onboarding:
             out["onboarding"] = self.onboarding
             out["onboarding_hint"] = self.onboarding_hint
+        if self.references:
+            out["references"] = self.references
         return out
 
 
@@ -471,7 +503,9 @@ def context(memory: Memory, *, client: str, topic: str | None = None, budget_tok
             hot.append(Scored(row, kind, relevance, score, window))
     ordered = [s for _, s in sorted(pinned, key=lambda p: (p[0], p[1].row.item.record_id))]
     ordered += sorted(hot, key=lambda s: (-s.activation, s.row.item.record_id))
-    items, used, left_out = _fill(ordered, budget_tokens or int(settings["bootstrap_budget_tokens"]))
+    table: dict[str, dict[str, Any]] = {}
+    items, used, left_out = _fill(ordered, budget_tokens or int(settings["bootstrap_budget_tokens"]), memory,
+                                  read_labels, table)
     pinned_ids = {s.row.item.record_id for s in ordered if s.kind is MemoryType.PINNED}
     pending = review(memory, client=client, limit=0)["remaining"]  # every item memory_review would list
     handle = memory.journal.mint(client, topic, now.timestamp())
@@ -482,7 +516,8 @@ def context(memory: Memory, *, client: str, topic: str | None = None, budget_tok
     return Context(handle.handle, [i for i in items if i["id"] in pinned_ids],
                    [i for i in items if i["id"] not in pinned_ids], handoffs=handoffs, authority=registry.for_client(client).summary(),
                    pending_review=pending, budget_used_tokens=used, left_out=left_out, topic=topic,
-                   onboarding=_onboarding_status(memory, client), onboarding_hint=_onboarding_hint(client))
+                   onboarding=_onboarding_status(memory, client), onboarding_hint=_onboarding_hint(client),
+                   references=table)
 
 
 def _onboarding_status(memory: Memory, client: str) -> str | None:
@@ -755,6 +790,8 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
                     "rev": inbox_rev(note), "verdicts": list(VERDICTS["inbox"]) if may_judge else [],
                     "drafted_by": note.get("drafted_by"), "about": note.get("about"),
                     "source_kind": note.get("source_kind"),
+                    "references": [{"id": ref_id, **reference_entry(memory, ref_id, labels)}
+                                   for ref_id in note.get("references") or ()] or None,
                     "claims": [{"id": c.item.record_id, "statement": records.statement_of(c.item.record),
                                 "status": note_claim_status(c.item.record, note)}
                                for c in citing(rows.values(), rid)] or None}

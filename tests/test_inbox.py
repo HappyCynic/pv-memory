@@ -449,3 +449,13 @@ def test_inbox__drafted_notes_carry_references__references_count_in_the_review_r
     dep.reopen()
     (after,) = _inbox(dep)
     assert after["id"] == before["id"] and after["rev"] != before["rev"]
+
+
+def test_recall__reference_labels_in_review__drafted_note_lists_what_it_cites(dep):
+    receipt = _draft(dep, references=[KICKOFF])
+    (ref_id,) = receipt["references"]
+    (item,) = _inbox(dep)
+    assert item["references"] == [{"id": ref_id, "domain": "calendar", "label": "Atlas kickoff with Acme Corp"}]
+    assert "evt-kickoff-1" not in repr(item)
+    plain = _draft(dep, body="Jane Doe prefers coffee\n", ref="d2")
+    assert all("references" not in i for i in _inbox(dep) if i["id"] == plain["id"])

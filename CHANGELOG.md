@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Reference labels where references are read ([#54](https://github.com/HappyCynic/pv-memory/issues/54)). A
+  drafted note's review item lists what the note cites, and recall, search and context return one `references`
+  map from each cited reference to its domain and label, each listed once and counted in recall's budget. The
+  master's own id is still returned only by `memory_get`.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed

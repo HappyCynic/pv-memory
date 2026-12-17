@@ -19,6 +19,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 6a | `add-drafted-inbox-notes` | 2 | 5b | Archived 2026-12-16 (#42; released in v0.2.0) |
 | 6b | `scope-authorities-by-client` | 2 | 3 | Archived 2026-12-16 (#38, #39; before `add-references`, #43) |
 | 6c | `add-references` | 2 | 3 | Archived 2026-12-17 (#43; released in v0.3.0) |
+| 6f | `show-reference-labels` | 2 | 6c | Archived 2026-12-17 (#54; release v0.5.0) |
 | 6d | `add-entity-aliases` | 2 | 5 | In progress (#45); live test after release |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
 | 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
