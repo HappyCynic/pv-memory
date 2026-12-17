@@ -96,9 +96,12 @@ def prompt(memory: Memory, client: str) -> str:
         (f"Recall: up to {recall_policy.get('budget_tokens', 1500)} tokens per answer; recall abstains below a "
         f"relevance of {recall_policy.get('answer_threshold', 0.7)}."),
         "",
-        ("Changes are lists of operations, for example {\"op\": \"add\", \"key\": \"scopes/labels/kids\", \"value\": "
-        "\"About the children.\"} or {\"op\": \"set\", \"key\": \"scopes/clients/<client>/built_in_memory\", "
-        "\"value\": \"allowed\"}. Call memory_config to see the current values. When the user adds a client, tell "
+        ("Changes are lists of operations, one example per configuration: a label {\"op\": \"add\", \"key\": "
+        "\"scopes/labels/kids\", \"value\": \"About the children.\"}; a client setting {\"op\": \"set\", \"key\": "
+        "\"scopes/clients/<client>/built_in_memory\", \"value\": \"allowed\"}; a domain {\"op\": \"add\", \"key\": "
+        "\"authorities/domains/<domain>\", \"value\": {\"master\": \"<server>\", \"memory_may_store\": [\"preference\"], "
+        "\"blocked_predicates\": []}}; a recall policy {\"op\": \"set\", \"key\": \"policies/recall/budget_tokens\", "
+        "\"value\": 1500}. Call memory_config to see the current values. When the user adds a client, tell "
         "them it also needs a bearer token listing it in the server's config file; memory cannot change that file."),
         "",
         ("Account-level instructions, generated from each client's scope, labels and pins (read each one's resource "

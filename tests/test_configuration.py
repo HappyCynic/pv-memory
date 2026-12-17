@@ -359,3 +359,39 @@ def test_configuration__domain_clients_are_configured_clients__unknown_client_re
     assert "claude-wrok" in refused["message"] and dep.wal.proposals() == []
     ok = dep.propose([{"op": "set", "key": "authorities/domains/calendar/clients", "value": ["claude"]}])
     assert ok.get("refused") is None and ok["status"] == "pending_review"
+
+
+# refine-agent-guidance (#29, #40)
+
+def test_configuration__relabel_statement_per_operation__two_relabels_into_one_label(dep):
+    _work_claims(dep.vault, n=2)
+    (dep.vault / "10-semantic" / "claims" / "fin.md").write_text(claim_text(
+        "Jane leads the budget.\n", id="clm-01JB0000FIN0", predicate="leads", cardinality="many", value="budget",
+        statement="Jane leads the budget", sensitivity="finance"), encoding="utf-8")
+    dep.reopen()
+    filed = dep.propose([{"op": "relabel", "from": "work", "to": "personal"},
+                         {"op": "relabel", "from": "finance", "to": "personal"}], quote="Make these personal")
+    statement = dep.item(filed["id"])["statement"]
+    work, finance = statement.split("; ")
+    assert work.startswith("relabel 2 records from work to personal") and "clm-01JB0000FIN0" not in work
+    assert finance == "relabel 1 records from finance to personal: clm-01JB0000FIN0"
+    dep.verdict(dep.item(filed["id"]))
+    moved = [r for r in dep.memory.index.rows(dep.memory.store) if r.item.record.get("sensitivity") == "personal"
+             and r.item.record.get("predicate") == "leads"]
+    assert len(moved) == 3
+
+
+def test_configuration__unknown_keys_show_a_valid_path__missing_map_level_suggested(dep):
+    for key in ("authorities/x/master", "authority/authorities/x/master"):
+        refused = dep.propose([{"op": "set", "key": key, "value": "pim-server"}])
+        assert refused["rule"] == "config_invalid" and "did you mean authorities/domains/x/master?" in \
+            refused["message"], refused
+
+
+def test_configuration__unknown_keys_show_a_valid_path__example_key_otherwise(dep):
+    refused = dep.propose([{"op": "set", "key": "policies/nonsense", "value": 1}])
+    assert refused["rule"] == "config_invalid" and "for example policies/recall/budget_tokens" in refused["message"]
+    guide = configuration.describe(dep.memory, "claude")["onboarding_guide"]
+    for example in ("scopes/labels/kids", "scopes/clients/<client>/built_in_memory", "authorities/domains/<domain>",
+                    "policies/recall/budget_tokens"):
+        assert example in guide

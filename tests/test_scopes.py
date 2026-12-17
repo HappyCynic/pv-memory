@@ -52,12 +52,22 @@ def test_scopes__claimed_client_allowed_by_the_token__client_outside_the_token_r
     bearer("laptop-token", ["claude-code"])
     refused = call("memory_context", client="claude")
     assert refused["rule"] == "token_allows_client" and refused["allowed"] == ["claude-code"]
-    assert "claude" in refused["message"] and "do not retry" in refused["instruction"].lower()
+    assert "claude" in refused["message"]
+    assert refused["instruction"] == ("This connection's client name is claude-code. Call again with client "
+                                      "claude-code.")
     stored = call("memory_remember", client="claude", client_ref="r1", claims=[{
         "statement": "x", "subject": "jane-doe", "predicate": "likes", "value": "x", "source_kind": "user_stated",
         "user_quote": "x"}])
     assert stored["rule"] == "token_allows_client"
     assert mcp_server.memory().wal.ops() == []  # nothing written
+
+
+def test_scopes__claimed_client_allowed_by_the_token__several_names_refusal_asks_user(served, bearer):
+    bearer("shared-token", ["claude", "chatgpt"])
+    refused = call("memory_context", client="claude-code")
+    assert refused["rule"] == "token_allows_client" and refused["allowed"] == ["chatgpt", "claude"]
+    assert "ask the user which of these names" in refused["instruction"].lower()
+    assert "chatgpt, claude" in refused["instruction"] and "do not guess" in refused["instruction"].lower()
 
 
 def test_scopes__claimed_client_allowed_by_the_token__one_token_per_client_or_one_shared(served, bearer):

@@ -415,3 +415,33 @@ def test_write_path__mastered_predicate__hint_names_the_clients_master(mem):
                                     value="09:00", sensitivity="general"), client="claude-work"))
     assert item["stored"] is False and item["authority"]["server"] == "work-server" and "authorities" not in item
     assert mem.wal.ops() == []
+
+
+# refine-agent-guidance (#31)
+
+FLIGHT = "Jane Doe traveled on a one-way flight from Shanghai to Seoul on July 10."
+
+
+def test_write_path__supersede_with_the_clients_sentence__paraphrased_statement_replaced(mem):
+    old = only(remember(mem, claim(FLIGHT, subject="Jane Doe trip", predicate="flight", value="shanghai seoul flight",
+                                   cardinality="one", user_quote="Jane flew Shanghai to Seoul on July 10")))
+    new = writes.supersede(mem, client="claude", old_id=old["id"], value="not on the July 10 flight",
+                           user_quote="Jane wasn't on that flight", handle="h",
+                           statement="Jane Doe was not on the July 10 flight from Shanghai to Seoul.", now=NOW)
+    assert old["id"] in new["superseded"]
+    record = mem.index.get(mem.store, new["id"]).item.record
+    assert record["statement"] == "Jane Doe was not on the July 10 flight from Shanghai to Seoul."
+    # Without a statement, the old behaviour stays: the value is replaced inside the old sentence when it is there.
+    again = writes.supersede(mem, client="claude", old_id=new["id"], value="on a later flight",
+                             user_quote="She took a later one", handle="h", now=NOW)
+    assert mem.index.get(mem.store, again["id"]).item.record["statement"] == \
+        "Jane Doe was on a later flight from Shanghai to Seoul."
+
+
+def test_write_path__supersede_with_the_clients_sentence__secret_in_the_statement_refused(mem):
+    old = only(remember(mem, claim(FLIGHT, subject="Jane Doe trip", predicate="flight", value="shanghai seoul flight",
+                                   cardinality="one", user_quote="Jane flew Shanghai to Seoul on July 10")))
+    refused = writes.supersede(mem, client="claude", old_id=old["id"], value="paid", user_quote="I paid for it",
+                               handle="h", statement="Paid with card 4111 1111 1111 1111.", now=NOW)
+    assert refused["rule"] == "no_secret"
+    assert "superseded_by" not in mem.index.get(mem.store, old["id"]).item.record
