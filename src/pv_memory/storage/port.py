@@ -121,6 +121,8 @@ MACHINE_OWNED: Mapping[str, frozenset[str]] = {
     "reference": frozenset(),
     "attachment": frozenset({"extraction"}),
     "inbox_note": frozenset({"ingested", "id"}),  # the user's text and label stay theirs; the id is pinned once
+    "entity": frozenset({"aliases"}),  # the user's note; pv-memory adds an alias only on the user's approval
+    "alias_proposal": frozenset({"review"}),
 }
 
 

@@ -266,7 +266,8 @@ def test_write_path__canonicalization__model_answer_validated(mem, monkeypatch):
 
     key = canonical.canonicalize("Jane Doe", "works at", "", None,
                                  canonical.Candidates(frozenset({"jane-doe"}), {"works_at": "one"}), Inventive())
-    assert (key.subject, key.predicate, key.new_entity) == ("jane-doe", "works_at", True)
+    # The invented choices are ignored: the subject matches the existing entity exactly, and nothing is proposed.
+    assert (key.subject, key.predicate, key.new_entity, key.proposed) == ("jane-doe", "works_at", False, None)
 
 
 def test_write_path__canonicalization__embedding_candidate_chooses_within_candidates():
