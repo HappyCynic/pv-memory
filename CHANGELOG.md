@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format is based on
   ([#38](https://github.com/HappyCynic/pv-memory/issues/38)). A work client now gets hints, a context summary and
   instructions for its own calendar and mail servers only, and a blocked write names its own master. When more
   than one of a client's domains block a write, the receipt lists a hint for each (`authorities`).
+- References ([#43](https://github.com/HappyCynic/pv-memory/issues/43)). A fact, or a drafted inbox note, can cite
+  the record another server masters that it came from, such as a meeting or a message (`references`). Memory keeps
+  only a pointer and a label; facts recorded from a drafted note cite what the note cites, and `memory_get` with
+  `include: ["references"]` returns the master's id. A blocked write now says the record can be cited instead.
 
 ### Fixed
 

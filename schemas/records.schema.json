@@ -161,6 +161,14 @@
           "type": "string",
           "pattern": "^[0-9a-f]{8,64}$",
           "description": "Set on a claim created by the user's verdict on a quarantine item: the revision of the item the user approved."
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^ref-[0-9A-Z]{10,26}$"
+          },
+          "description": "References this record cites: pointers to records another server masters."
         }
       },
       "additionalProperties": true
@@ -451,6 +459,14 @@
             "$ref": "#/$defs/attachment_id"
           },
           "description": "Attachments this record cites."
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^ref-[0-9A-Z]{10,26}$"
+          },
+          "description": "References this record cites: pointers to records another server masters."
         }
       },
       "additionalProperties": true
@@ -559,6 +575,14 @@
             "number",
             "boolean"
           ]
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^ref-[0-9A-Z]{10,26}$"
+          },
+          "description": "References this record cites: pointers to records another server masters."
         }
       },
       "additionalProperties": true
@@ -777,6 +801,14 @@
         },
         "body": {
           "$ref": "#/$defs/body"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^ref-[0-9A-Z]{10,26}$"
+          },
+          "description": "References this record cites: pointers to records another server masters."
         }
       }
     }

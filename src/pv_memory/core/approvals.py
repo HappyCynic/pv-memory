@@ -50,7 +50,7 @@ def approvable_text(record: Mapping[str, Any]) -> str:
     return json.dumps(fields, sort_keys=True, ensure_ascii=False, default=str) + "\n" + str(record.get("body") or "")
 
 
-INBOX_USER_FIELDS = ("sensitivity", "drafted_by", "about", "source_kind")
+INBOX_USER_FIELDS = ("sensitivity", "drafted_by", "about", "source_kind", "references")
 
 
 def inbox_rev(record: Mapping[str, Any]) -> str:

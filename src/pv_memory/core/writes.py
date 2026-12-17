@@ -89,10 +89,20 @@ def _schema_errors(claim: Mapping[str, Any], keyed: bool, labels: Labels) -> lis
 def _secret_kinds(claim: Mapping[str, Any]) -> list[str]:
     texts = [str(claim[f]) for f in ("statement", "user_quote", "subject", "predicate", "value", "override_reason")
              if claim.get(f) not in (None, "")]
+    texts += [str(r.get(f) or "") for r in claim.get("references") or () if isinstance(r, Mapping)
+              for f in ("label", "external_id")]
     return sorted({f.kind for t in texts for f in find_secrets(t)})
 
 
-def _context(memory: Memory, claim: Mapping[str, Any], scope: Mapping[str, Any]) -> dict[str, Any]:
+def _reference_context(memory: Memory, item: Mapping[str, Any], client: str) -> dict[str, Any]:
+    """The references_allowed check's context: the domains an item cites, and the client's domains that store
+    references."""
+    return {"references": [str(r.get("domain")) for r in item.get("references") or () if isinstance(r, Mapping)],
+            "reference_domains": tuple(d.name for d in memory.registry().for_client(client).domains
+                                       if d.stores_references)}
+
+
+def _context(memory: Memory, claim: Mapping[str, Any], scope: Mapping[str, Any], client: str) -> dict[str, Any]:
     write_mode, pin = str(scope.get("write_mode")), bool(claim.get("pin_request"))
     source = claim.get("source_kind")
     keyed = source in ("user_stated", "user_inbox", "client_inferred") and not pin and write_mode != "quarantine"
@@ -110,6 +120,7 @@ def _context(memory: Memory, claim: Mapping[str, Any], scope: Mapping[str, Any])
         "known_attachments": _known_attachments(memory, list(claim.get("attachments") or ())),
         "inbox_quote_found": bool(notes), "inbox_notes": notes,
         "inbox_drafted_only": bool(notes) and all(n.item.record.get("drafted_by") for n in notes),
+        **_reference_context(memory, claim, client),
     }
 
 
@@ -151,6 +162,8 @@ def _refusal(routed: Routed, client: str, scope: Mapping[str, Any], ctx: Mapping
                        "has no verbatim user_quote.",
                        allowed=("memory_remember with the user's exact words in user_quote",
                                 "memory_remember with override_reason, which holds it for the user's ratification"))
+    if check is Check.REFERENCES_ALLOWED:
+        return _references_refusal(client, reason, ctx)
     if check is Check.ATTACHMENTS_EXIST:
         return Refusal(rule=check.value, message=f"No attachment record holds these ids: {reason}.",
                        allowed=("memory_remember citing ids of existing attachments",))
@@ -158,13 +171,28 @@ def _refusal(routed: Routed, client: str, scope: Mapping[str, Any], ctx: Mapping
                    allowed=("memory_remember with a claim that fits the tool's input schema",))
 
 
-def _authority(memory: Memory, predicate: str | None, client: str) -> dict[str, Any]:
+def _references_refusal(client: str, reason: str, ctx: Mapping[str, Any]) -> Refusal:
+    domains = tuple(ctx.get("reference_domains") or ())
+    if reason == "scope":
+        message = f"{client}'s scope does not allow references; it may write: {', '.join(ctx.get('may_write') or ()) or 'nothing'}."
+        allowed: tuple[str, ...] = ("the same item without references",)
+    else:
+        message = (f"{client} may not cite references to {reason}. It may cite references to: "
+                   f"{', '.join(domains) or 'no domain'}.")
+        allowed = domains
+    return Refusal(rule=Check.REFERENCES_ALLOWED.value, message=message, allowed=allowed,
+                   instruction="Cite only the domains listed, or leave the reference out and tell the user. Do not "
+                               "work around this limit with another domain's name.")
+
+
+def _authority(memory: Memory, predicate: str | None, client: str, may_reference: bool = False) -> dict[str, Any]:
     """Not stored, with a hint for each of the client's domains that master the predicate; when none of them do,
-    for each domain that does (the predicate is never stored, whoever writes it)."""
+    for each domain that does (the predicate is never stored, whoever writes it). A client that may write
+    references is told it may cite the master's record instead."""
     registry = memory.registry()
     blocking = [d for d in registry.for_client(client).domains if predicate in d.blocked_predicates] or \
         [d for d in registry.domains if predicate in d.blocked_predicates]
-    hints = [hint(d).to_dict() for d in blocking]
+    hints = [hint(d, may_reference and d.serves(client)).to_dict() for d in blocking]
     out: dict[str, Any] = {"stored": False, "authority": hints[0]}
     if len(hints) > 1:
         out["authorities"] = hints
@@ -205,6 +233,38 @@ class _Call:
         self.memory, self.client, self.refs, self.now = memory, client, refs, now
         self.at = now.timestamp()
         self.cited: set[str] = set()  # inbox notes this call already marked
+        self._references: dict[tuple[str, str], str] | None = None  # (domain, external id) -> ref id, readable
+
+    def references(self, cited: Sequence[Mapping[str, Any]], label: str) -> tuple[list[str], list[Op]]:
+        """Reference ids for cited master records: a Reference this client can read with the same domain and
+        external id, else a new one with the item's label. Returns the ids, in order, and the creates to log."""
+        if self._references is None:
+            labels, read_labels = self.memory.labels(), self.memory.read_labels(self.client)
+            self._references = {}
+            for row in self.memory.index.rows(self.memory.store):
+                found = row.item.record
+                if row.item.record_type == "reference" and labels.of(found) in read_labels:
+                    self._references.setdefault((str(found.get("domain")), str(found.get("external_id"))),
+                                                row.item.record_id)
+        domains = {d.name: d for d in self.memory.registry().domains}
+        ids: list[str] = []
+        ops: list[Op] = []
+        for item in cited:
+            key = (str(item["domain"]), str(item["external_id"]))
+            if key not in self._references:
+                domain = domains[key[0]]
+                record: dict[str, Any] = {
+                    "id": new_id("ref", self.at), "type": "reference", "domain": domain.name,
+                    "authority": domain.master, "external_id": key[1], "label": str(item["label"]), "status": "ok",
+                    "sensitivity": label}
+                if domain.gist_ttl_days is not None:
+                    record["gist_ttl_days"] = domain.gist_ttl_days
+                ops.append(self.op("reference", record))
+                self._references[key] = record["id"]  # this call made it, so its later items reuse it
+            ref_id = self._references[key]
+            if ref_id not in ids:
+                ids.append(ref_id)
+        return ids, ops
 
     def op(self, kind: str, record: Mapping[str, Any], *, store: str | None = None,
            fields: tuple[str, ...] | None = None, base: Any = None) -> Op:
@@ -233,19 +293,27 @@ def _quarantine(call: _Call, claim: Mapping[str, Any], routed: Routed, policies:
                       predicate=canonical.predicate_key(str(claim["predicate"])), value=claim["value"])
     if claim.get("attachments"):
         record["attachments"] = list(claim["attachments"])
+    ref_ids, ref_ops = call.references(claim.get("references") or (), record["sensitivity"])
+    if ref_ids:
+        record["references"] = ref_ids
     entry = {"route": Route.QUARANTINE.value, "id": record["id"], "type": "quarantine", "status": PENDING_COMMIT}
     if "flag" in record:
         entry.update(flag=record["flag"], family=record["family"])
-    return Written(entry, (call.op("remember", record),))
+    if ref_ids:
+        entry["references"] = ref_ids
+    return Written(entry, (*ref_ops, call.op("remember", record)))
 
 
 def _pin_request(call: _Call, claim: Mapping[str, Any]) -> Written:
     record = {"id": new_id("prq", call.at), "type": "pin_request", "statement": claim["statement"],
               "user_quote": claim["user_quote"], "requested_by": call.client, "requested_at": call.now.isoformat(),
               "review": "pending", "sensitivity": _label(claim, call.memory, call.client)}
+    ref_ids, ref_ops = call.references(claim.get("references") or (), record["sensitivity"])
     entry = {"route": Route.PIN_REQUEST.value, "id": record["id"], "type": "pin_request", "status": PENDING_COMMIT,
              "message": "Filed for the user's review; nothing is pinned until the user approves it in memory_review."}
-    return Written(entry, (call.op("pin_request", record),))
+    if ref_ids:
+        record["references"] = entry["references"] = ref_ids
+    return Written(entry, (*ref_ops, call.op("pin_request", record)))
 
 
 def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[str, Any],
@@ -279,11 +347,16 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
         record["evidence"] = [*(claim.get("evidence") or ()), *(n.item.record_id for n in notes)]
     if claim.get("attachments"):
         record["attachments"] = list(claim["attachments"])
+    ref_ids, ops = call.references(claim.get("references") or (), record["sensitivity"])
+    for note in notes:  # a claim recorded from a note cites what the note cites
+        ref_ids += [r for r in note.item.record.get("references") or () if r not in ref_ids]
+    if ref_ids:
+        record["references"] = ref_ids
     if held:
         record["ratification"] = "pending"
         if not drafted:
             record["override_reason"] = claim.get("override_reason") or ""
-    ops = [call.op("remember", record)]
+    ops.append(call.op("remember", record))
     for note in notes:  # the first claim citing a note marks it, which pins its id in the store
         if "ingested" not in note.item.record and note.item.record_id not in call.cited:
             call.cited.add(note.item.record_id)
@@ -302,6 +375,8 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
                              "trust": record["trust"], "status": PENDING_COMMIT}
     if superseded:
         entry["superseded"] = superseded
+    if ref_ids:
+        entry["references"] = ref_ids
     if drafted:
         entry["message"] = ("Held until the user approves the drafted note it quotes; it is not recalled before "
                             "then. Ask for the note's verdict in memory_review.")
@@ -342,13 +417,13 @@ def remember(memory: Memory, *, client: str, client_ref: str, claims: Sequence[M
     policies, rows = memory.config("policies"), {r.item.record_id: r for r in memory.index.rows(memory.store)}
     written: list[Written] = []
     for index, claim in enumerate(claims):
-        ctx = _context(memory, claim, scope)
+        ctx = _context(memory, claim, scope, client)
         decision = engine.evaluate(gate, ctx, override_reason=claim.get("override_reason"))
         routed = route(decision, write_mode=str(scope.get("write_mode")), pin_request=bool(claim.get("pin_request")))
         if routed.route is Route.REFUSED:
             done = Written(_refusal(routed, client, scope, ctx).to_dict())
         elif routed.route is Route.AUTHORITY:
-            done = Written(_authority(memory, ctx["predicate"], client))
+            done = Written(_authority(memory, ctx["predicate"], client, "reference" in ctx["may_write"]))
         elif routed.route is Route.QUARANTINE:
             done = _quarantine(call, claim, routed, policies)
         elif routed.route is Route.PIN_REQUEST:
@@ -375,7 +450,7 @@ def _draft_validator() -> Draft202012Validator:
 
 def draft_note(memory: Memory, *, client: str, client_ref: str, body: str, source_kind: str,
                about: str | None = None, sensitivity: str | None = None, handle: str | None = None,
-               now: datetime | None = None) -> dict[str, Any]:
+               references: Sequence[Mapping[str, Any]] = (), now: datetime | None = None) -> dict[str, Any]:
     """memory_draft_note: a client files candidate facts as one inbox note marked `drafted_by`, for the user to
     edit and settle. No claim is created; claims recorded from the note are held until the user approves it."""
     wal, now = wal_of(memory), now or datetime.now(UTC)
@@ -384,7 +459,8 @@ def draft_note(memory: Memory, *, client: str, client_ref: str, body: str, sourc
     scope = identity.scope_of(memory.config("scopes"), client)
     args = {"client": client, "client_ref": client_ref, "body": body, "source_kind": source_kind,
             **({"about": about} if about is not None else {}),
-            **({"sensitivity": sensitivity} if sensitivity is not None else {})}
+            **({"sensitivity": sensitivity} if sensitivity is not None else {}),
+            **({"references": [dict(r) for r in references]} if references else {})}
     label = sensitivity or client_default(memory.config("scopes"), client)
     errors = [f"{'/'.join(str(p) for p in e.absolute_path) or 'input'}: {e.message}"
               for e in _draft_validator().iter_errors(args)]
@@ -392,9 +468,10 @@ def draft_note(memory: Memory, *, client: str, client_ref: str, body: str, sourc
         errors.append(f"sensitivity {label!r} is not a label this deployment defines")
     elif label not in (scope.get("read_labels") or ()):
         errors.append(f"sensitivity {label!r} is not a label {client} reads")
-    ctx = {"schema_errors": errors, "secret_kinds": _secret_kinds({"statement": body, "subject": about}),
+    ctx = {"schema_errors": errors,
+           "secret_kinds": _secret_kinds({"statement": body, "subject": about, "references": references}),
            "write_mode": str(scope.get("write_mode")), "may_write": tuple(scope.get("may_write") or ()),
-           "needs": "inbox_draft"}
+           "needs": "inbox_draft", **_reference_context(memory, args, client)}
     engine, gate = draft_engine()
     decision = engine.evaluate(gate, ctx)
     if (blocked := next((r for r in decision.results if r.outcome is Outcome.BLOCK), None)) is not None:
@@ -404,6 +481,8 @@ def draft_note(memory: Memory, *, client: str, client_ref: str, body: str, sourc
                               f"notes; it may write: {', '.join(allowed) or 'nothing'}.", allowed=allowed,
                               instruction="Show the user the candidate facts instead, and tell them this client may "
                                           "not draft notes. Do not work around this limit.")
+        elif blocked.check is Check.REFERENCES_ALLOWED:
+            refusal = _references_refusal(client, blocked.reason, ctx)
         elif blocked.check is Check.NO_SECRET:
             refusal = Refusal(rule=blocked.check.value, message=f"The draft holds a secret ({blocked.reason}); "
                               "secrets are never stored.", allowed=("memory_draft_note without the secret",))
@@ -416,10 +495,16 @@ def draft_note(memory: Memory, *, client: str, client_ref: str, body: str, sourc
                               "body": body if body.endswith("\n") else body + "\n"}
     record = {k: v for k, v in record.items() if v is not None}
     call = _Call(memory, client, (handle,) if handle else (client_ref,), now)
-    ops = [call.op("draft", record)]
+    ref_ids, ops = call.references(references, label)
+    if ref_ids:
+        record["references"] = ref_ids
+    ops.append(call.op("draft", record))
     receipt = {"client_ref": client_ref, "id": record["id"], "type": "inbox_note", "status": PENDING_COMMIT,
                "message": "Filed in the user's inbox for review. Record its lines with memory_remember (source_kind "
-                          "user_inbox, quoting the note); they are held until the user approves the note."}
+                          "user_inbox, quoting the note); they are held until the user approves the note, and "
+                          "cite what the note cites."}
+    if ref_ids:
+        receipt["references"] = ref_ids
     wal.append(ops, (client, DRAFT, client_ref, receipt), at=call.at)
     overlay(memory.index, ops)
     return receipt

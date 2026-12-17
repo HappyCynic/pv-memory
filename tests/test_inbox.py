@@ -411,3 +411,41 @@ def test_inbox__verdict_settles_the_note__drafted_and_settled_in_one_flush_archi
     _settle(dep)
     assert not (dep.vault / "_inbox" / f"{receipt['id']}.md").exists()
     assert list((dep.vault / "_inbox" / "_settled").rglob(f"{receipt['id']}.md"))
+
+
+# Drafted notes carry references (add-references)
+
+KICKOFF = {"domain": "calendar", "external_id": "evt-kickoff-1", "label": "Atlas kickoff with Acme Corp"}
+
+
+def test_inbox__drafted_notes_carry_references__claim_inherits_the_notes_references(dep):
+    receipt = _draft(dep, references=[KICKOFF])
+    (ref_id,) = receipt["references"]
+    _settle(dep)
+    assert (dep.vault / "30-references" / "calendar" / f"{ref_id}.md").exists()
+    (ref,) = dep.store.records("reference")
+    assert (ref["external_id"], ref["authority"]) == ("evt-kickoff-1", "pim-server")
+    item = _remember(dep, _atlas())
+    assert item["route"] == "held" and item["references"] == [ref_id]
+    record = dep.memory.index.get(dep.memory.store, item["id"]).item.record
+    assert record["references"] == [ref_id] and len(list(dep.store.records("reference"))) == 1
+
+
+def test_inbox__drafted_notes_carry_references__draft_citing_a_domain_not_allowed_refused(dep):
+    receipt = _draft(dep, references=[{**KICKOFF, "domain": "recipes"}])
+    assert receipt["refused"] is True and receipt["rule"] == "references_allowed"
+    assert "calendar" in receipt["allowed"] and dep.wal.ops() == []
+
+
+def test_inbox__drafted_notes_carry_references__references_count_in_the_review_revision(dep):
+    _draft(dep, references=[KICKOFF])
+    _settle(dep)
+    (before,) = _inbox(dep)
+    (path,) = [p for p in (dep.vault / "_inbox").glob("*.md") if p.name != "README.md"]
+    text = path.read_text(encoding="utf-8")
+    assert "references:" in text
+    path.write_text("\n".join(line for line in text.splitlines() if not line.startswith("references:")) + "\n",
+                    encoding="utf-8")
+    dep.reopen()
+    (after,) = _inbox(dep)
+    assert after["id"] == before["id"] and after["rev"] != before["rev"]

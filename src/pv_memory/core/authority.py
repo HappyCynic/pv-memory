@@ -25,9 +25,14 @@ class Domain:
     keywords: tuple[str, ...]
     notes: str | None
     clients: frozenset[str] | None = None  # None: every client
+    gist_ttl_days: int | None = None
 
     def serves(self, client: str) -> bool:
         return self.clients is None or client in self.clients
+
+    @property
+    def stores_references(self) -> bool:
+        return "reference" in self.memory_may_store
 
     def words(self) -> frozenset[str]:
         """Stemmed words that put a query in this domain: its name and its keywords."""
@@ -62,6 +67,7 @@ class Registry:
                 keywords=tuple(entry.get("keywords") or ()),
                 notes=entry.get("notes"),
                 clients=frozenset(entry["clients"]) if entry.get("clients") is not None else None,
+                gist_ttl_days=int(entry["gist_ttl_days"]) if entry.get("gist_ttl_days") is not None else None,
             ))
         return cls(domains)
 
@@ -87,7 +93,9 @@ class Registry:
                  **({"notes": d.notes} if d.notes else {})} for d in self.domains]
 
 
-def hint(domain: Domain) -> Hint:
+def hint(domain: Domain, may_reference: bool = False) -> Hint:
+    """What to tell a client about a domain. On a blocked write by a client that may write references
+    (`may_reference`), a domain that stores them also names the alternative: cite the master's record."""
     stored = ", ".join(domain.memory_may_store) or "nothing"
     if domain.read_tools:
         action = (f"Call {domain.master} ({', '.join(domain.read_tools)}) before answering; "
@@ -96,4 +104,7 @@ def hint(domain: Domain) -> Hint:
             action += f". {domain.notes}"
     else:
         action = domain.notes or f"{domain.master} has no MCP server; use the client's own integration"
+    if may_reference and domain.stores_references:
+        action = (f"{action.rstrip('.')}. To keep the context, store the user's statement under another predicate "
+                  f"and cite the record in references (domain {domain.name}, its id in {domain.master}).")
     return Hint(domain.name, domain.master, f"{domain.name} is mastered by {domain.master}", action)

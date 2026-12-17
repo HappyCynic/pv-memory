@@ -292,7 +292,8 @@ def compact(row: Indexed, kind: MemoryType, window: tuple[date | None, date | No
     record = row.item.record
     item = {"id": row.item.record_id, "type": kind.value, "statement": records.statement_of(record),
             "attribution": record.get("attribution"), "valid_from": window[0], "valid_to": window[1],
-            "trust": record.get("trust"), "evidence": record.get("evidence"), "attachments": record.get("attachments")}
+            "trust": record.get("trust"), "evidence": record.get("evidence"), "attachments": record.get("attachments"),
+            "references": record.get("references")}
     if kind is MemoryType.PINNED and record_approval(record) is ApprovalState.LAPSED:
         item["approval"] = ApprovalState.LAPSED.value
     if row.authored_by == PENDING_COMMIT:
@@ -581,7 +582,7 @@ def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] =
     """One record by id, through the read gate in historical mode, so superseded records stay reachable while
     quarantined, out-of-scope, unapproved and suppressed ones do not. A withheld id answers exactly like a missing
     one. `include` adds evidence, history (every version of the claim's subject and predicate, oldest first),
-    lineage and attachment metadata."""
+    lineage, attachment metadata and cited references (with the master's id, returned nowhere else)."""
     now = now or datetime.now(UTC)
     registry, snapshot = memory.registry(), _Snapshot(memory)
     labels = memory.read_labels(client)
@@ -611,6 +612,8 @@ def get(memory: Memory, record_id: str, *, client: str, include: Sequence[str] =
         out["history"] = [compact(r, k, snapshot.windows.get(r.item.record_id, (None, None))) for r, k in versions]
     if "attachments" in include:
         out["attachments"] = [_attachment(memory, aid, labels) for aid in row.item.record.get("attachments") or []]
+    if "references" in include:
+        out["references"] = [_reference(memory, rid, labels) for rid in row.item.record.get("references") or []]
     memory.journal.record(memory.store, [record_id], RETRIEVED, now.timestamp(), client)
     return out
 
@@ -626,6 +629,19 @@ def _attachment(memory: Memory, attachment_id: str, labels: frozenset[str]) -> d
         return {"id": attachment_id, "found": False}
     record = row.item.record
     return {k: record[k] for k in ATTACHMENT_FIELDS if record.get(k) is not None}
+
+
+# What a client sees of a cited Reference, and the only place its external_id is returned.
+REFERENCE_FIELDS = ("id", "domain", "authority", "label", "external_id", "status")
+
+
+def _reference(memory: Memory, reference_id: str, labels: frozenset[str]) -> dict[str, Any]:
+    """A cited Reference, or only its id when it is missing or outside the client's read labels."""
+    row = memory.index.get(memory.store, reference_id)
+    if row is None or row.item.record_type != "reference" or memory.labels().of(row.item.record) not in labels:
+        return {"id": reference_id, "found": False}
+    record = row.item.record
+    return {k: record[k] for k in REFERENCE_FIELDS if record.get(k) is not None}
 
 
 def _pending_kind(record: Mapping[str, Any], kind: MemoryType | None) -> tuple[str, dict[str, Any], tuple[int, str]] | None:

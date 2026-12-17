@@ -47,4 +47,6 @@ A client whose scope's `may_write` includes `inbox_draft` can turn a document, m
 2. You read the note, in your notes app or through the client, and edit or delete lines. The client records changed lines again.
 3. You approve the note: the facts whose lines are still there become current, marked as approved by you but drafted by the client (`attribution: derived`, `trust: first-party`). The facts whose lines you removed are rejected. Rejecting the note withdraws all of them.
 
+A note drafted from a meeting or message can cite it in `references` (its domain, the master's own id, and a label). The facts recorded from the note cite it too, so you can find the meeting a fact came from. Only the pointer and label are kept; the master stays the source of truth.
+
 To get the same treatment for a draft another tool made, paste it into a note with `drafted_by: <tool name>` in its front matter (see the inbox README in your vault). Give a client `inbox_draft` in the onboarding conversation.
