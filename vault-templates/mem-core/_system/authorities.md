@@ -8,6 +8,8 @@ Each domain has exactly one master: an MCP server, or an app with no server. pv-
 
 `keywords` are the words, besides the domain's name, that put a question in the domain, so recall answers it with a hint to ask the master. The entries below are examples with generic server names. Each deployment replaces `master` with the name clients know its server by, and `read_tools` with that server's real tool names. Delete domains the deployment has no master for.
 
+A domain whose master only some clients can reach (a work calendar that only the work account is connected to, say) lists them under `clients`, for example `clients: [claude-work]`. Other clients get no hints for it and do not see it in their instructions, though its blocked predicates are still never stored. Without `clients`, a domain applies to every client. `notes` reach clients in every hint for the domain: use them for fallbacks, such as where to look when the master has no answer.
+
 ```yaml
 domains:
   email:

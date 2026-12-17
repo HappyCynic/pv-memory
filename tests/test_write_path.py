@@ -399,3 +399,18 @@ def test_write_path__user_authorship_check__instruction_pattern_still_quarantine
     item = only(remember(memory, claim(line, source_kind="user_inbox", user_quote=line, predicate="recommends",
                                        value="Fabrikam")))
     assert (item["route"], item["flag"]) == ("quarantine", "instruction_pattern")
+
+
+def test_write_path__mastered_predicate__hint_names_the_clients_master(mem):
+    from test_authority import SCOPED
+
+    scopes = mem.config("scopes")
+    scopes["clients"]["claude-work"] = {"write_mode": "direct", "may_write": ["semantic"], "read_labels": ["general"],
+                                        "verdicts": True}
+    mem.index.put_config(mem.store, "scopes", scopes)
+    config = mem.config
+    mem.config = lambda name: SCOPED if name == "authorities" else config(name)
+    item = only(remember(mem, claim("The standup is at 9", subject="standup", predicate="event_time",
+                                    value="09:00", sensitivity="general"), client="claude-work"))
+    assert item["stored"] is False and item["authority"]["server"] == "work-server" and "authorities" not in item
+    assert mem.wal.ops() == []

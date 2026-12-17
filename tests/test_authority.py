@@ -77,3 +77,64 @@ def test_authority__authority_hints__keywords_and_names():
     assert registry.classify("Where does Jane work?") == []
     assert registry.hints("any recipes for dinner?")[0].action == "Link recipes by name only."
     assert registry.blocked_predicates == {"event_time"}
+
+
+# Client-scoped domains (#38) and notes (#39)
+
+SCOPED = {"domains": {
+    "calendar": {"master": "pim-server", "read_tools": ["calendar_list_events"], "keywords": ["meeting"],
+                 "memory_may_store": ["reference"], "blocked_predicates": ["event_time"], "clients": ["claude"]},
+    "calendar-work": {"master": "work-server", "read_tools": ["outlook_calendar_search"], "keywords": ["meeting"],
+                      "memory_may_store": ["reference"], "blocked_predicates": ["event_time"],
+                      "clients": ["claude-work"]},
+    "pantry": {"master": "inventory-server", "read_tools": ["stock_list"], "memory_may_store": [],
+               "blocked_predicates": ["in_stock"]},
+    "contacts": {"master": "pim-server", "read_tools": ["contacts_search"], "keywords": ["colleague"],
+                 "memory_may_store": [], "blocked_predicates": [],
+                 "notes": "Holds frequent contacts only; for anyone else, look up the company directory."},
+}}
+
+
+def test_authority__client_scoped_domains__work_client_sees_only_its_calendar():
+    registry = Registry.from_config(SCOPED)
+    work = registry.for_client("claude-work")
+    assert [h.domain for h in work.hints("When is my next meeting?")] == ["calendar-work"]
+    assert work.hints("When is my next meeting?")[0].server == "work-server"
+    names = [e["domain"] for e in work.summary()]
+    assert "calendar-work" in names and "calendar" not in names
+    assert [h.domain for h in registry.for_client("claude").hints("next meeting")] == ["calendar"]
+
+
+def test_authority__client_scoped_domains__unscoped_domain_applies_to_everyone():
+    registry = Registry.from_config(SCOPED)
+    for client in ("claude", "claude-work", "muse"):
+        assert [h.domain for h in registry.for_client(client).hints("What is in the pantry?")] == ["pantry"]
+    assert registry.blocked_predicates >= {"event_time", "in_stock"}  # blocking stays global
+
+
+def test_authority__hint__notes_included_with_read_tools():
+    registry = Registry.from_config(SCOPED)
+    (hint,) = registry.hints("Who is my colleague Jane Doe?")
+    assert hint.action.startswith("Call pim-server (contacts_search)")
+    assert hint.action.endswith("for anyone else, look up the company directory.")
+    (entry,) = [e for e in registry.summary() if e["domain"] == "contacts"]
+    assert entry["notes"].startswith("Holds frequent contacts only")
+
+
+def test_authority__blocked_write__two_hints_returned(vault, monkeypatch):
+    from conftest import memory_for
+
+    from pv_memory.core import writes
+    from pv_memory.storage.wal import Wal
+
+    monkeypatch.delenv("PV_MEMORY_OBSIDIAN_SYNC", raising=False)
+    both = {"domains": {name: {**entry, "clients": None} for name, entry in SCOPED["domains"].items()}}
+    memory = memory_for(vault)
+    memory.wal = Wal()
+    memory.config = lambda name, _c=memory.config: both if name == "authorities" else _c(name)
+    item = writes.remember(memory, client="claude", client_ref="r1", handle="ctx-claude", now=NOW, claims=[{
+        "statement": "The standup is at 9", "subject": "standup", "predicate": "event_time", "value": "09:00",
+        "source_kind": "user_stated", "user_quote": "standup is at 9"}])["items"][0]
+    assert item["stored"] is False
+    assert {h["server"] for h in item["authorities"]} == {"pim-server", "work-server"}
+    assert item["authority"] == item["authorities"][0] and memory.wal.ops() == []

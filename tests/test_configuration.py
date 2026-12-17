@@ -351,3 +351,11 @@ def test_configuration__config_conflict__invalid_merge_held(dep, monkeypatch):
         {**real(b, o, c)[0], "clients": {"broken": {}}}, ()))
     done = dep.flush()
     assert done.stores[0].held and "kids" not in open_store(None, dep.vault).read_config("scopes")["labels"]
+
+
+def test_configuration__domain_clients_are_configured_clients__unknown_client_refused(dep):
+    refused = dep.propose([{"op": "set", "key": "authorities/domains/calendar/clients", "value": ["claude-wrok"]}])
+    assert refused["rule"] == "config_invalid" and "authorities/domains/calendar/clients" in refused["message"]
+    assert "claude-wrok" in refused["message"] and dep.wal.proposals() == []
+    ok = dep.propose([{"op": "set", "key": "authorities/domains/calendar/clients", "value": ["claude"]}])
+    assert ok.get("refused") is None and ok["status"] == "pending_review"

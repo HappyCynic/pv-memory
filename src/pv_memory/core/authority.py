@@ -24,6 +24,10 @@ class Domain:
     blocked_predicates: frozenset[str]
     keywords: tuple[str, ...]
     notes: str | None
+    clients: frozenset[str] | None = None  # None: every client
+
+    def serves(self, client: str) -> bool:
+        return self.clients is None or client in self.clients
 
     def words(self) -> frozenset[str]:
         """Stemmed words that put a query in this domain: its name and its keywords."""
@@ -57,8 +61,13 @@ class Registry:
                 blocked_predicates=frozenset(entry.get("blocked_predicates") or ()),
                 keywords=tuple(entry.get("keywords") or ()),
                 notes=entry.get("notes"),
+                clients=frozenset(entry["clients"]) if entry.get("clients") is not None else None,
             ))
         return cls(domains)
+
+    def for_client(self, client: str) -> Registry:
+        """The domains this client can reach: those that name it, and those that name no clients."""
+        return Registry([d for d in self.domains if d.serves(client)])
 
     @property
     def blocked_predicates(self) -> frozenset[str]:
@@ -74,7 +83,8 @@ class Registry:
 
     def summary(self) -> list[dict[str, Any]]:
         """Each mastered domain and where to ask, for the context bootstrap."""
-        return [{"domain": d.name, "server": d.master, "read_tools": list(d.read_tools)} for d in self.domains]
+        return [{"domain": d.name, "server": d.master, "read_tools": list(d.read_tools),
+                 **({"notes": d.notes} if d.notes else {})} for d in self.domains]
 
 
 def hint(domain: Domain) -> Hint:
@@ -82,6 +92,8 @@ def hint(domain: Domain) -> Hint:
     if domain.read_tools:
         action = (f"Call {domain.master} ({', '.join(domain.read_tools)}) before answering; "
                   f"memory holds {stored} only")
+        if domain.notes:
+            action += f". {domain.notes}"
     else:
         action = domain.notes or f"{domain.master} has no MCP server; use the client's own integration"
     return Hint(domain.name, domain.master, f"{domain.name} is mastered by {domain.master}", action)
