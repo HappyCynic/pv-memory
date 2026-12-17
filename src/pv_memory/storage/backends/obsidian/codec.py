@@ -70,18 +70,33 @@ def inbox_id(location: str) -> str:
 
 
 PINNED_INBOX_ID = re.compile(r"^inb-[0-9a-f]{16}$")
+ENTITIES = "10-semantic/entities/"
+# Fields an entity hub's location gives it, so they are never written into the user's note.
+_ENTITY_DERIVED = frozenset({"type", "id", "kind"})
 
 
 def decode_at(location: str, text: str) -> dict[str, Any]:
     """Decode a note found at `location`. A note in `_inbox/` (not its README, not a typed record) is an inbox
     note: its text is the body, and its frontmatter may hold `sensitivity`, `drafted_by`, `about`, `source_kind`,
-    `ingested` and a pinned `id`. Without a pinned id, the id is derived from the note's location."""
+    `ingested` and a pinned `id`. Without a pinned id, the id is derived from the note's location. A note under
+    `10-semantic/entities/` without another type is an entity hub: its id is its file name and its kind its folder."""
     record = decode(text)
     if location.startswith(INBOX) and location.endswith(".md") and location.rsplit("/", 1)[-1] != "README.md" \
             and record.get("type") in (None, "inbox_note"):
         record["type"] = "inbox_note"
         if not PINNED_INBOX_ID.match(str(record.get("id") or "")):
             record["id"] = inbox_id(location)
+    name = location.rsplit("/", 1)[-1]
+    if location.startswith(ENTITIES) and name.endswith(".md") and name != "README.md" \
+            and record.get("type") in (None, "entity"):
+        # An entity hub: its id is its slug and its kind its folder; the user owns everything else.
+        folders = location[len(ENTITIES):].split("/")[:-1]
+        record.update(type="entity", id=name[:-3])
+        if folders:
+            record["kind"] = folders[0]
+        if not isinstance(record.get("aliases"), list):
+            record["aliases"] = [record["aliases"]] if isinstance(record.get("aliases"), str) else []
+        record.setdefault("name", name[:-3])
     return record
 
 
@@ -128,7 +143,7 @@ _NOT_FRONTMATTER = frozenset({"body", "sections"})
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
 FOLDERS = {"semantic": "10-semantic/claims", "quarantine": "50-quarantine", "pin_request": "00-pinned/_requests",
            "pinned": "00-pinned", "reference": "30-references", "attachment": "40-attachments",
-           "inbox_note": "_inbox"}
+           "inbox_note": "_inbox", "entity": "10-semantic/entities", "alias_proposal": "10-semantic/_aliases"}
 
 
 def _field_lines(name: str, value: Any) -> str:
@@ -150,7 +165,8 @@ def encode(record: dict[str, Any]) -> str:
     then the body. An episode log's sections are written into its body."""
     record_type = record.get("type") if isinstance(record.get("type"), str) else None
     # An inbox note is recognised by where it lives, so a drafted one looks like any note the user writes there.
-    skip = _NOT_FRONTMATTER | ({"type"} if record_type == "inbox_note" else frozenset())
+    skip = _NOT_FRONTMATTER | ({"type"} if record_type == "inbox_note" else
+                              _ENTITY_DERIVED if record_type == "entity" else frozenset())
     lines = "".join(_field_lines(k, _as_link(record_type, k, v)) for k, v in record.items()
                     if k not in skip and v is not None)
     body = str(record.get("body") or "")

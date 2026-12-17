@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- A canonicalizer no longer merges near-miss names on its own
+  ([#45](https://github.com/HappyCynic/pv-memory/issues/45), ADR-019 amended). A fact about "Jon Doe" that the
+  model matches to John Doe is stored under Jon Doe, and `memory_review` asks you whether they are the same
+  (kind `alias`). Approving adds the alias to John Doe's note and joins their facts; rejecting keeps them apart.
+
+### Added
+
+- Entity notes in `10-semantic/entities/` are read as entities, and their Obsidian `aliases` attach facts written
+  under another name to them, with no model involved.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from pv_memory.core import indexing, records, supersession, text
+from pv_memory.core import canonical, indexing, records, supersession, text
 from pv_memory.core import labels as label_list
 from pv_memory.core.activation import activation, base_level
 from pv_memory.core.approvals import ApprovalState, approvable_text, content_rev, inbox_rev, record_approval
@@ -152,10 +152,18 @@ class _Snapshot:
 
     def __init__(self, memory: Memory):
         self.rows = {row.item.record_id: row for row in memory.index.rows(memory.store)}
-        self.windows = _windows(self.rows.values())
-        self.words = {rid: set(text.words(f"{row.item.text} {indexing.keys_of(row.item.record)}"))
+        self.aliases = canonical.alias_map(r.item.record for r in self.rows.values() if r.item.record_type == "entity")
+        self.windows = _windows(self.rows.values(), self.aliases)
+        self.words = {rid: set(text.words(f"{row.item.text} {indexing.keys_of(row.item.record)} "
+                                          f"{self._entity_words(row.item.record)}"))
                       for rid, row in self.rows.items()}
         self.df: Counter[str] = Counter(w for ws in self.words.values() for w in ws)
+
+    def _entity_words(self, record: Mapping[str, Any]) -> str:
+        """A claim written under an alias is also found by its entity's name."""
+        subject = str(record.get("subject") or "")
+        entity = self.aliases.get(subject, subject)
+        return entity.replace("-", " ") if entity != subject else ""
 
     def idf(self, word: str) -> float:
         n, df = len(self.rows), self.df.get(word, 0)
@@ -172,17 +180,26 @@ class _Snapshot:
         return have / total if total else 0.0
 
 
-def _windows(rows: Iterable[Indexed]) -> dict[str, tuple[date | None, date | None]]:
+def _windows(rows: Iterable[Indexed], aliases: Mapping[str, str] | None = None,
+             ) -> dict[str, tuple[date | None, date | None]]:
+    """Each record's validity window after currency resolution. Versions are grouped by entity, so a claim written
+    under an alias counts as its entity's; a claim merged into another is closed where it starts, so it stays in
+    history but out of current recall."""
+    aliases = aliases or {}
     windows: dict[str, tuple[date | None, date | None]] = {}
     versions = []
     for row in rows:
         record = row.item.record
         start, end = records.as_date(record.get("valid_from")), records.as_date(record.get("valid_to"))
+        if record.get("merged_into") and start is not None:
+            windows[row.item.record_id] = (start, start)
+            continue
         windows[row.item.record_id] = (start, end)
         recorded = records.as_datetime(record.get("recorded_at"))
         if records.memory_type_of(record) is MemoryType.SEMANTIC and start and recorded and record.get("subject") \
                 and not held(record):
-            versions.append(supersession.ClaimVersion(row.item.record_id, str(record["subject"]),
+            subject = str(record["subject"])
+            versions.append(supersession.ClaimVersion(row.item.record_id, aliases.get(subject, subject),
                                                       str(record.get("predicate")), str(record.get("cardinality")),
                                                       start, recorded))
     for record_id, resolution in supersession.resolve(versions).items():
@@ -569,11 +586,12 @@ NOT_FOUND = "No record with this id is available to this client. It may not exis
 VERDICTS = {"conflict": ("approve", "reject", "change", "skip"), "quarantine": ("approve", "reject", "skip"),
             "override": ("ratify", "reject", "skip"), "pin_request": ("approve", "change", "reject", "skip"),
             "skill_proposal": ("approve", "change", "skip"), "feedback": ("approve", "change", "skip"),
-            "config_change": ("approve", "change", "reject", "skip"), "inbox": ("approve", "reject", "skip")}
+            "config_change": ("approve", "change", "reject", "skip"), "inbox": ("approve", "reject", "skip"),
+            "alias": ("approve", "reject", "skip")}
 # A journal event that settles a record's wrong or contradicted signal: the user reviewed it.
 REVIEWED = "reviewed"
 # The review queue's order (recall spec: Review queue).
-REVIEW_ORDER = ("conflict", "quarantine", "override", "pin_request", "config_change", "inbox", "feedback",
+REVIEW_ORDER = ("conflict", "quarantine", "override", "pin_request", "config_change", "inbox", "alias", "feedback",
                 "skill_proposal")
 
 
@@ -644,6 +662,10 @@ def _reference(memory: Memory, reference_id: str, labels: frozenset[str]) -> dic
     return {k: record[k] for k in REFERENCE_FIELDS if record.get(k) is not None}
 
 
+def alias_question(record: Mapping[str, Any]) -> str:
+    return f"Is {record.get('alias_name') or record.get('alias')} ({record.get('alias')}) the same as {record.get('entity')}?"
+
+
 def _pending_kind(record: Mapping[str, Any], kind: MemoryType | None) -> tuple[str, dict[str, Any], tuple[int, str]] | None:
     """What a record is in the review queue, the fields shown with it, and its place in the queue's order."""
     rid = str(record.get("id") or record.get("name") or "")
@@ -658,6 +680,9 @@ def _pending_kind(record: Mapping[str, Any], kind: MemoryType | None) -> tuple[s
     if record.get("type") == "pin_request" and record.get("review", Review.PENDING.value) == Review.PENDING.value:
         extra = {"client": record.get("requested_by"), "user_quote": record.get("user_quote")}
         return "pin_request", extra, (REVIEW_ORDER.index("pin_request"), str(record.get("requested_at") or ""))
+    if record.get("type") == "alias_proposal" and record.get("review", Review.PENDING.value) == Review.PENDING.value:
+        extra = {"alias": record.get("alias"), "entity": record.get("entity"), "client": record.get("requested_by")}
+        return "alias", extra, (REVIEW_ORDER.index("alias"), str(record.get("requested_at") or ""))
     if kind is MemoryType.PROCEDURAL and (record.get("metadata") or {}).get("status") == "proposed":
         return "skill_proposal", {}, (REVIEW_ORDER.index("skill_proposal"), rid)
     return None
@@ -666,7 +691,8 @@ def _pending_kind(record: Mapping[str, Any], kind: MemoryType | None) -> tuple[s
 def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, limit: int = 1) -> dict[str, Any]:
     """Pending items for the user to settle, within the client's read labels, in REVIEW_ORDER: conflicts,
     quarantine items soonest to expire, inferences held for ratification, pin requests, configuration proposals,
-    inbox notes not yet ingested, records marked wrong or contradicted, and proposed skills by name. Each carries the revision a verdict must quote and the verdicts the
+    inbox notes not yet ingested, alias questions, records marked wrong or contradicted, and proposed skills by name.
+    Each carries the revision a verdict must quote and the verdicts the
     client's scope allows."""
     labels = memory.read_labels(client)
     deployment = memory.labels()
@@ -686,7 +712,14 @@ def review(memory: Memory, *, client: str, kinds: Sequence[str] | None = None, l
         if found is None or found[0] not in wanted:
             continue
         name, extra, order = found
-        item = {"id": rid, "kind": name, "statement": records.statement_of(record),
+        if name == "alias":  # the question, and the facts it would join, as far as this client may read them
+            extra = {**extra, "claims": [
+                {"id": cid, "statement": records.statement_of(c.item.record)}
+                for cid, c in snapshot.rows.items()
+                if c.item.record_type == "semantic" and c.item.record.get("subject") == record.get("alias")
+                and deployment.of(c.item.record) in labels and not held(c.item.record)]}
+        item = {"id": rid, "kind": name, "statement": alias_question(record) if name == "alias"
+                else records.statement_of(record),
                 "rev": content_rev(approvable_text(record)),
                 "verdicts": list(VERDICTS.get(name, ())) if may_judge else [], **extra}
         pending.append((order[0], order[1], rid, {k: v for k, v in item.items() if v not in (None, "")}))

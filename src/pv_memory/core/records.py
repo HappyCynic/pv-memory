@@ -37,6 +37,8 @@ RECORD_DEFS = {
     "attachment": "attachment",
     "episode-log": "episode_file",
     "inbox_note": "inbox_note",
+    "entity": "entity",
+    "alias_proposal": "alias_proposal",
 }
 
 

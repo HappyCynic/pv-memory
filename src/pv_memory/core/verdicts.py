@@ -46,6 +46,8 @@ def _kind(memory: Memory, record: Mapping[str, Any], record_id: str) -> str | No
         return "inbox" if record.get("ingested") is not True else None
     if record.get("type") == "pin_request":
         return "pin_request" if record.get("review", "pending") == "pending" else None
+    if record.get("type") == "alias_proposal":
+        return "alias" if record.get("review", "pending") == "pending" else None
     if kind is MemoryType.QUARANTINE:
         return "quarantine" if record.get("review", "pending") == "pending" else None
     if kind is MemoryType.SEMANTIC and record.get("ratification") == "pending":
@@ -166,6 +168,10 @@ def _effects(memory: Memory, call: _Call, kind: str, verdict: str, row: Any, rev
         return [_edit(call, row, approved_by="user", approved_rev=rev)]
     if kind == "inbox":
         return [*_settle_claims(memory, call, row, verdict, rev), _edit(call, row, ingested=True)]
+    if kind == "alias":
+        if verdict == "reject":  # kept apart, and remembered so the pair is not asked again
+            return [_edit(call, row, review="reject")]
+        return [*_join(memory, call, record), _edit(call, row, review="approve")]
     if kind == "feedback":
         memory.journal.record(memory.store, [row.item.record_id], recall.REVIEWED, call.at, call.client)
         if verdict == "change":
@@ -177,6 +183,60 @@ def _effects(memory: Memory, call: _Call, kind: str, verdict: str, row: Any, rev
             return [] if result.get("refused") is None else result
         return []
     raise AssertionError(kind)
+
+
+def _join(memory: Memory, call: _Call, proposal: Mapping[str, Any]) -> list[Op]:
+    """An approved alias: the name joins the entity's note (made if missing), then the facts of both names are put
+    through the deterministic currency rule as one set. The newer of two claims with the same predicate and value
+    is merged into the older; each one-value claim a later one now closes gets `superseded_by` and `valid_to`, as
+    any write would set them. Many-value facts stand side by side. No claim's content changes."""
+    from pv_memory.core import canonical, supersession
+
+    alias, entity = str(proposal["alias"]), str(proposal["entity"])
+    name = str(proposal.get("alias_name") or alias)
+    rows = {r.item.record_id: r for r in memory.index.rows(memory.store)}
+    ops: list[Op] = []
+    hub = rows.get(entity)
+    if hub is not None and hub.item.record_type == "entity":
+        aliases = list(hub.item.record.get("aliases") or [])
+        if canonical.entity_id(name) not in {canonical.entity_id(str(a)) for a in aliases}:
+            ops.append(_edit(call, hub, aliases=[*aliases, name]))
+    else:
+        ops.append(call.op("verdict", {"id": entity, "type": "entity", "name": entity.replace("-", " ").title(),
+                                       "aliases": [name],
+                                       "sensitivity": proposal.get("sensitivity") or memory.labels().default}))
+    claims = [r for r in rows.values() if r.item.record_type == "semantic" and not recall.held(r.item.record)
+              and r.item.record.get("subject") in (alias, entity) and not r.item.record.get("merged_into")
+              and not r.item.record.get("superseded_by")]
+
+    def order(r: Any) -> tuple[str, str]:
+        return str(r.item.record.get("valid_from") or ""), str(r.item.record.get("recorded_at") or "")
+
+    merged: set[str] = set()
+    by_value: dict[tuple[str, str], list[Any]] = {}
+    for r in claims:
+        by_value.setdefault((str(r.item.record.get("predicate")), canonical.value_key(r.item.record.get("value"))),
+                            []).append(r)
+    for same in by_value.values():
+        if {r.item.record.get("subject") for r in same} != {alias, entity}:
+            continue  # a duplicate within one name is a corroboration, already settled at write time
+        keep, *newer = sorted(same, key=order)
+        for r in newer:
+            merged.add(r.item.record_id)
+            ops.append(_edit(call, r, merged_into=keep.item.record_id))
+    versions = []
+    for r in claims:
+        record = r.item.record
+        start, recorded = records.as_date(record.get("valid_from")), records.as_datetime(record.get("recorded_at"))
+        if r.item.record_id in merged or start is None or recorded is None:
+            continue
+        versions.append(supersession.ClaimVersion(r.item.record_id, entity, str(record.get("predicate")),
+                                                  str(record.get("cardinality")), start, recorded))
+    for rid, resolution in supersession.resolve(versions).items():
+        if resolution.superseded_by is not None and resolution.valid_to is not None:
+            ops.append(_edit(call, rows[rid], superseded_by=resolution.superseded_by,
+                             valid_to=resolution.valid_to.isoformat()))
+    return ops
 
 
 def _settle_claims(memory: Memory, call: _Call, note_row: Any, verdict: str, rev: str) -> list[Op]:

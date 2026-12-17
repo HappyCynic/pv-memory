@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
@@ -199,8 +199,13 @@ def _authority(memory: Memory, predicate: str | None, client: str, may_reference
     return out
 
 
+def entity_aliases(rows: Iterable[Any]) -> dict[str, str]:
+    """The alias map of the entity records among these index rows."""
+    return canonical.alias_map(row.item.record for row in rows if row.item.record_type == "entity")
+
+
 def _candidates(rows: Mapping[str, Any]) -> canonical.Candidates:
-    entities: set[str] = set()
+    entities: set[str] = {rid for rid, row in rows.items() if row.item.record_type == "entity"}
     predicates: dict[str, str] = {}
     for row in rows.values():
         record = row.item.record
@@ -213,13 +218,16 @@ def _candidates(rows: Mapping[str, Any]) -> canonical.Candidates:
 
 
 def _current(memory: Memory, subject: str, predicate: str, at: date) -> list[Any]:
-    """Current, non-held claims with this key, as recall resolves them now."""
+    """Current, non-held claims with this key, as recall resolves them now: a claim written under an alias of the
+    subject's entity counts as the entity's."""
     snapshot = recall._Snapshot(memory)
+    entity = snapshot.aliases.get(subject, subject)
     out = []
     for rid, row in snapshot.rows.items():
         record = row.item.record
         if (records.memory_type_of(record) is MemoryType.SEMANTIC and not recall.held(record)
-                and record.get("subject") == subject and record.get("predicate") == predicate):
+                and snapshot.aliases.get(str(record.get("subject")), record.get("subject")) == entity
+                and record.get("predicate") == predicate and not record.get("merged_into")):
             start, end = snapshot.windows.get(rid, (None, None))
             if (start is None or start <= at) and (end is None or end > at):
                 out.append(row)
@@ -234,6 +242,21 @@ class _Call:
         self.at = now.timestamp()
         self.cited: set[str] = set()  # inbox notes this call already marked
         self._references: dict[tuple[str, str], str] | None = None  # (domain, external id) -> ref id, readable
+        self.asked: set[tuple[str, str]] = set()  # (alias, entity) pairs this call filed a question for
+
+    def alias_question(self, rows: Mapping[str, Any], alias: str, alias_name: str, entity: str, claim_id: str,
+                       label: str) -> Op | None:
+        """An alias proposal for a near-miss name, unless the user is already asked, or said no, about the pair."""
+        pair = (alias, entity)
+        if pair in self.asked or any(
+                row.item.record_type == "alias_proposal" and row.item.record.get("review") in ("pending", "reject")
+                and (row.item.record.get("alias"), row.item.record.get("entity")) == pair for row in rows.values()):
+            return None
+        self.asked.add(pair)
+        return self.op("alias_proposal", {
+            "id": new_id("als", self.at), "type": "alias_proposal", "alias": alias, "alias_name": alias_name,
+            "entity": entity, "claim": claim_id, "requested_by": self.client, "requested_at": self.now.isoformat(),
+            "review": "pending", "sensitivity": label})
 
     def references(self, cited: Sequence[Mapping[str, Any]], label: str) -> tuple[list[str], list[Op]]:
         """Reference ids for cited master records: a Reference this client can read with the same domain and
@@ -320,7 +343,8 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
            notes: Sequence[Any] = ()) -> Written:
     memory = call.memory
     key = canonical.canonicalize(str(claim["subject"]), str(claim["predicate"]), str(claim["statement"]),
-                                 claim.get("cardinality"), _candidates(rows), memory.canonicalizer)
+                                 claim.get("cardinality"), _candidates(rows), memory.canonicalizer,
+                                 entity_aliases(rows.values()))
     valid_from = date.fromisoformat(claim["valid_from"]) if claim.get("valid_from") else call.now.date()
     held = routed.route is Route.HELD
     current = [] if held else _current(memory, key.subject, key.predicate, valid_from)
@@ -377,6 +401,13 @@ def _claim(call: _Call, claim: Mapping[str, Any], routed: Routed, rows: Mapping[
         entry["superseded"] = superseded
     if ref_ids:
         entry["references"] = ref_ids
+    if key.proposed and (question := call.alias_question(rows, key.subject, str(claim["subject"]), key.proposed,
+                                                         record["id"], record["sensitivity"])) is not None:
+        ops.append(question)
+        entry["alias_proposal"] = question.record_id
+    if key.proposed:
+        entry["alias_message"] = (f"Stored under {key.subject}. It may be the same as {key.proposed}; the user is asked "
+                                  "in memory_review, and nothing is merged until they approve.")
     if drafted:
         entry["message"] = ("Held until the user approves the drafted note it quotes; it is not recalled before "
                             "then. Ask for the note's verdict in memory_review.")

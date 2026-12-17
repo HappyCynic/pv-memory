@@ -811,6 +811,108 @@
           "description": "References this record cites: pointers to records another server masters."
         }
       }
+    },
+    "entity": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "description": "An entity hub note: a person, organisation, place or project that claims name as their subject. The user owns it; pv-memory adds to `aliases` only when the user approves an alias.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "The entity id claims use as their subject: the note's slug."
+        },
+        "type": {
+          "const": "entity"
+        },
+        "kind": {
+          "type": "string",
+          "description": "The folder it is filed under, such as people, orgs, places or projects."
+        },
+        "name": {
+          "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Other names for the entity, as written; a claim whose subject normalizes to one attaches to this entity."
+        },
+        "sensitivity": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        }
+      },
+      "additionalProperties": true
+    },
+    "alias_proposal": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "alias",
+        "entity",
+        "review"
+      ],
+      "description": "A question for the user: is this name another name for an existing entity? Filed when a canonicalizer matched a name it may not merge on its own.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^als-[0-9A-Z]{10,26}$"
+        },
+        "type": {
+          "const": "alias_proposal"
+        },
+        "alias": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "The entity id the new name normalized to."
+        },
+        "alias_name": {
+          "type": "string",
+          "description": "The name as the client wrote it."
+        },
+        "entity": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "The existing entity it may be another name for."
+        },
+        "claim": {
+          "type": "string",
+          "description": "The claim that raised the question."
+        },
+        "requested_by": {
+          "type": "string"
+        },
+        "requested_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "review": {
+          "enum": [
+            "pending",
+            "approve",
+            "reject"
+          ]
+        },
+        "sensitivity": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A sensitivity label from the deployment's label list (the `labels` block of the scopes config); a label the list does not define makes the record unusable."
+        },
+        "body": {
+          "$ref": "#/$defs/body"
+        }
+      },
+      "additionalProperties": true
     }
   }
 }

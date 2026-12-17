@@ -47,7 +47,8 @@ def run(name: str, chooser: Canonicalizer | None, candidates: Candidates, cases:
     start = time.perf_counter()
     for case in cases:
         key = canonical.canonicalize(case["subject"], case["predicate"], case["statement"], None, candidates, chooser)
-        entity = "new" if key.new_entity else key.subject
+        # The model's choice: a merge it would have made is now a proposal for the user (ADR-019, #45).
+        entity = key.proposed or ("new" if key.new_entity else key.subject)
         predicate = "new" if key.new_predicate else key.predicate
         expected = case["expected"]
         ok_entity, ok_predicate = entity == expected["entity"], predicate == expected["predicate"]
