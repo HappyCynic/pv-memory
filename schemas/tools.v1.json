@@ -142,7 +142,7 @@
     {
       "name": "memory_get",
       "title": "Get a memory",
-      "description": "Fetch one record by id with its evidence, history, lineage and attachment metadata.",
+      "description": "Fetch one record by id with its evidence, history, lineage, attachment metadata and cited references. A reference's external_id, the master's own id, is returned only here.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -162,7 +162,8 @@
                 "evidence",
                 "history",
                 "lineage",
-                "attachments"
+                "attachments",
+                "references"
               ]
             }
           },
@@ -278,6 +279,38 @@
                   },
                   "maxItems": 20,
                   "description": "Ids of existing attachments that support this record, such as files the user added to the inbox. File bytes are never passed here."
+                },
+                "references": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "domain",
+                      "external_id",
+                      "label"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "domain": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "An authority domain this client may cite, as memory_context's authority summary names it."
+                      },
+                      "external_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The master's own id for the record, as its read tools return it."
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "A short label the user would recognise, such as the meeting's title."
+                      }
+                    }
+                  },
+                  "description": "Records another server masters that support this item, such as the meeting or message it came from. Only a pointer and the label are stored; the master stays the source of truth."
                 }
               }
             }
@@ -343,6 +376,38 @@
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
             "description": "A sensitivity label from the deployment's label list, one this client reads; the client's default label when absent."
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "required": [
+                "domain",
+                "external_id",
+                "label"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "domain": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "An authority domain this client may cite, as memory_context's authority summary names it."
+                },
+                "external_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The master's own id for the record, as its read tools return it."
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "A short label the user would recognise, such as the meeting's title."
+                }
+              }
+            },
+            "description": "Records another server masters that the note was drafted from, such as the meeting or document. Claims recorded from the note cite them too."
           }
         },
         "required": [

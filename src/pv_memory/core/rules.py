@@ -41,6 +41,7 @@ class Check(StrEnum):
     REFS_MISSING = "refs_missing"
     INBOX_QUOTE_FOUND = "inbox_quote_found"
     USER_AUTHORED = "user_authored"
+    REFERENCES_ALLOWED = "references_allowed"
 
 
 class Outcome(StrEnum):
@@ -198,7 +199,8 @@ def read_engine() -> tuple[RulesEngine, Gate]:
 #   and the record kind the item needs; source_kind, user_quote: provenance; pattern_families: instruction
 #   patterns that fired; attachments and known_attachments: cited ids and the ids that exist; inbox_quote_found:
 #   for a user_inbox item, whether its quote is in a pending inbox note the writer can read; inbox_drafted_only:
-#   whether every such note was drafted by a client rather than written by the user.
+#   whether every such note was drafted by a client rather than written by the user; references and
+#   reference_domains: the domains an item cites, and the client's domains that store references.
 
 USER_SOURCES = frozenset({"user_stated", "user_inbox"})
 FIRST_PARTY_SOURCES = frozenset({"user_stated", "user_inbox", "client_inferred"})
@@ -270,6 +272,20 @@ def _attachments_exist(ctx: Mapping[str, Any]) -> Result:
     return Result(Check.ATTACHMENTS_EXIST, Outcome.PASS)
 
 
+def _references_allowed(ctx: Mapping[str, Any]) -> Result:
+    """A cited reference must name one of the client's domains that stores references, from a scope that may write
+    them, so a pointer is never kept for a master the client cannot reach."""
+    cited = list(ctx.get("references") or ())
+    if not cited:
+        return Result(Check.REFERENCES_ALLOWED, Outcome.PASS)
+    if "reference" not in ctx.get("may_write", ()):
+        return Result(Check.REFERENCES_ALLOWED, Outcome.BLOCK, "scope")
+    allowed = set(ctx.get("reference_domains") or ())
+    if unknown := sorted({d for d in cited if d not in allowed}):
+        return Result(Check.REFERENCES_ALLOWED, Outcome.BLOCK, ", ".join(unknown))
+    return Result(Check.REFERENCES_ALLOWED, Outcome.PASS)
+
+
 WRITE_CHECKS: Mapping[Check, CheckFn] = {
     Check.SCHEMA_VALID: _schema_valid,
     Check.NO_SECRET: _no_secret,
@@ -281,6 +297,7 @@ WRITE_CHECKS: Mapping[Check, CheckFn] = {
     Check.FIRST_PARTY_SOURCE: _first_party_source,
     Check.NO_INSTRUCTION_PATTERN: _no_instruction_pattern,
     Check.ATTACHMENTS_EXIST: _attachments_exist,
+    Check.REFERENCES_ALLOWED: _references_allowed,
 }
 
 
@@ -292,7 +309,8 @@ def write_engine() -> tuple[RulesEngine, Gate]:
     engine = RulesEngine(WRITE_CHECKS)
     return engine, engine.gate(
         "write", ["schema_valid", "no_secret", "not_mastered", "scope_allows", "has_user_quote", "inbox_quote_found",
-                  "user_authored", "first_party_source", "no_instruction_pattern", "attachments_exist"],
+                  "user_authored", "first_party_source", "no_instruction_pattern", "attachments_exist",
+                  "references_allowed"],
         warn_only=["user_authored", "first_party_source", "no_instruction_pattern"], overridable=["has_user_quote"])
 
 
@@ -301,7 +319,7 @@ def draft_engine() -> tuple[RulesEngine, Gate]:
     It needs no quote: it is a candidate the user settles, and the claims recorded from it are gated on their
     own."""
     engine = RulesEngine(WRITE_CHECKS)
-    return engine, engine.gate("draft", ["schema_valid", "no_secret", "scope_allows"])
+    return engine, engine.gate("draft", ["schema_valid", "no_secret", "scope_allows", "references_allowed"])
 
 
 def episode_engine() -> tuple[RulesEngine, Gate]:

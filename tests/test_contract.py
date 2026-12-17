@@ -120,7 +120,7 @@ def test_tool_contract__draft_note_tool__tool_in_the_contract():
     draft = tools["memory_draft_note"]
     assert set(draft["inputSchema"]["required"]) == {"client", "client_ref", "body", "source_kind"}
     assert set(draft["inputSchema"]["properties"]) == {"client", "client_ref", "handle", "body", "source_kind",
-                                                       "about", "sensitivity"}
+                                                       "about", "sensitivity", "references"}
     assert "held until the user approves the note" in draft["description"]
     assert "not the user's" in draft["description"]
     assert draft["annotations"]["readOnlyHint"] is False

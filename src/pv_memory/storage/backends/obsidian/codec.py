@@ -124,6 +124,8 @@ LINK_FIELDS = {"semantic": frozenset({"subject"})}
 # Fields that are not frontmatter: the body follows it, and an episode log's sections live in its body.
 _NOT_FRONTMATTER = frozenset({"body", "sections"})
 # Where each record type's files live, and the episode log's path pattern.
+# A domain name that is safe as a folder name; any other domain's references are filed by id alone.
+_SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
 FOLDERS = {"semantic": "10-semantic/claims", "quarantine": "50-quarantine", "pin_request": "00-pinned/_requests",
            "pinned": "00-pinned", "reference": "30-references", "attachment": "40-attachments",
            "inbox_note": "_inbox"}
@@ -274,6 +276,8 @@ def file_path(record: dict[str, Any], encrypted: bool = False) -> str:
     if folder is None:
         raise ValueError(f"no folder for record type {record_type!r}")
     record_id = str(record["id"])
+    if record_type == "reference" and not encrypted and _SLUG.fullmatch(str(record.get("domain") or "")):
+        return f"{folder}/{record['domain']}/{record_id}.md"
     if record_type == "semantic" and not encrypted:
         return f"{folder}/{record['subject']}--{record['predicate']}--{record_id[-6:]}.md"
     return f"{folder}/{record_id}.md"

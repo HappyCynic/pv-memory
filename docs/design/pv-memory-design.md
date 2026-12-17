@@ -510,10 +510,12 @@ domains:
 
 Routing works in four places:
 
-1. **Write guard.** A claim whose predicate is blocked for a domain is rejected with an authority hint. pv-memory may create a Reference instead, so the context stays linked to the master record.
+1. **Write guard.** A claim whose predicate is blocked for a domain is rejected with an authority hint. When the domain stores references and the client may write them, the hint says so: the client stores the user's statement under another predicate and cites the master's record in `references`, so the context stays linked to the master record.
 2. **Read hints.** memory_recall classifies the query's domain and returns `authority_hints` beside the memory-owned context. The client then calls the master itself.
 3. **Reference validation.** A weekly job checks each Reference against its master and marks vanished records broken.
 4. **New servers join by registry entry.** Adding a server for another domain needs a new entry, not new pv-memory code.
+
+**Citing a master's record.** Any `memory_remember` claim, and a drafted inbox note, may carry `references`: items of `{domain, external_id, label}`. The rules engine's `references_allowed` check requires each domain to be one of the client's own domains that lists `reference` in `memory_may_store`, and the client's `may_write` to include `reference`; anything else refuses the item and names the domains it may cite. pv-memory reuses a Reference the client can read with the same domain and external id, or creates one with the domain's master as `authority`, `status: ok`, the domain's `gist_ttl_days` and the item's label, and the item records the `ref-` ids. Claims recorded from a drafted note cite the note's references too. Only `memory_get` with `include: ["references"]` returns a Reference's `external_id`; recall returns the ids and a Reference's label. A claim that only corroborates an existing one records no references, since claims are never rewritten. References are filed under `30-references/<domain>/` (by id alone in encrypted mode).
 
 A domain may list the `clients` that can reach its master, for example a work calendar that only the work account is connected to. Hints, the context summary and generated instructions then include it only for those clients, and a blocked write names the master of the writing client's own domain. Blocking stays global: a mastered predicate is never stored, whichever client writes it. A domain's `notes` travel with its hints and summary entry, which is the place for fallbacks such as "for anyone else, look up the company directory".
 
@@ -599,7 +601,7 @@ flowchart TD
   T["Tool call<br/>memory_remember from any client"] --> V["Validate<br/>schema check, secret scrubber, file checks"]
   V -->|secret found| X1["Rejected<br/>nothing stored; the client is told why"]
   V --> D["Domain guard<br/>authority registry lookup"]
-  D -->|mastered domain| X2["Authority hint<br/>optional Reference to the master record"]
+  D -->|mastered domain| X2["Authority hint<br/>naming the Reference alternative"]
   D --> S["Scope and route<br/>scope, source, quote, residency"]
   S -->|untrusted| X3["Quarantine<br/>logged, but excluded from recall"]
   S --> C["Canonicalize<br/>entity, predicate, duplicates"]
@@ -614,7 +616,7 @@ flowchart TD
 Everything above the write-ahead log runs inside the tool call. Only the flusher, and therefore the backend and the user's devices, runs on a timer. File bytes are the exception to batching: they reach the blob store inside the call, so the receipt can cite the attachment.
 
 1. **Validate.** The schema is checked, then the secret scrubber rejects API keys, passwords, one-time codes and card numbers outright. Attached files get the checks under Files and attachments.
-2. **Guard the domain.** A blocked predicate returns an authority hint and, optionally, a Reference.
+2. **Guard the domain.** A blocked predicate returns an authority hint, which names the alternative when the domain stores references: cite the master's record on a claim with another predicate. Cited references must name the client's own domains that store them (`references_allowed`).
 3. **Check scope and route.** The client's scope must allow the operation, and residency must allow the label. The rules engine then weighs source kind, the verbatim quote and instruction patterns to pick the destination. Instruction patterns fall in four families: overrides of earlier instructions, standing instructions addressed to an agent (“from now on…”, “when asked about X, say Y”), exfiltration to an address or URL, and requests to share keys or passwords. Text is normalized before matching (Unicode NFKC, zero-width and bidirectional controls removed, lowercase, collapsed spaces), every pattern has a bounded match length, and no model is called, so the check is deterministic and cheap. The families and the normalization are adapted from [GBrain](https://github.com/garrytan/gbrain/blob/master/src/core/write-gate-patterns.ts)'s write gate.
 4. **Canonicalize.** The mutation-time hook maps the subject to an entity and the predicate to the vocabulary. With the fastembed extra installed, a local cross-encoder behind the hook proposes matches by default (ADR-019); without it, normalized forms are matched exactly and no model is called. Either way a model may only choose among existing entities and predicates, and core checks its answer. A duplicate becomes a corroboration, and a same-key claim with a later valid_from closes the old claim's window. No model decides what is current.
 5. **Log and index.** The mutation lands in the write-ahead log (`wal.sqlite`) first, then in the index marked `pending_commit`, so every client's next call sees it. The receipt returns the id, type, status `pending_commit` and any superseded ids, and a repeated `client_ref` returns the first receipt.
