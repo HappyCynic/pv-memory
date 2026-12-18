@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- A second published image, `ghcr.io/happycynic/pv-memory:<version>-fastembed` (and `latest-fastembed`), with
+  the fastembed extra: the server matches names with the cross-encoder canonicalizer by default and can use the
+  fastembed embedder. Release notes give its digest beside the main image's.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added

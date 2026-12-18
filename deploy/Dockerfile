@@ -6,7 +6,9 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src ./src
 COPY schemas ./schemas
-# Optional extras, comma-separated: fastembed adds a local embedding runtime (set PV_MEMORY_EMBEDDER to use it).
+# Optional extras, comma-separated: fastembed adds the local model runtime, for the cross-encoder canonicalizer (on by
+# default once installed) and the fastembed embedder (set PV_MEMORY_EMBEDDER to use it). CI publishes this build as
+# x.y.z-fastembed.
 ARG PV_MEMORY_EXTRAS=""
 RUN pip install --no-cache-dir ".${PV_MEMORY_EXTRAS:+[$PV_MEMORY_EXTRAS]}"
 ENV PV_MEMORY_SCHEMAS=/app/schemas \
