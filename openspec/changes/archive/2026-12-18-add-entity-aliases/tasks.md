@@ -23,4 +23,4 @@
 
 ## 7. Checks
 - [x] 7.1 `uv run pytest -q`, `uv run ruff check .`, `uv run mypy src`, `openspec validate --all --strict`.
-- [ ] 7.2 Live test after release (maintainer): a near-miss name is asked about in review, and approving it combines the facts.
+- [x] 7.2 Live test after release (maintainer): a near-miss name is asked about in review, and approving it combines the facts.
