@@ -56,6 +56,7 @@ jobs:
       attestations: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
+      fastembed-digest: ${{ steps.build-fastembed.outputs.digest }}
     steps:
       - name: Image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pv-memory" >> "$GITHUB_ENV"
@@ -84,6 +85,22 @@ jobs:
         run: |
           docker run --rm --read-only --tmpfs /tmp --entrypoint sh pv-memory:smoke -euc \
             'id -un; ssh -G github.com >/dev/null; git --version; pv-memory --help >/dev/null'
+      # The fastembed variant adds the local model runtime: the cross-encoder canonicalizer (the default when
+      # fastembed is installed, ADR-019) and the fastembed embedder. Same checks, plus that the runtime is there.
+      - name: Build the fastembed variant for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          build-args: PV_MEMORY_EXTRAS=fastembed
+          load: true
+          tags: pv-memory:smoke-fastembed
+      - name: Smoke test the fastembed variant
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --entrypoint sh pv-memory:smoke-fastembed -euc \
+            'id -un; ssh -G github.com >/dev/null; git --version; pv-memory --help >/dev/null
+             python -c "from pv_memory.storage.canonicalizers import default_canonicalizer as d; assert d() == \"cross_encoder\", d()"'
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.event_name != 'pull_request'
         with:
@@ -121,6 +138,35 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      # The same tags with a -fastembed suffix: x.y.z-fastembed, latest-fastembed, sha-<sha>-fastembed.
+      - id: meta-fastembed
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            suffix=-fastembed,onlatest=true
+          tags: |
+            type=sha
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+      - id: build-fastembed
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: PV_MEMORY_EXTRAS=fastembed
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta-fastembed.outputs.tags }}
+          labels: ${{ steps.meta-fastembed.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build-fastembed.outputs.digest }}
+          push-to-registry: true
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -143,6 +189,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIGEST: ${{ needs.image.outputs.digest }}
+          FASTEMBED_DIGEST: ${{ needs.image.outputs.fastembed-digest }}
         run: |
           version=${GITHUB_REF_NAME#v}
           package_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pkgs/container/${IMAGE##*/}"
@@ -162,6 +209,17 @@ jobs:
           \`\`\`
 
           Platforms: linux/amd64, linux/arm64.
+
+          ### With fastembed
+
+          **Tag:** \`${IMAGE}:${version}-fastembed\`, with the local model runtime: the cross-encoder
+          canonicalizer (on by default) and the fastembed embedder. Use it for the server; the scheduler can stay
+          on the image above. Set \`PV_MEMORY_DATA_DIR\` so downloaded models are kept in \`models/\` on the data
+          volume.
+
+          \`\`\`
+          ${IMAGE}@${FASTEMBED_DIGEST}
+          \`\`\`
           EOF
           prerelease=()
           [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=(--prerelease)
