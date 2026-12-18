@@ -13,6 +13,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
+from pv_memory.core.flush import rebuild_journal
 from pv_memory.core.recall import Memory
 from pv_memory.core.sync import Watch
 from pv_memory.jobs import flusher, watcher
@@ -31,9 +32,18 @@ def open_jobs(kind: str | None, locations: Sequence[str | Path]) -> tuple[Watch,
     return watch, memory, SystemStore.from_settings()
 
 
+def start(memory: Memory, system: SystemStore) -> None:
+    """Before the first pass: reload the access journal from the system store when it is behind it (a new data
+    volume, or an old copy of journal.sqlite), so recall ranks as it did."""
+    rebuilt = rebuild_journal(memory.journal, system)
+    if rebuilt is not None:
+        log.info("access journal rebuilt from the system store: %d events, %d notes", rebuilt.events, rebuilt.notes)
+
+
 def run(kind: str | None, locations: Sequence[str | Path], *, flush_every: float = flusher.POLL_SECONDS,
         watch_every: float = watcher.INTERVAL_SECONDS, once: bool = False) -> None:
     watch, memory, system = open_jobs(kind, locations)
+    start(memory, system)
     stores = {Path(location).name: store for location, store in watch.stores}
     log.info("scheduler: flusher every %ds, watcher every %ds, over %s", flush_every, watch_every, ", ".join(stores))
     last_watch = float("-inf")

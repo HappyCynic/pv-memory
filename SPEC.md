@@ -22,6 +22,7 @@ Changes are named for what they add, without numbers; this table carries the bui
 | 6d | `add-entity-aliases` | 2 | 5 | In progress (#45); live test after release |
 | 6e | `refine-agent-guidance` | 2 | 5 | Archived 2026-12-17 (#29, #31, #40, #41, #57; release v0.5.0) |
 | 6f | `show-reference-labels` | 2 | 6c | Archived 2026-12-17 (#54; release v0.5.0) |
+| 6g | `rebuild-access-journal` | 2 | 5 | Archived 2026-12-17 (#24; release v0.6.0) |
 | 7 | `add-forgetting-jobs` (may split) | 3 | 5 | Outline |
 | 8 | `add-sleep-cycle` (may split) | 4 | 7 | Outline |
 

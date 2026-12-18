@@ -24,6 +24,8 @@ def main(argv: list[str] | None = None) -> int:
     schedule.add_argument("--backend", default=None, help="Storage backend (default: PV_MEMORY_BACKEND, else obsidian)")
     schedule.add_argument("--once", action="store_true", help="Run one pass and exit")
     sub.add_parser("serve", help="Run the MCP server (Phase 1)")
+    sub.add_parser("journal-rebuild", help="Reload the access journal (PV_MEMORY_DATA_DIR) from the system store's "
+                   "copies; events and notes not copied yet are kept")
     sub.add_parser("hash-token", help="Print a new bearer token and its SHA-256 for config/pv-memory.yaml; reads no "
                    "config and starts nothing")
     instr = sub.add_parser("instructions", help="Generate a client's account-level instructions from config and memory")
@@ -46,6 +48,12 @@ def main(argv: list[str] | None = None) -> int:
         report = run_paths(args.probes, args.core, args.backend, args.live, args.embedder, args.model)
         print(report.to_text())
         return 0 if all(o.correct for o in report.outcomes) else 1
+    if args.cmd == "journal-rebuild":
+        from pv_memory.core.flush import rebuild_deployment_journal
+
+        rebuilt = rebuild_deployment_journal()
+        print(f"restored {rebuilt.events} events and {rebuilt.notes} notes" if rebuilt else "nothing to restore")
+        return 0
     if args.cmd == "serve":
         from pv_memory.adapters.mcp_server import main as serve
 

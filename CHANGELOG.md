@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- The access journal can be rebuilt ([#24](https://github.com/HappyCynic/pv-memory/issues/24)). Feedback notes are
+  now copied to mem-system beside the access events, and the scheduler reloads the journal from those copies at
+  start when it is behind them, so recall ranks as before after a data volume is replaced.
+  `pv-memory journal-rebuild` does it by hand. With `PV_MEMORY_SYSTEM_REPO` set, a missing mem-system is cloned from
+  that backup remote. Context handles and handoff checkpoints are not kept.
+
 ### Changed
 
 - The server runs on Python 3.14 ([#32](https://github.com/HappyCynic/pv-memory/issues/32)): the image
