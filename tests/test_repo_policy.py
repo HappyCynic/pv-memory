@@ -113,9 +113,14 @@ def test_agent_workflows_are_pinned_and_use_only_the_agent_environment() -> None
 
 def test_image_is_published_only_after_the_checks_pass() -> None:
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    image = text[text.index("\n  image:") : text.index("\n  release:")]
-    assert "needs: [python, openspec]" in image and "file: deploy/Dockerfile" in image
-    assert "push: ${{ github.event_name != 'pull_request' }}" in image
+    # The image check builds and smoke-tests beside the tests and never pushes; only the publish job pushes,
+    # on main and tags, after every check (the image check included) has passed.
+    check = text[text.index("\n  image:") : text.index("\n  publish:")]
+    assert "file: deploy/Dockerfile" in check and "push:" not in check and "login-action" not in check
+    publish = text[text.index("\n  publish:") : text.index("\n  release:")]
+    assert "if: github.event_name == 'push'" in publish
+    assert "needs: [python, openspec, image]" in publish and "file: deploy/Dockerfile" in publish
+    assert "needs: publish" in text[text.index("\n  release:") :]
     # A release published from GitHub's release form already exists when its tag push gets
     # here: the job adds the image notes to it, once, instead of failing to create it again.
     release = text[text.index("\n  release:") :]

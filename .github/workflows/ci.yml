@@ -46,22 +46,12 @@ jobs:
       - run: npm install -g @fission-ai/openspec@1.17.0
       - run: openspec validate --all --strict
 
+  # The required check: both images, built for amd64 and smoke-tested. It runs beside the tests, so a pull
+  # request's checks finish in about a minute.
   image:
-    needs: [python, openspec]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-      id-token: write # build provenance attestation
-      attestations: write
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-      fastembed-digest: ${{ steps.build-fastembed.outputs.digest }}
     steps:
-      - name: Image name
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pv-memory" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       # Pull BuildKit and Docker Hub images through Google's Docker Hub mirror: anonymous pulls from Docker Hub
       # are rate limited (429) on shared runners. The base image is pinned by digest, so the mirror cannot
       # substitute it.
@@ -71,8 +61,7 @@ jobs:
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
-      # Smoke test the image before pushing it: its default user must be able to run ssh, which git and
-      # encrypted sync modes need for SSH remotes (#25). One platform is enough; the layers are cached.
+      # The default user must be able to run ssh, which git and encrypted sync modes need for SSH remotes (#25).
       - name: Build for the smoke test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -101,8 +90,36 @@ jobs:
           docker run --rm --read-only --tmpfs /tmp --entrypoint sh pv-memory:smoke-fastembed -euc \
             'id -un; ssh -G github.com >/dev/null; git --version; pv-memory --help >/dev/null
              python -c "from pv_memory.storage.canonicalizers import default_canonicalizer as d; assert d() == \"cross_encoder\", d()"'
+
+  # Main and v* tags only, once every check has passed: build both images for amd64 and arm64 (arm64 under
+  # emulation, the slow part) and push them. Pull requests skip it; nothing would be pushed from them.
+  publish:
+    if: github.event_name == 'push'
+    needs: [python, openspec, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # build provenance attestation
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      fastembed-digest: ${{ steps.build-fastembed.outputs.digest }}
+    steps:
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pv-memory" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      # Pull BuildKit and Docker Hub images through Google's Docker Hub mirror: anonymous pulls from Docker Hub
+      # are rate limited (429) on shared runners. The base image is pinned by digest, so the mirror cannot
+      # substitute it.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -123,7 +140,7 @@ jobs:
           context: .
           file: deploy/Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           # SBOM and full build provenance attached to the image in the registry.
@@ -133,7 +150,7 @@ jobs:
       #   gh attestation verify oci://ghcr.io/happycynic/pv-memory:<tag> -R HappyCynic/pv-memory
       # Attestations need a public repository (or GitHub Enterprise), so private copies skip it.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: github.event_name != 'pull_request' && !github.event.repository.private
+        if: ${{ !github.event.repository.private }}
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -156,13 +173,13 @@ jobs:
           file: deploy/Dockerfile
           platforms: linux/amd64,linux/arm64
           build-args: PV_MEMORY_EXTRAS=fastembed
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta-fastembed.outputs.tags }}
           labels: ${{ steps.meta-fastembed.outputs.labels }}
           sbom: true
           provenance: mode=max
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: github.event_name != 'pull_request' && !github.event.repository.private
+        if: ${{ !github.event.repository.private }}
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build-fastembed.outputs.digest }}
@@ -170,7 +187,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: image
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -188,8 +205,8 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DIGEST: ${{ needs.image.outputs.digest }}
-          FASTEMBED_DIGEST: ${{ needs.image.outputs.fastembed-digest }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          FASTEMBED_DIGEST: ${{ needs.publish.outputs.fastembed-digest }}
         run: |
           version=${GITHUB_REF_NAME#v}
           package_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pkgs/container/${IMAGE##*/}"
