@@ -156,3 +156,11 @@ The descriptions of `memory_recall`, `memory_search`, `memory_context` and `memo
 - **WHEN** the contract is loaded
 - **THEN** each of those four descriptions mentions `references`
 - Proof: `test_tool_contract__reference_fields_described__descriptions_name_references`
+
+### Requirement: Alias review kind
+`memory_review`'s `kinds` input SHALL accept `alias` as one more value, which keeps tools v1 compatible because it only accepts more.
+
+#### Scenario: Contract accepts the alias kind
+- **WHEN** the contract is loaded
+- **THEN** `kinds: ["alias"]` validates and the snapshot comparison passes with only additions
+- Proof: `test_tool_contract__alias_review_kind__contract_accepts_the_alias_kind`
