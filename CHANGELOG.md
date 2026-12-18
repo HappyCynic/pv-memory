@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-18
+
 ### Added
 
 - A second published image, `ghcr.io/happycynic/pv-memory:<version>-fastembed` (and `latest-fastembed`), with
