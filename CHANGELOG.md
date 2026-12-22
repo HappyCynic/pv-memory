@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-22
+
+### Changed
+
+- cryptography moves from 51.0.0 to 51.0.1 (#73). This fixes two Fernet regressions from 51.0.0.
+- Dev dependency: types-pyyaml moves from 6.0.12.20261122 to 6.0.12.20261206 (#72).
+- The `add-entity-aliases` OpenSpec change is archived after its live test (#45, #71).
+
 ## [0.6.1] - 2026-12-18
 
 ### Added
