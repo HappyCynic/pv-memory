@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-29
+
+### Changed
+
+- Dev dependency: ruff moves from 0.17.6 to 0.17.7 (#75).
+
 ## [0.6.2] - 2026-12-22
 
 ### Changed
