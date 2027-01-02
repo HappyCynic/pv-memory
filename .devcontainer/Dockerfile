@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/python:3-3.14-trixie
+FROM mcr.microsoft.com/devcontainers/python:3-3.15-trixie
 # uv from its official image; pin a tested version when upgrading.
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /usr/local/bin/
 # The base image ships a Yarn apt source whose signing key has rotated, which makes every
